@@ -1,0 +1,571 @@
+// Modelli originali e stilizzati; sagome e collocazione dal dataset OSM locale.
+import * as THREE from "./vendor/three/three.module.js";
+
+export function createLiberta(M) {
+  const root=new THREE.Group();
+  root.name="Piazza della Libertà · architetture dedicate";
+  const stone=color=>new THREE.MeshStandardMaterial({color,roughness:0.88});
+  const ivory=stone("#e4d7bf"), pink=stone("#bd8b83"), dark=stone("#243a40");
+  const roof=stone("#77746d"), gold=stone("#c5a35b"), bronze=stone("#514e42");
+  const boxGeo=new THREE.BoxGeometry(1,1,1);
+  const cylinderGeo=new THREE.CylinderGeometry(1,1,1,12);
+  function mesh(parent,geo,material,x,y,z,sx=1,sy=1,sz=1) {
+    const o=new THREE.Mesh(geo,material);
+    o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;
+    parent.add(o);return o;
+  }
+  const box=(parent,material,x,y,z,w,h,d)=>mesh(parent,boxGeo,material,x,y,z,w,h,d);
+  function canvasTexture(draw,w=512,h=512) {
+    const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);
+    const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=4;return texture;
+  }
+  const bands=canvasTexture((ctx,w,h)=>{
+    for(let i=0;i<12;i++){
+      ctx.fillStyle=i%2?"#c79c94":"#e7decb";
+      ctx.fillRect(0,i*h/12,w,h/12+1);
+      ctx.strokeStyle="#846f5b22";ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(0,i*h/12);ctx.lineTo(w,i*h/12);ctx.stroke();
+    }
+    for(let i=0;i<130;i++){
+      const x=(i*127)%w,y=(i*73)%h;
+      ctx.strokeStyle="#fff6e922";ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+65,y+7);ctx.stroke();
+    }
+  });
+  const bandStone=new THREE.MeshStandardMaterial({map:bands,roughness:0.9});
+  const plaza=M.locs.find(l=>l.name==="Piazza della Libertà");
+  function nearest(x,z) {
+    return M.buildings.reduce((a,b)=>Math.hypot(b.cx-x,b.cy-z)<Math.hypot(a.cx-x,a.cy-z)?b:a);
+  }
+  const lionello=nearest(9123,6875),tower=nearest(9251,6735),giovanni=nearest(9263,6765);
+  const replaced=new Set([lionello.i,tower.i,giovanni.i]);
+  function footprint(b) {
+    let length=0,angle=0;
+    for(let i=0;i<b.flat.length;i+=2){
+      const j=(i+2)%b.flat.length,dx=b.flat[j]-b.flat[i],dz=b.flat[j+1]-b.flat[i+1];
+      if(Math.hypot(dx,dz)>length){length=Math.hypot(dx,dz);angle=Math.atan2(dz,dx);}
+    }
+    // Il lato anteriore (-Z locale) guarda la piazza.
+    if(-(plaza.x-b.cx)*Math.sin(angle)+(plaza.y-b.cy)*Math.cos(angle)>0) angle+=Math.PI;
+    const co=Math.cos(angle),si=Math.sin(angle),xs=[],zs=[];
+    for(let i=0;i<b.flat.length;i+=2){
+      const x=b.flat[i]-b.cx,z=b.flat[i+1]-b.cy;
+      xs.push(x*co+z*si);zs.push(-x*si+z*co);
+    }
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+    const mx=(minX+maxX)/2,mz=(minZ+maxZ)/2;
+    const group=new THREE.Group();
+    // Arretra il modello dentro l'impronta OSM (shrinking del 5% nel bake)
+    // così portici e cornici non sporgono sulla carreggiata.
+    const inset=3.6;
+    group.position.set(b.cx+mx*co-mz*si-Math.sin(angle)*inset,0,b.cy+mx*si+mz*co+Math.cos(angle)*inset);
+    group.rotation.y=-angle;root.add(group);
+    return {group,w:maxX-minX,d:maxZ-minZ};
+  }
+  function archGeometry(radius,rise,thickness) {
+    const s=new THREE.Shape();
+    s.moveTo(-radius,0);
+    s.quadraticCurveTo(-radius,rise*0.55,0,rise);
+    s.quadraticCurveTo(radius,rise*0.55,radius,0);
+    s.lineTo(radius-thickness,0);
+    s.quadraticCurveTo(radius-thickness,rise*0.5,0,rise-thickness);
+    s.quadraticCurveTo(-radius+thickness,rise*0.5,-radius+thickness,0);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s,{depth:1.6,bevelEnabled:false,curveSegments:12});
+  }
+  function arcade(group,w,d,count,columnHeight) {
+    const spacing=w/count,arch=archGeometry(spacing/2-0.7,spacing*0.64,0.9);
+    for(let i=0;i<=count;i++){
+      const x=-w/2+i*spacing;
+      mesh(group,cylinderGeo,ivory,x,columnHeight/2+2,-d/2,0.85,columnHeight,0.85);
+      box(group,pink,x,2,-d/2,2.4,1.2,2.4);
+      box(group,ivory,x,columnHeight+2,-d/2,2.5,1.2,2.5);
+      if(i<count)mesh(group,arch,ivory,x+spacing/2,columnHeight+2,-d/2-0.8);
+    }
+  }
+  function window(group,x,y,z,w,h) {
+    box(group,ivory,x,y,z,w+1.6,h+1.6,1);
+    box(group,dark,x,y,z-0.6,w,h,0.4);
+    box(group,ivory,x,y,z-0.9,0.45,h,0.5);
+    const arch=archGeometry(w/2,h*0.3,0.6);
+    mesh(group,arch,ivory,x,y+h/2,z-1.1);
+  }
+  const L=footprint(lionello);
+  L.group.name="Loggia del Lionello";
+  // Portico aperto e piano superiore a fasce, dieci arcate sulla facciata.
+  box(L.group,ivory,0,1.4,0,L.w,2.8,L.d);
+  box(L.group,bandStone,0,34,0,L.w,23,L.d);
+  box(L.group,ivory,0,23,0,L.w+2,1.8,L.d+2);
+  box(L.group,ivory,0,46,0,L.w+3,1.5,L.d+3);
+  box(L.group,roof,0,48,0,L.w+4,2.5,L.d+4);
+  box(L.group,ivory,0,12,L.d/2-1,L.w,21,2);
+  arcade(L.group,L.w,L.d,10,13);
+  for(const center of [-L.w*0.31,0,L.w*0.31]){
+    const count=center===0?5:3;
+    for(let i=0;i<count;i++)window(L.group,center+(i-(count-1)/2)*4.1,34,-L.d/2,3.2,9);
+  }
+  box(L.group,ivory,0,28,-L.d/2-2.7,24,1.4,6);
+  for(let i=-11;i<=11;i+=2)box(L.group,ivory,i,30,-L.d/2-5,0.6,4,0.6);
+  box(L.group,ivory,0,32,-L.d/2-5,24,0.6,0.8);
+  // Scalinata arretrata dentro l'impronta, per non invadere il percorso guidabile.
+  for(let i=0;i<4;i++)box(L.group,ivory,0,0.35+i*0.5,-L.d/2+4-i,21,0.7,7-i);
+  const titleTexture=canvasTexture(ctx=>{
+    ctx.clearRect(0,0,512,128);ctx.fillStyle="#615c50";ctx.font="bold 60px Georgia";
+    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("UTINUM",256,64);
+  },512,128);
+  const title=new THREE.Mesh(new THREE.PlaneGeometry(25,6),new THREE.MeshBasicMaterial({map:titleTexture,transparent:true}));
+  title.rotation.y=Math.PI;title.position.set(0,42,-L.d/2-0.8);L.group.add(title);
+
+  const S=footprint(giovanni);
+  S.group.name="Loggia di San Giovanni";
+  const sh=30;
+  box(S.group,ivory,0,1,0,S.w,2,S.d);
+  box(S.group,ivory,0,sh,0,S.w,9,S.d);
+  box(S.group,roof,0,35,0,S.w+3,2,S.d+2);
+  box(S.group,ivory,0,14,S.d/2-1,S.w,26,2);
+  arcade(S.group,S.w,S.d,12,16);
+  const A=footprint(tower);A.group.name="Torre dell'Orologio";
+  box(A.group,ivory,0,38,0,A.w,76,A.d);
+  for(const y of [5,25,53,70,77])box(A.group,pink,0,y,0,A.w+2,1.7,A.d+2);
+  box(A.group,ivory,0,80,0,A.w+4,4,A.d+4);
+  const dial=canvasTexture((ctx,w,h)=>{
+    ctx.fillStyle="#234762";ctx.fillRect(0,0,w,h);
+    ctx.translate(w/2,h/2);
+    for(const [radius,color,line]of [[235,"#d4b366",13],[210,"#eee2b8",3],[145,"#c5a566",4]]){
+      ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=line;ctx.stroke();
+    }
+    const numerals=["XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"];
+    ctx.font="bold 33px Georgia";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#f3df9e";
+    for(let i=0;i<12;i++){const a=i*Math.PI/6-Math.PI/2;ctx.fillText(numerals[i],Math.cos(a)*182,Math.sin(a)*182);}
+    ctx.strokeStyle="#f5dc8c";ctx.lineWidth=9;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(-48,-65);ctx.lineTo(0,0);ctx.lineTo(115,-65);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();
+  });
+  const clockMaterial=new THREE.MeshStandardMaterial({map:dial,roughness:0.6});
+  const clock=new THREE.Mesh(new THREE.CircleGeometry(A.w*0.4,48),clockMaterial);
+  clock.rotation.y=Math.PI;clock.position.set(0,60,-A.d/2-0.3);A.group.add(clock);
+  window(A.group,0,34,-A.d/2,9,10);
+  // Campana e due figure bronzee stilizzate in sommità.
+  mesh(A.group,new THREE.CylinderGeometry(1.7,3.2,4,16),bronze,0,86,0);
+  for(const x of [-7,7]){
+    mesh(A.group,cylinderGeo,bronze,x,85.5,0,1.1,6,1.1);
+    mesh(A.group,new THREE.SphereGeometry(1.3,10,8),bronze,x,90,0);
+    const hammer=box(A.group,bronze,x/2,87,0,6,0.6,0.6);hammer.rotation.z=x>0?0.35:-0.35;
+  }
+  // Lastre originali generate proceduralmente e applicate soltanto alla piazza.
+  const paving=canvasTexture((ctx,w,h)=>{
+    ctx.fillStyle="#b9ac92";ctx.fillRect(0,0,w,h);
+    for(let row=0;row<8;row++)for(let col=-1;col<8;col++){
+      const x=col*80+(row%2)*40,y=row*64;
+      ctx.fillStyle=["#d9cfb8","#d2c5ae","#e1d7c3"][(row*7+col+9)%3];
+      ctx.fillRect(x+2,y+2,77,61);
+      ctx.strokeStyle="#f4ead433";ctx.strokeRect(x+4,y+4,73,57);
+    }
+  });
+  paving.wrapS=paving.wrapT=THREE.RepeatWrapping;paving.repeat.set(3,3);
+  const pavingMat=new THREE.MeshStandardMaterial({map:paving,roughness:0.92});
+  const plazaShape=new THREE.Shape([
+    new THREE.Vector2(9097,-6819),new THREE.Vector2(9164,-6747),
+    new THREE.Vector2(9230,-6774),new THREE.Vector2(9260,-6820),
+    new THREE.Vector2(9190,-6865),
+  ]);
+  const plazaGeo=new THREE.ShapeGeometry(plazaShape);
+  const uv=plazaGeo.getAttribute("uv");
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-9097)/170,(uv.getY(i)+6865)/120);
+  const square=new THREE.Mesh(plazaGeo,pavingMat);square.rotation.x=-Math.PI/2;
+  square.position.y=0.5;square.receiveShadow=true;root.add(square);
+  // Riunisce gli elementi per materiale, mantenendo contenuto il costo di disegno.
+  root.updateMatrixWorld(true);
+  const batches=new Map();
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    const key=o.material.uuid;
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(o);
+  });
+  const final=new THREE.Group();final.name=root.name;
+  for(const objects of batches.values()){
+    const geos=objects.map(o=>(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrixWorld));
+    const geo=new THREE.BufferGeometry();
+    for(const key of ["position","normal","uv"]){
+      if(!geos.every(g=>g.getAttribute(key)))continue;
+      const array=new Float32Array(geos.reduce((sum,g)=>sum+g.getAttribute(key).array.length,0));
+      let offset=0;
+      for(const g of geos){const a=g.getAttribute(key).array;array.set(a,offset);offset+=a.length;}
+      geo.setAttribute(key,new THREE.BufferAttribute(array,geos[0].getAttribute(key).itemSize));
+    }
+    geo.computeBoundingSphere();
+    const o=new THREE.Mesh(geo,objects[0].material);o.castShadow=objects.some(o=>o.castShadow);o.receiveShadow=true;final.add(o);
+    geos.forEach(g=>g.dispose());
+  }
+  const originalGeos=new Set();root.traverse(o=>{if(o.geometry)originalGeos.add(o.geometry);});originalGeos.forEach(g=>g.dispose());
+  return {group:final,replaced,plaza};
+}
+
+export function createLandmarks(M) {
+  const root = new THREE.Group();
+  root.name = "Landmark di Udine · architetture dedicate";
+  const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.86, ...extra });
+  const stoneLight = std("#e6dac2"), stoneWarm = std("#cdb28c"), stonePink = std("#c99184");
+  const stoneGrey = std("#b7b1a3"), stoneDark = std("#7d776c"), brick = std("#a65f49");
+  const roofRed = std("#8e4f3c"), roofDark = std("#4f555b"), roofGreen = std("#58766a"), roofCopper = std("#6f9b8b");
+  const glassMat = std("#3f6075", { roughness: 0.18, metalness: 0.35 });
+  const glassWarm = std("#c99a52", { roughness: 0.35, metalness: 0.1, emissive: "#7a4716", emissiveIntensity: 0.35 });
+  const darkMat = std("#2c3136"), gold = std("#c9a959", { metalness: 0.55, roughness: 0.35 });
+  const grass = std("#6f9357"), grassDark = std("#526f43"), cream = std("#f0e6d0");
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+  const cylSmooth = new THREE.CylinderGeometry(1, 1, 1, 28);
+  const coneGeo = new THREE.ConeGeometry(1, 1, 4);
+  const sphGeo = new THREE.SphereGeometry(1, 16, 12);
+  function mesh(parent, geo, material, x, y, z, sx = 1, sy = 1, sz = 1) {
+    const o = new THREE.Mesh(geo, material);
+    o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = true;
+    parent.add(o); return o;
+  }
+  const box = (p, m, x, y, z, w, h, d) => mesh(p, boxGeo, m, x, y, z, w, h, d);
+  const cyl = (p, m, x, y, z, r, h, seg = 14) => mesh(p, seg > 14 ? cylSmooth : cylGeo, m, x, y, z, r, h, r);
+  const cone = (p, m, x, y, z, r, h) => mesh(p, coneGeo, m, x, y, z, r, h, r).rotateY(Math.PI / 4);
+  function prism(parent, material, w, h, d, x, y, z) {
+    const s = new THREE.Shape();
+    s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+    geo.translate(0, 0, -d / 2);
+    return mesh(parent, geo, material, x, y, z);
+  }
+  function canvasTexture(draw, w = 512, h = 256) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
+  function textPlane(parent, text, w, h, x, y, z, opts = {}) {
+    const tex = canvasTexture((ctx, cw, ch) => {
+      ctx.clearRect(0, 0, cw, ch);
+      if (opts.bg) { ctx.fillStyle = opts.bg; ctx.fillRect(0, 0, cw, ch); }
+      if (opts.border) { ctx.strokeStyle = opts.border; ctx.lineWidth = 10; ctx.strokeRect(5, 5, cw - 10, ch - 10); }
+      ctx.fillStyle = opts.color || "#3f3a30";
+      ctx.font = (opts.weight || "bold") + " " + (opts.size || Math.round(ch * 0.52)) + "px " + (opts.font || "Georgia, serif");
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(text, cw / 2, ch / 2 + (opts.dy || 0));
+    }, opts.tw || 512, opts.th || 128);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: !opts.bg, side: THREE.DoubleSide }));
+    m.position.set(x, y, z); if (opts.rotY) m.rotation.y = opts.rotY;
+    parent.add(m); return m;
+  }
+  function frame(b, tx, tz, inset = 1.2) {
+    let length = 0, angle = 0;
+    for (let i = 0; i < b.flat.length; i += 2) {
+      const j = (i + 2) % b.flat.length, dx = b.flat[j] - b.flat[i], dz = b.flat[j + 1] - b.flat[i + 1];
+      if (Math.hypot(dx, dz) > length) { length = Math.hypot(dx, dz); angle = Math.atan2(dz, dx); }
+    }
+    if (-(tx - b.cx) * Math.sin(angle) + (tz - b.cy) * Math.cos(angle) > 0) angle += Math.PI;
+    const co = Math.cos(angle), si = Math.sin(angle), xs = [], zs = [];
+    for (let i = 0; i < b.flat.length; i += 2) {
+      const x = b.flat[i] - b.cx, z = b.flat[i + 1] - b.cy;
+      xs.push(x * co + z * si); zs.push(-x * si + z * co);
+    }
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+    const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+    const group = new THREE.Group();
+    group.position.set(b.cx + mx * co - mz * si - Math.sin(angle) * inset, 0, b.cy + mx * si + mz * co + Math.cos(angle) * inset);
+    group.rotation.y = -angle; root.add(group);
+    return { group, w: maxX - minX, d: maxZ - minZ };
+  }
+  const byId = id => M.buildings.find(b => b.i === id);
+  const loc = name => M.locs.find(l => l.name === name);
+  const replaced = new Set();
+
+  // ---------------- Castello di Udine ----------------
+  const castello = byId(2987);
+  if (castello) {
+    replaced.add(2987);
+    const K = frame(castello, loc("Piazza della Libertà").x, loc("Piazza della Libertà").y, 2);
+    K.group.name = "Castello di Udine";
+    // Collina verde con terrapieno in pietra.
+    const hill = mesh(K.group, cylSmooth, grass, 0, 7, 4, K.w * 0.46, 14, K.d * 0.44);
+    hill.receiveShadow = true;
+    cyl(K.group, stoneWarm, 0, 1.4, 4, Math.min(K.w * 0.445, K.d * 0.425), 2.8, 28);
+    // Terrazza sommitale.
+    box(K.group, stoneWarm, 0, 14.4, 4, 128, 3.2, 100);
+    const base = 16;
+    // Mastio e ali.
+    box(K.group, stoneLight, -8, base + 17, 10, 66, 34, 42);
+    box(K.group, stoneLight, -8, base + 34.6, 10, 68, 1.6, 44);
+    // Merlature del mastio.
+    for (let x = -38; x <= 22; x += 7.5) { box(K.group, stoneLight, x, base + 37.5, -10.5, 4, 5, 2.2); box(K.group, stoneLight, x, base + 37.5, 30.5, 4, 5, 2.2); }
+    for (let z = -8; z <= 28; z += 7.2) box(K.group, stoneLight, 26, base + 37.5, z, 2.2, 5, 4);
+    // Torri angolari.
+    for (const [cx, cz] of [[-46, -16], [28, -16], [-46, 32], [28, 32]]) {
+      cyl(K.group, stoneWarm, cx, base + 22, cz, 11, 44, 18);
+      cyl(K.group, stoneLight, cx, base + 45.5, cz, 12.5, 2.6, 18);
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; box(K.group, stoneLight, cx + Math.cos(a) * 10.2, base + 48.2, cz + Math.sin(a) * 10.2, 3.6, 4.4, 3.6).rotation.y = -a + Math.PI / 4; }
+    }
+    // Torre principale con orologio e bandiera.
+    box(K.group, stonePink, -12, base + 28, -8, 22, 56, 20);
+    box(K.group, stoneLight, -12, base + 57, -8, 25, 2.4, 23);
+    for (let i = -8; i <= 8; i += 5.4) box(K.group, stoneLight, -12 + i, base + 60, -18.6, 3.2, 4.6, 2);
+    prism(K.group, roofCopper, 25, 12, 23, -12, base + 61.2, -8);
+    box(K.group, darkMat, -19, base + 24, -18.4, 4, 8, 0.8); box(K.group, darkMat, -5, base + 24, -18.4, 4, 8, 0.8);
+    box(K.group, darkMat, -8, base + 20, -24.2, 4, 8, 0.8); box(K.group, darkMat, -16, base + 20, -24.2, 4, 8, 0.8);
+    // Ingresso del castello.
+    box(K.group, darkMat, -8, base + 10, 31.4, 13, 20, 1.2);
+    box(K.group, stoneLight, -8, base + 21.5, 31.8, 17, 2, 1.8);
+    // Portale sul lato della collina.
+    box(K.group, darkMat, -8, 8, 54.2, 12, 12, 1.2);
+    box(K.group, stoneGrey, -8, 14.5, 54.6, 16, 1.8, 2);
+    // Bandiera.
+    box(K.group, darkMat, -12, base + 79, -8, 0.7, 18, 0.7);
+    box(K.group, std("#b63b32"), -6.5, base + 84, -8, 11, 6.5, 0.4);
+    textPlane(K.group, "CASTELLO DI UDINE", 46, 7.4, -8, base + 39.5, -11.4, { color: "#5a4a37", size: 42, tw: 768, rotY: Math.PI });
+    // Chiosco/verde e stendardi.
+    for (const x of [-30, 16]) { box(K.group, stoneWarm, x, base + 3, -10.4, 2, 6, 0.4); }
+  }
+
+  // ---------------- Duomo di Udine ----------------
+  const duomo = byId(3126);
+  if (duomo) {
+    replaced.add(3126);
+    const D = frame(duomo, loc("Piazza del Duomo").x, loc("Piazza del Duomo").y, 2);
+    D.group.name = "Duomo di Udine";
+    const W = Math.min(118, D.w * 0.56), L = Math.min(176, D.d * 0.86);
+    // Navata e navate laterali.
+    box(D.group, stoneLight, 0, 19, 10, 62, 38, L * 0.82);
+    prism(D.group, roofRed, 66, 18, L * 0.84, 0, 38, 10);
+    for (const s of [-1, 1]) {
+      box(D.group, stoneWarm, s * 45, 13, 14, 26, 26, L * 0.72);
+      prism(D.group, roofRed, 30, 8, L * 0.74, s * 45, 26, 14);
+      for (let z = -42; z <= 62; z += 17) {
+        box(D.group, stoneLight, s * 58.4, 14, z, 1.6, 16, 2.4);
+        box(D.group, glassMat, s * 58.6, 15, z + 8.5, 1.2, 11, 5.4);
+      }
+    }
+    // Facciata e timpano.
+    const fz = -L * 0.41 + 10;
+    box(D.group, stoneLight, 0, 24, fz, 66, 48, 5);
+    prism(D.group, stoneLight, 66, 20, 5, 0, 48, fz);
+    prism(D.group, roofRed, 28, 9, 3, 0, 62, fz - 0.5);
+    // Rosone.
+    const roseTex = canvasTexture((ctx, w, h) => {
+      ctx.fillStyle = "#2f4e63"; ctx.fillRect(0, 0, w, h);
+      ctx.translate(w / 2, h / 2);
+      for (let r = 0.42; r > 0.08; r -= 0.11) { ctx.strokeStyle = "#e9dcc2"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, r * w, 0, Math.PI * 2); ctx.stroke(); }
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * w * 0.42, Math.sin(a) * w * 0.42); ctx.stroke(); }
+    }, 256, 256);
+    const rose = new THREE.Mesh(new THREE.CircleGeometry(9.5, 28), new THREE.MeshStandardMaterial({ map: roseTex, roughness: 0.4, emissive: "#16324a", emissiveIntensity: 0.25 }));
+    rose.rotation.y = Math.PI; rose.position.set(0, 34, fz - 2.7); D.group.add(rose);
+    // Portali.
+    for (const [x, w] of [[0, 12], [-19, 7], [19, 7]]) {
+      box(D.group, stoneGrey, x, 10, fz - 2.7, w + 4, 22, 1.2);
+      box(D.group, darkMat, x, 9, fz - 3.3, w, 18, 1.2);
+      box(D.group, stoneLight, x, 21.5, fz - 3.4, w + 6, 2, 1.6);
+    }
+    // Lesene e cornicione.
+    for (let x = -30; x <= 30; x += 10) if (Math.abs(x) > 5) box(D.group, stoneWarm, x, 25, fz - 2.7, 2.2, 44, 1.2);
+    box(D.group, stoneWarm, 0, 47.4, fz - 2.8, 68, 2.2, 2.2);
+    // Campanile slanciato.
+    const tx = Math.min(D.w * 0.34, W * 0.85), tz = fz - 2;
+    box(D.group, stoneWarm, tx, 40, tz, 21, 80, 21);
+    box(D.group, stoneLight, tx, 40, tz, 23, 3, 23);
+    for (const y of [22, 52, 72]) box(D.group, stoneLight, tx, y, tz, 23.5, 1.8, 23.5);
+    for (const [ox, oz, ry] of [[0, -10.8, 0], [-10.8, 0, Math.PI / 2], [10.8, 0, Math.PI / 2], [0, 10.8, 0]]) {
+      const w = box(D.group, darkMat, tx + ox, 66, tz + oz, 8, 13, 0.8); w.rotation.y = ry;
+    }
+    box(D.group, stoneLight, tx, 82.5, tz, 25, 2.6, 25);
+    cone(D.group, roofCopper, tx, 95, tz, 14, 22);
+    box(D.group, gold, tx, 107, tz, 1.2, 6, 1.2); box(D.group, gold, tx, 108, tz, 4, 1.2, 1.2);
+    // Cupola sul transetto.
+    cyl(D.group, stoneLight, -6, 55, 34, 22, 8, 20);
+    mesh(D.group, sphGeo, roofCopper, -6, 57, 34, 22, 22, 22);
+    cyl(D.group, stoneLight, -6, 79, 34, 4, 12, 12);
+    cone(D.group, roofCopper, -6, 88, 34, 4.5, 8);
+    box(D.group, gold, -6, 94, 34, 0.8, 5, 0.8);
+  }
+
+  // ---------------- Teatro Nuovo Giovanni da Udine ----------------
+  const teatro = byId(3616);
+  if (teatro) {
+    replaced.add(3616);
+    const T = frame(teatro, loc("Teatro Nuovo").x, loc("Teatro Nuovo").y, 2);
+    T.group.name = "Teatro Nuovo Giovanni da Udine";
+    const depth = Math.min(250, T.d * 0.78), width = Math.min(210, T.w * 0.86);
+    // Corpo principale.
+    box(T.group, stoneLight, 0, 27, 18, width, 54, depth * 0.78);
+    box(T.group, stoneWarm, 0, 55, 18, width + 3, 3, depth * 0.8);
+    // Grande tetto curvo in rame.
+    const vault = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.38, width * 0.38, depth * 0.72, 24, 1, false, 0, Math.PI), roofCopper);
+    vault.rotation.z = Math.PI / 2; vault.rotation.y = Math.PI / 2; vault.position.set(0, 54, 22); vault.scale.set(1, 1, 0.55); vault.castShadow = true; T.group.add(vault);
+    // Ali laterali.
+    for (const s of [-1, 1]) {
+      box(T.group, stoneWarm, s * width * 0.43, 17, 20, width * 0.22, 34, depth * 0.62);
+      box(T.group, roofDark, s * width * 0.43, 35, 20, width * 0.24, 2.5, depth * 0.66);
+    }
+    // Foyer vetrato e portico.
+    const fz = -depth * 0.39 + 18;
+    box(T.group, glassWarm, 0, 24, fz - 1, width * 0.66, 42, 3);
+    for (let i = -4; i <= 4; i++) {
+      cyl(T.group, cream, i * width * 0.072, 22, fz - 9, 2.5, 42, 16);
+      box(T.group, stoneWarm, i * width * 0.072, 1.5, fz - 9, 6.4, 3, 6.4);
+      box(T.group, cream, i * width * 0.072, 44, fz - 9, 6.2, 2.4, 6.2);
+    }
+    box(T.group, stoneLight, 0, 47, fz - 9, width * 0.74, 4.5, 22);
+    box(T.group, roofDark, 0, 50, fz - 9, width * 0.78, 1.6, 25);
+    prism(T.group, stoneLight, width * 0.4, 16, 4, 0, 49, fz - 9);
+    // Scalinata.
+    for (let i = 0; i < 5; i++) box(T.group, stoneGrey, 0, 0.5 + i * 0.75, fz - 18 - i * 2.6, width * 0.72 - i * 4, 1.1, 6);
+    // Insegna.
+    textPlane(T.group, "TEATRO NUOVO", 64, 9, 0, 44.5, fz - 20.4, { color: "#f4e7c8", size: 58, tw: 768, rotY: Math.PI, weight: "800" });
+    textPlane(T.group, "GIOVANNI DA UDINE", 52, 5.2, 0, 38.2, fz - 20.3, { color: "#d7b56d", size: 38, tw: 768, rotY: Math.PI });
+  }
+
+  // ---------------- Palazzo d'Aronco ----------------
+  const aronco = byId(3133);
+  if (aronco) {
+    replaced.add(3133);
+    const P = frame(aronco, loc("Piazza della Libertà").x, loc("Piazza della Libertà").y, 2);
+    P.group.name = "Palazzo d'Aronco";
+    const w = Math.min(158, P.w * 0.9), d = Math.min(156, P.d * 0.9);
+    // Pianta a U: corpo centrale arretrato e due ali.
+    box(P.group, stonePink, 0, 22, d * 0.22, w, 44, 36);
+    box(P.group, stonePink, -w * 0.36, 20, -4, 34, 40, d * 0.56);
+    box(P.group, stonePink, w * 0.36, 20, -4, 34, 40, d * 0.56);
+    // Cornicioni e merlatura.
+    for (const [x, z, ww, dd, h] of [[0, d * 0.22, w, 36, 44], [-w * 0.36, -4, 34, d * 0.56, 40], [w * 0.36, -4, 34, d * 0.56, 40]]) {
+      box(P.group, stoneLight, x, h + 1.2, z, ww + 2.4, 1.8, dd + 2.4);
+      for (let k = -ww / 2 + 3; k <= ww / 2 - 3; k += 7) {
+        box(P.group, stonePink, x + k, h + 4, z - dd / 2 + 1, 4, 4.4, 2);
+        box(P.group, stonePink, x + k, h + 4, z + dd / 2 - 1, 4, 4.4, 2);
+      }
+    }
+    // Porticato a bugnato e finestre.
+    for (const s of [-1, 1]) {
+      for (let z = -52; z <= 34; z += 13) {
+        box(P.group, stoneDark, s * w * 0.36, 5, z, 27, 10, 8);
+        box(P.group, cream, s * w * 0.36, 11, z, 30, 1.8, 10);
+        box(P.group, glassMat, s * w * 0.36, 22, z, 0.8, 12, 6.4);
+        box(P.group, stoneLight, s * w * 0.36, 28.4, z, 1.2, 1.2, 8);
+      }
+    }
+    for (let x = -w * 0.34; x <= w * 0.34; x += 13) {
+      box(P.group, glassMat, x, 23, d * 0.22 - 18.4, 6.4, 12, 0.8);
+      box(P.group, stoneLight, x, 30, d * 0.22 - 18.8, 8, 1.2, 1.2);
+      box(P.group, glassMat, x, 37, d * 0.22 - 18.4, 6.4, 8, 0.8);
+    }
+    // Torre civica con orologio.
+    const tx = -w * 0.36, tz = -d * 0.16;
+    box(P.group, stoneWarm, tx, 38, tz, 28, 76, 28);
+    for (const y of [16, 48, 74]) box(P.group, stoneLight, tx, y, tz, 30.5, 2, 30.5);
+    box(P.group, stoneLight, tx, 78.5, tz, 32, 3, 32);
+    for (let i = -1; i <= 1; i++) {
+      box(P.group, stonePink, tx + i * 9.5, 81.5, tz - 15, 5, 5, 2.4);
+      box(P.group, stonePink, tx + i * 9.5, 81.5, tz + 15, 5, 5, 2.4);
+    }
+    cone(P.group, roofCopper, tx, 92, tz, 16, 23);
+    box(P.group, gold, tx, 105, tz, 1, 5, 1);
+    const dialTex = canvasTexture((ctx, cw, ch) => {
+      ctx.fillStyle = "#e9dfc7"; ctx.fillRect(0, 0, cw, ch);
+      ctx.translate(cw / 2, ch / 2);
+      ctx.strokeStyle = "#3b342a"; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, cw * 0.42, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -cw * 0.25); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(cw * 0.2, cw * 0.08); ctx.stroke();
+    }, 128, 128);
+    const dialMat = new THREE.MeshStandardMaterial({ map: dialTex, roughness: 0.6 });
+    for (const [ox, oz, ry] of [[0, -14.6, Math.PI], [0, 14.6, 0], [-14.6, 0, -Math.PI / 2]]) {
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(5.4, 24), dialMat);
+      dial.position.set(tx + ox, 62, tz + oz); dial.rotation.y = ry; P.group.add(dial);
+    }
+    box(P.group, darkMat, tx, 8, tz - 14.5, 9, 16, 1.2);
+  }
+
+  // ---------------- Stazione FS di Udine ----------------
+  const stazione = byId(1601);
+  if (stazione) {
+    replaced.add(1601);
+    const S = frame(stazione, loc("Stazione FS").x, loc("Stazione FS").y, 1.5);
+    S.group.name = "Stazione FS di Udine";
+    const w = S.w, d = S.d;
+    // Padiglione centrale.
+    box(S.group, stoneLight, 0, 22, 2, 112, 44, d * 0.42);
+    box(S.group, stoneWarm, 0, 45, 2, 116, 2.4, d * 0.44);
+    prism(S.group, stoneLight, 112, 13, d * 0.43, 0, 46, 2);
+    prism(S.group, roofRed, 60, 6, d * 0.455, 0, 56, 2);
+    // Ali laterali.
+    for (const side of [-1, 1]) {
+      box(S.group, stoneWarm, side * (w * 0.2 + 30), 15, 8, w * 0.36, 30, d * 0.3);
+      box(S.group, roofRed, side * (w * 0.2 + 30), 31.5, 8, w * 0.375, 3.2, d * 0.34);
+      for (let x = 34; x < w * 0.36; x += 15) {
+        box(S.group, glassMat, side * (w * 0.2 + x + 10), 15, 8 - d * 0.152, 5, 9, 0.8);
+        box(S.group, stoneLight, side * (w * 0.2 + x + 10), 22, 8 - d * 0.158, 7, 1.4, 1.4);
+      }
+    }
+    // Grande volta vetrata sul padiglione.
+    const vaultMat = new THREE.MeshStandardMaterial({ color: "#9fc5d8", roughness: 0.16, metalness: 0.45, transparent: true, opacity: 0.82 });
+    const vault = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 92, 20, 1, true, 0, Math.PI), vaultMat);
+    vault.rotation.z = Math.PI / 2; vault.rotation.y = Math.PI / 2; vault.position.set(0, 56, 4); vault.scale.set(1, 1, 0.6); vault.castShadow = true; S.group.add(vault);
+    for (let z = -42; z <= 46; z += 11) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(18.2, 0.65, 6, 18, Math.PI), stoneLight);
+      rib.rotation.y = Math.PI / 2; rib.position.set(0, 56, z); S.group.add(rib);
+    }
+    // Facciata: portico, ingressi e orologio.
+    const fz = 2 - d * 0.21;
+    for (let i = -3; i <= 3; i++) {
+      cyl(S.group, cream, i * 15, 20, fz - 11, 2.6, 40, 16);
+      box(S.group, stoneWarm, i * 15, 1.8, fz - 11, 6.8, 3.6, 6.8);
+      box(S.group, cream, i * 15, 40.6, fz - 11, 6.4, 2.2, 6.4);
+    }
+    box(S.group, stoneLight, 0, 43, fz - 11, 112, 4, 25);
+    box(S.group, roofDark, 0, 47, fz - 11, 116, 1.8, 28);
+    for (const x of [-30, -10, 10, 30]) {
+      box(S.group, glassWarm, x, 19, fz - 0.6, 13, 28, 1.6);
+      box(S.group, stoneWarm, x, 34, fz - 1.4, 16, 1.8, 2.2);
+    }
+    // Torri gemelle della facciata.
+    for (const s of [-1, 1]) {
+      box(S.group, stoneWarm, s * 61, 25, fz + 2, 20, 50, 20);
+      box(S.group, stoneLight, s * 61, 50.6, fz + 2, 22.5, 2.4, 22.5);
+      cone(S.group, roofCopper, s * 61, 58, fz + 2, 11, 14);
+      box(S.group, darkMat, s * 61, 42, fz - 8.2, 7, 9, 0.8);
+    }
+    // Orologio e scritta.
+    const clockTex = canvasTexture((ctx, cw, ch) => {
+      ctx.fillStyle = "#f3ead7"; ctx.fillRect(0, 0, cw, ch);
+      ctx.translate(cw / 2, ch / 2); ctx.strokeStyle = "#2e2a24"; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, cw * 0.42, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -cw * 0.28); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(cw * 0.22, cw * 0.1); ctx.stroke();
+    }, 128, 128);
+    const clock = new THREE.Mesh(new THREE.CircleGeometry(6.5, 24), new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.5 }));
+    clock.rotation.y = Math.PI; clock.position.set(0, 32, fz - 1.8); S.group.add(clock);
+    textPlane(S.group, "UDINE", 34, 8, 0, 49.5, fz - 2.2, { color: "#4a4136", size: 66, tw: 512, rotY: Math.PI, weight: "800" });
+    // Pensilina e banchine sul retro.
+    box(S.group, roofDark, 0, 14, d * 0.38, w * 0.82, 1.2, 28);
+    for (let x = -w * 0.38; x <= w * 0.38; x += 24) cyl(S.group, stoneGrey, x, 7, d * 0.48, 1, 14, 10);
+  }
+
+  // Batch per materiale, come per Piazza della Libertà.
+  root.updateMatrixWorld(true);
+  const batches = new Map();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const key = o.material.uuid;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(o);
+  });
+  const final = new THREE.Group(); final.name = root.name;
+  for (const objects of batches.values()) {
+    const geos = objects.map(o => (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld));
+    const geo = new THREE.BufferGeometry();
+    for (const key of ["position", "normal", "uv"]) {
+      if (!geos.every(g => g.getAttribute(key))) continue;
+      const array = new Float32Array(geos.reduce((sum, g) => sum + g.getAttribute(key).array.length, 0));
+      let offset = 0;
+      for (const g of geos) { const a = g.getAttribute(key).array; array.set(a, offset); offset += a.length; }
+      geo.setAttribute(key, new THREE.BufferAttribute(array, geos[0].getAttribute(key).itemSize));
+    }
+    geo.computeBoundingSphere();
+    const o = new THREE.Mesh(geo, objects[0].material);
+    o.castShadow = objects.some(m => m.castShadow); o.receiveShadow = true; final.add(o);
+    geos.forEach(g => g.dispose());
+  }
+  const originalGeos = new Set(); root.traverse(o => { if (o.geometry) originalGeos.add(o.geometry); }); originalGeos.forEach(g => g.dispose());
+  return { group: final, replaced };
+}

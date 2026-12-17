@@ -1,0 +1,10 @@
+.DS_Store
+._*
+.backup-originale/
+assets/scaricati/
+assets/models/cars/
+.agents/
+.opencode/
+skills-lock.json
+__pycache__/
+tools/osm/tiles/

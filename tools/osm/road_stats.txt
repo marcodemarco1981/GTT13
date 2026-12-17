@@ -1,0 +1,740 @@
+living_street                                            5
+living_street   Via Bertaldia                            1
+living_street   Via Bezzecca                             1
+living_street   Via Casarsa                              2
+living_street   Via Chisimaio                            1
+living_street   Via Magenta                              1
+living_street   Via Massaua                              2
+living_street   Via Medici                               1
+living_street   Via Passons                              2
+living_street   Via Teano                                2
+living_street   Via Tolmezzo                             1
+living_street   Via dal Miul                             1
+living_street   Via del Vascello                         2
+living_street   Via della Cernaia                        2
+living_street   Vicolo Chiuso                            1
+living_street   Vicolo Porta                             2
+living_street   Vicolo Raddi                             3
+living_street   Vicolo Repetella                         1
+living_street   Vicolo Taschiutti                        1
+living_street   Vicolo d'Arcano                          1
+living_street   Vicolo del Cucco                         1
+living_street   Vicolo del Pangrasso                     1
+living_street   Vicolo del Paradiso                      1
+living_street   Vicolo dello Schioppettino               1
+pedestrian                                               62
+pedestrian      Corte Savorgnan                          7
+pedestrian      Galleria Astoria                         3
+pedestrian      Galleria Bardelli                        2
+pedestrian      Galleria Fattori                         5
+pedestrian      Largo Carlo Melzi                        1
+pedestrian      Largo Prospero Antonini                  1
+pedestrian      Largo dei Pecile                         2
+pedestrian      Largo del Teatro                         1
+pedestrian      Parco urbano "Ardito Desio"              1
+pedestrian      Piazza Giacomo Matteotti                 6
+pedestrian      Piazza Girolamo Venerio                  1
+pedestrian      Piazza Giuseppe Garibaldi                1
+pedestrian      Piazza Guglielmo Marconi                 1
+pedestrian      Piazza Medaglie d'Oro                    1
+pedestrian      Piazza XX Settembre 1870                 3
+pedestrian      Piazza del Duomo                         2
+pedestrian      Piazza della Libertà                     11
+pedestrian      Piazzale Gio Batta Cella                 2
+pedestrian      Piazzale Massimiliano Kolbe              1
+pedestrian      Piazzale Valle del But                   1
+pedestrian      Piazzetta Antonini                       1
+pedestrian      Piazzetta beato Bertrando                2
+pedestrian      Salita al Castello                       1
+pedestrian      Via Beato Odorico da Pordenone           3
+pedestrian      Via Bonaldo Stringher                    2
+pedestrian      Via Cavour                               2
+pedestrian      Via Cortazzis                            1
+pedestrian      Via Ginnasio Vecchio                     2
+pedestrian      Via Mercatovecchio                       1
+pedestrian      Via Mercerie                             1
+pedestrian      Via Nazario Sauro                        1
+pedestrian      Via Nicolò Lionello                      1
+pedestrian      Via Paolo Canciani                       1
+pedestrian      Via Paolo Sarpi                          4
+pedestrian      Via Pelliccerie                          1
+pedestrian      Via Poscolle                             1
+pedestrian      Via Rialto                               1
+pedestrian      Via Savorgnana                           2
+pedestrian      Via del Carbone                          1
+pedestrian      Via del Monte                            1
+pedestrian      Via delle Erbe                           1
+pedestrian      Vicolo Pulesi                            1
+pedestrian      Vicolo Sottomonte                        1
+pedestrian      Vicolo del Portello                      2
+pedestrian      Vicolo della Banca                       4
+pedestrian      galleria San Francesco                   3
+primary         Cavalcavia Santi Ermacora e Fortunato    3
+primary         Piazza Chiavris                          16
+primary         Piazza della Repubblica                  1
+primary         Piazzale 26 luglio 1866                  10
+primary         Piazzale Adalberto Burelli               5
+primary         Piazzale Gabriele D'Annunzio             23
+primary         Piazzale Gio Batta Cavedalis             8
+primary         Piazzale Gio Batta Cella                 14
+primary         Piazzale Giuseppe Zamberletti            8
+primary         Piazzale Guglielmo Oberdan               8
+primary         Piazzale Osoppo                          6
+primary         Piazzale Paolo Diacono                   6
+primary         Piazzale Renato del Din                  6
+primary         Piazzale Unità d'Italia                  1
+primary         Piazzale dell'Academiuta di lenga furlana 8
+primary         Via Antonio Caccia                       10
+primary         Via Antonio Marangoni                    3
+primary         Via Cividale                             10
+primary         Via Diego Simonetti                      7
+primary         Via Filippo Renati                       3
+primary         Via Floriano Candonio                    4
+primary         Via Francesco di Toppo                   2
+primary         Via Giorgio Mainerio                     1
+primary         Via Giovanni Micesio                     2
+primary         Via Graziadio Isaia Ascoli               4
+primary         Via Lumignacco                           2
+primary         Via Marco Volpe                          3
+primary         Via Martignacco                          15
+primary         Via Planis                               2
+primary         Via Pozzuolo                             2
+primary         Via Teobaldo Ciconi                      2
+primary         Via Tricesimo                            2
+primary         Via del Cotonificio                      3
+primary         Via della Vittoria                       1
+primary         Viale 23 marzo 1848                      24
+primary         Viale Armando Diaz                       3
+primary         Viale Europa Unita                       9
+primary         Viale Giacomo Leopardi                   2
+primary         Viale Gio Batta Bassi                    2
+primary         Viale Giuseppe Duodo                     4
+primary         Viale Giuseppe Tullio                    1
+primary         Viale Palmanova                          3
+primary         Viale Pier Paolo Pasolini                14
+primary         Viale San Daniele                        4
+primary         Viale Trieste                            11
+primary         Viale Venezia                            23
+primary         Viale Volontari della Libertà            5
+primary         Viale del Ledra                          3
+primary         Viale delle Ferriere                     7
+primary_link                                             1
+primary_link    Piazzale Gio Batta Cella                 1
+primary_link    Piazzale Osoppo                          2
+primary_link    Piazzale Paolo Diacono                   2
+primary_link    Via del Cotonificio                      1
+primary_link    Viale Armando Diaz                       1
+primary_link    Viale Gio Batta Bassi                    1
+primary_link    Viale Pier Paolo Pasolini                1
+primary_link    Viale San Daniele                        1
+primary_link    Viale Volontari della Libertà            2
+residential                                              6
+residential     Largo Antonio Bardelli                   3
+residential     Largo Val Canale                         1
+residential     Largo Valcalda                           2
+residential     Largo dei Cappuccini                     1
+residential     Largo dei Pecile                         3
+residential     Largo del Teatro                         3
+residential     Piazza Chiavris                          1
+residential     Piazza Guglielmo Marconi                 1
+residential     Piazza I Maggio                          2
+residential     Piazza Libia                             1
+residential     Piazza Medaglie d'Oro                    1
+residential     Piazza Primo Maggio                      4
+residential     Piazza San Cristoforo                    7
+residential     Piazza XX Settembre 1870                 2
+residential     Piazza del Duomo                         2
+residential     Piazza del Patriarcato                   4
+residential     Piazza della Libertà                     2
+residential     Piazzale Berengario I                    1
+residential     Piazzale Carnia                          2
+residential     Piazzale Guglielmo Oberdan               4
+residential     Piazzetta Antonini                       4
+residential     Piazzetta beato Bertrando                1
+residential     Via Adelaide Ristori                     4
+residential     Via Agostino Petitti di Roreto           1
+residential     Via Aiello                               1
+residential     Via Albona                               4
+residential     Via Alessandria                          2
+residential     Via Alessandro Orologio                  1
+residential     Via Alessandro Volta                     1
+residential     Via Alfredo Foni                         5
+residential     Via Angelo Angeli                        2
+residential     Via Annibale Comessatti                  1
+residential     Via Antonio Andreuzzi                    1
+residential     Via Antonio Battistella                  1
+residential     Via Antonio Bidernuccio                  1
+residential     Via Antonio Canova                       1
+residential     Via Antonio Pennato                      1
+residential     Via Antonio Zanon                        2
+residential     Via Aonêz                                3
+residential     Via Armando Bernardinis                  3
+residential     Via Artico di Prampero                   1
+residential     Via Arturo Malignani                     1
+residential     Via Asmara                               3
+residential     Via Aspromonte                           4
+residential     Via Ausonia                              1
+residential     Via Bartolini                            4
+residential     Via Basilio Brollo                       3
+residential     Via Benedetto Cairoli                    2
+residential     Via Benedetto Croce                      1
+residential     Via Bergamo                              2
+residential     Via Bersaglio                            3
+residential     Via Bertaldia                            4
+residential     Via Bindo Chiurlo                        1
+residential     Via Bonaldo Stringher                    2
+residential     Via Brazzacco                            1
+residential     Via Brenari                              1
+residential     Via Brioni                               1
+residential     Via Caiselli                             4
+residential     Via Calatafimi                           2
+residential     Via Capodistria                          5
+residential     Via Caposile                             1
+residential     Via Caprera                              4
+residential     Via Carlo Pace                           1
+residential     Via Casarsa                              3
+residential     Via Castellana                           1
+residential     Via Cecilia Deganutti                    1
+residential     Via Cesare Battisti                      1
+residential     Via Chisimaio                            6
+residential     Via Chiusaforte                          2
+residential     Via Cicogna                              3
+residential     Via Ciro di Pers                         2
+residential     Via Cisis                                2
+residential     Via Cividale                             1
+residential     Via Codroipo                             6
+residential     Via Collalto                             1
+residential     Via Colonia Caroya                       1
+residential     Via Colugna                              3
+residential     Via Cordenons                            1
+residential     Via Cormons                              2
+residential     Via Cormor Alto                          9
+residential     Via Cormor Basso                         4
+residential     Via Cremona                              2
+residential     Via Cuneo                                1
+residential     Via Curtatone                            1
+residential     Via Cussignacco                          2
+residential     Via Dalmazio Birago                      2
+residential     Via Damiano Chiesa                       1
+residential     Via Daniele Cernazai                     1
+residential     Via Daniele Manin                        3
+residential     Via Derna                                1
+residential     Via Domenico del Bianco                  1
+residential     Via Duchi d'Aosta                        1
+residential     Via Duino                                1
+residential     Via Emilio Culiat                        1
+residential     Via Enrico Fermi                         1
+residential     Via Enrico Toti                          1
+residential     Via Enzo Bearzot                         3
+residential     Via Enzo Menegotti                       1
+residential     Via Erasmo Valvason                      1
+residential     Via Eritrea                              2
+residential     Via Ermes di Colloredo                   1
+residential     Via Eustachio Celebrino                  1
+residential     Via Fabio Asquini                        1
+residential     Via Fabio Filzi                          3
+residential     Via Fabio di Maniago                     1
+residential     Via Faedis                               3
+residential     Via Fagagna                              1
+residential     Via Fernando Franzolini                  1
+residential     Via Fiore dei Liberi                     2
+residential     Via Fiume                                1
+residential     Via Flagogna                             1
+residential     Via Forgaria                             2
+residential     Via Francesco Dormisch                   7
+residential     Via Francesco Mantica                    3
+residential     Via Francesco Musoni                     4
+residential     Via Francesco Petrarca                   3
+residential     Via Francesco Tomadini                   4
+residential     Via Francesco Urbanis                    1
+residential     Via Francesco di Manzano                 1
+residential     Via Gaeta                                1
+residential     Via Gaetano Pietra                       1
+residential     Via Gaetano Pigozzi                      1
+residential     Via Galileo Ferraris                     1
+residential     Via Galileo Galilei                      1
+residential     Via Gemona                               2
+residential     Via Generale Antonio Baldissera          2
+residential     Via Gherardo Freschi                     8
+residential     Via Gian Battista Natolini               1
+residential     Via Gian Domenico Bertoli                1
+residential     Via Giani Stuparich                      1
+residential     Via Gio Batta Gallerio                   1
+residential     Via Giovanni Antonio Licinio             1
+residential     Via Giovanni Battista Tiepolo            4
+residential     Via Giovanni Cosattini                   2
+residential     Via Giovanni Marinelli                   1
+residential     Via Giovanni da Udine                    3
+residential     Via Giuseppe Bernardino Bison            2
+residential     Via Giuseppe Girardini                   1
+residential     Via Giuseppe Marcotti                    1
+residential     Via Giuseppe Mazzini                     2
+residential     Via Giuseppe Occioni Bonaffons           1
+residential     Via Giuseppe Verdi                       1
+residential     Via Giusto Muratti                       1
+residential     Via Goito                                1
+residential     Via Gorizia                              6
+residential     Via Gradisca                             1
+residential     Via Grazzano                             3
+residential     Via Guarnerio d'Artegna                  4
+residential     Via Irene di Spilimbergo                 2
+residential     Via Isonzo                               2
+residential     Via Istria                               1
+residential     Via Jacopino del Torso                   1
+residential     Via Jacopo Leonardis                     1
+residential     Via Jacopo Marinoni                      4
+residential     Via Latina                               4
+residential     Via Latisana                             1
+residential     Via Laura Conti                          6
+residential     Via Leonardo Bufalini                    1
+residential     Via Liruti                               4
+residential     Via Lodovico Uccellis                    1
+residential     Via Lombardia                            4
+residential     Via Lovaria                              1
+residential     Via Luca Carlevaris                      2
+residential     Via Lucio Muzzati                        1
+residential     Via Luigi Colussi                        1
+residential     Via Luigi Gabelli                        3
+residential     Via Luigi Galvani                        1
+residential     Via Luigi Magrini                        3
+residential     Via Luigi Pio Tessitori                  1
+residential     Via Luigi Visintin                       1
+residential     Via Maestri del Lavoro                   1
+residential     Via Malborghetto                         2
+residential     Via Maniago                              1
+residential     Via Mantova                              4
+residential     Via Marano Lagunare                      2
+residential     Via Marco Volpe                          1
+residential     Via Marco d'Aviano                       1
+residential     Via Mariano del Friuli                   1
+residential     Via Mario Micossi                        2
+residential     Via Martignacco                          7
+residential     Via Massimo D'Azeglio                    1
+residential     Via Massimo Misani                       1
+residential     Via Medea                                1
+residential     Via Melegnano                            3
+residential     Via Milazzo                              2
+residential     Via Moggio                               2
+residential     Via Moimacco                             1
+residential     Via Monrupino                            1
+residential     Via Monsignor Pasquale Margreth          1
+residential     Via Monte Amariana                       1
+residential     Via Monte Arvenis                        1
+residential     Via Monte Bivera                         1
+residential     Via Monte Canin                          1
+residential     Via Monte Cimone                         2
+residential     Via Monte Coglians                       1
+residential     Via Monte Croce                          1
+residential     Via Monte Festa                          4
+residential     Via Monte Forno                          1
+residential     Via Monte Grappa                         6
+residential     Via Monte Grauzaria                      1
+residential     Via Monte Hermada                        1
+residential     Via Monte Lussari                        1
+residential     Via Monte Maggiore                       1
+residential     Via Monte Mangart                        1
+residential     Via Monte Matajur                        1
+residential     Via Monte Nero                           1
+residential     Via Monte Nevoso                         1
+residential     Via Monte Ortigara                       4
+residential     Via Monte Pal Grande                     1
+residential     Via Monte Pal Piccolo                    1
+residential     Via Monte Pasubio                        1
+residential     Via Monte Peralba                        2
+residential     Via Monte Rombon                         2
+residential     Via Monte San Gabriele                   1
+residential     Via Monte San Marco                      4
+residential     Via Monte San Michele                    1
+residential     Via Monte Santo                          1
+residential     Via Monte Sernio                         1
+residential     Via Monte Tricorno                       2
+residential     Via Monte Vodice                         1
+residential     Via Monte Volaia                         1
+residential     Via Monterotondo                         4
+residential     Via Monza                                1
+residential     Via Muggia                               1
+residential     Via Nervesa                              2
+residential     Via Nimis                                2
+residential     Via Nino Bixio                           2
+residential     Via Odorico Politi                       1
+residential     Via Oslavia                              2
+residential     Via Ottaviano Tartagna                   2
+residential     Via Palestro                             1
+residential     Via Palladio                             1
+residential     Via Paluzza                              1
+residential     Via Paolo Canciani                       1
+residential     Via Paolo Nicoletti                      1
+residential     Via Paolo Sarpi                          1
+residential     Via Partistagno                          3
+residential     Via Pasquale della Stua                  2
+residential     Via Passariano                           1
+residential     Via Passons                              3
+residential     Via Pastrengo                            2
+residential     Via Pavia                                4
+residential     Via Piazza d'Armi                        1
+residential     Via Pier Antonio Gregorutti              3
+residential     Via Pier Silverio Leicht                 2
+residential     Via Piero Michelini                      1
+residential     Via Pietro Zorutti                       1
+residential     Via Pietro di Brazza'                    5
+residential     Via Pio Vittorio Ferrari                 7
+residential     Via Pisino                               1
+residential     Via Planis                               2
+residential     Via Plezzo                               2
+residential     Via Podgora                              2
+residential     Via Pola                                 3
+residential     Via Pompeo Caimo                         1
+residential     Via Pomponio Amalteo                     1
+residential     Via Pontebba                             3
+residential     Via Pordenone                            2
+residential     Via Portanuova                           3
+residential     Via Poscolle                             2
+residential     Via Postumia                             1
+residential     Via Pozzuolo                             1
+residential     Via Pracchiuso                           3
+residential     Via Pradamano                            4
+residential     Via Quattroventi                         1
+residential     Via Raimondo D'Aronco                    4
+residential     Via Ramandolo                            1
+residential     Via Rauscedo                             1
+residential     Via Reana                                1
+residential     Via Reconquista                          1
+residential     Via Redipuglia                           2
+residential     Via Rita Paroni                          4
+residential     Via Romilda Pantaleoni                   1
+residential     Via Ronchi                               1
+residential     Via Rosazzo                              1
+residential     Via Rovigno                              1
+residential     Via Sabotino                             1
+residential     Via Sacile                               2
+residential     Via Sagrado                              1
+residential     Via San Fermo                            1
+residential     Via San Francesco d'Assisi               1
+residential     Via San Martino                          2
+residential     Via San Rocco                            10
+residential     Via San Valentino                        2
+residential     Via San Vito al Tagliamento              1
+residential     Via Santa Margherita del Gruagno         1
+residential     Via Santa Maria Crocifissa Di Rosa       1
+residential     Via Sauris                               1
+residential     Via Savorgnana                           2
+residential     Via Scipio Slataper                      2
+residential     Via Sebastiano Bombelli                  1
+residential     Via Silvio Pellico                       1
+residential     Via Sistiana                             1
+residential     Via Soffumbergo                          1
+residential     Via Solferino                            1
+residential     Via Spalato                              2
+residential     Via Spilimbergo                          1
+residential     Via Strassoldo                           1
+residential     Via Tagliamento                          1
+residential     Via Tarcento                             3
+residential     Via Tarcisio Petracco                    1
+residential     Via Tarvisio                             1
+residential     Via Timavo                               2
+residential     Via Tiziano Vecellio                     1
+residential     Via Tolmezzo                             2
+residential     Via Trenta Ottobre                       1
+residential     Via Trento                               6
+residential     Via Treppo                               1
+residential     Via Treviglio                            1
+residential     Via Ugo Foscolo                          1
+residential     Via Umago                                2
+residential     Via Umberto Selan                        1
+residential     Via Val Degano                           1
+residential     Via Val Fella                            1
+residential     Via Val Lumiei                           1
+residential     Via Val Meduna                           2
+residential     Via Val Pesarina                         1
+residential     Via Val Raccolana                        1
+residential     Via Val Saisera                          1
+residential     Via Val d'Arzino                         1
+residential     Via Val d'Erbezzo                        1
+residential     Via Val di Resia                         1
+residential     Via Valbruna                             2
+residential     Via Valcellina                           1
+residential     Via Valentino Presani                    1
+residential     Via Varese                               1
+residential     Via Venzone                              1
+residential     Via Versa                                2
+residential     Via Villa Glori                          7
+residential     Via Villalta                             1
+residential     Via Vincenzo Joppi                       3
+residential     Via Vincenzo Monti                       2
+residential     Via Viola                                2
+residential     Via Vipacco                              1
+residential     Via Vittorio Veneto                      3
+residential     Via Volturno                             1
+residential     Via Zara                                 1
+residential     Via Zuglio                               1
+residential     Via dei Calzolai                         1
+residential     Via dei Pascoli                          1
+residential     Via dei Rizzani                          1
+residential     Via dei Torriani                         2
+residential     Via del Freddo                           1
+residential     Via del Gelso                            1
+residential     Via del Maglio                           1
+residential     Via del Pioppo                           5
+residential     Via del Pozzo                            1
+residential     Via del Sale                             2
+residential     Via del Tiglio                           3
+residential     Via del Tunnel                           1
+residential     Via della Cisterna                       6
+residential     Via della Polveriera                     1
+residential     Via della Prefettura                     4
+residential     Via della Scarpata                       1
+residential     Via della Valle                          2
+residential     Via della Vigna                          3
+residential     Via della Viotta                         1
+residential     Via delle Fornaci                        2
+residential     Via delle Scienze                        3
+residential     Via delle Scuole                         1
+residential     Via dello Stella                         1
+residential     Via di Mezzo                             2
+residential     Via fratelli De Gasperi                  1
+residential     Via generale Antonio Cantore             2
+residential     Via generale Carlo Caneva                2
+residential     Via monsignor Corrado Peronio            2
+residential     Via padre Luigi Scrosoppi                1
+residential     Via padre Reginaldo Giuliani             5
+residential     Via pre' Checo Placerean                 3
+residential     Viale Giacomo Leopardi                   1
+residential     Viale Gio Batta Bassi                    2
+residential     Viale Palmanova                          1
+residential     Viale Venezia                            8
+residential     Vicolo Di Lenna                          1
+residential     Vicolo Florio                            1
+residential     Vicolo Gorgo                             1
+residential     Vicolo San Giorgio                       2
+residential     Vicolo Sillio                            3
+residential     Vicolo Stabernao                         1
+residential     Vicolo Sutti                             1
+residential     Vicolo degli Orti                        1
+secondary                                                4
+secondary       Cavalcavia Sandro Pertini                3
+secondary       Piazzale Azzo Varisco                    4
+secondary       Piazzale Don Emilio de Roja              8
+secondary       Piazzale Gio Batta Cavedalis             2
+secondary       Piazzale Marco Davanzo                   5
+secondary       Piazzale Santa Maria della Misericordia  5
+secondary       Via Forni di Sotto                       6
+secondary       Via Gino Pieri                           5
+secondary       Via Martignacco                          26
+secondary       Via Montello                             3
+secondary       Via Niccolò Machiavelli                  2
+secondary       Via del Cotonificio                      15
+secondary       Viale Cadore                             11
+secondary       Viale Giovanni Boccaccio                 6
+secondary       Viale Leonardo da Vinci                  3
+secondary       Viale Vât                                14
+secondary       Viale monsignor Giuseppe Nogara          9
+secondary_link  Piazzale Santa Maria della Misericordia  4
+secondary_link  Via Gino Pieri                           8
+secondary_link  Viale Cadore                             10
+tertiary                                                 1
+tertiary        Piazza Chiavris                          2
+tertiary        Piazza I Maggio                          1
+tertiary        Piazza Medaglie d'Oro                    3
+tertiary        Piazza Primo Maggio                      13
+tertiary        Piazza Rizzi                             10
+tertiary        Piazza del Patriarcato                   13
+tertiary        Piazza della Repubblica                  1
+tertiary        Piazzale 11 febbraio 1945                4
+tertiary        Piazzale Aldo Zamorani                   1
+tertiary        Piazzale Angelo Meriggi                  5
+tertiary        Piazzale Camposanto                      2
+tertiary        Piazzale Falcone, Borsellino e vittime della mafia 1
+tertiary        Piazzale Fred Pittino                    8
+tertiary        Piazzale Gabriele D'Annunzio             2
+tertiary        Piazzale Giovanni Battista Berghinz      6
+tertiary        Piazzale Giovanni Falcone, Paolo Borsellino e vittime della mafia 2
+tertiary        Piazzale Rita Levi Montalcini            3
+tertiary        Piazzale Unità d'Italia                  3
+tertiary        Via Alberto Mazzucato                    2
+tertiary        Via Bernardo De Rubeis                   8
+tertiary        Via Buttrio                              5
+tertiary        Via Cecilia Gradenigo Sabbadini          6
+tertiary        Via Chiusaforte                          14
+tertiary        Via Colugna                              19
+tertiary        Via Cormor Alto                          2
+tertiary        Via Cormor Basso                         9
+tertiary        Via Dalmazio Birago                      3
+tertiary        Via Don Bosco                            4
+tertiary        Via Feletto                              6
+tertiary        Via Giovanni Martini                     3
+tertiary        Via Gorizia                              6
+tertiary        Via Lodi                                 5
+tertiary        Via Lombardia                            18
+tertiary        Via Luigi Gabelli                        5
+tertiary        Via Marghera                             1
+tertiary        Via Mario e Riccardo Luzzatto            3
+tertiary        Via Marsala                              1
+tertiary        Via Mentana                              5
+tertiary        Via Monte Grappa                         1
+tertiary        Via Patriarca Dionisio Dolfin            1
+tertiary        Via Planis                               13
+tertiary        Via Pradamano                            4
+tertiary        Via Quarto                               5
+tertiary        Via Romano Zoffo                         6
+tertiary        Via Sagrado                              1
+tertiary        Via San Rocco                            3
+tertiary        Via Sondrio                              1
+tertiary        Via del Bon                              3
+tertiary        Via della Faula                          12
+tertiary        Via della Vittoria                       11
+tertiary        Via delle Scienze                        10
+tertiary        Viale Agostino e Angelo Candolini        13
+tertiary        Viale Firenze                            5
+tertiary        Viale Giacomo Leopardi                   2
+tertiary        Viale Giuseppe Tullio                    2
+tertiary        Viale Leonardo da Vinci                  2
+tertiary        Viale Tita Marzuttini                    4
+tertiary        Viale Trieste                            1
+tertiary        Viale Ungheria                           8
+tertiary        Viale delle Ferriere                     1
+tertiary        Viale dello Sport                        9
+trunk           Tangenziale Ovest                        18
+trunk_link                                               12
+unclassified                                             2
+unclassified    Cavalcavia Santi Ermacora e Fortunato    1
+unclassified    Largo Antonio Bardelli                   4
+unclassified    Largo Goldoni                            4
+unclassified    Largo Ospedale Vecchio                   8
+unclassified    Largo dei Cappuccini                     1
+unclassified    Largo delle Grazie                       4
+unclassified    Piazza Girolamo Venerio                  1
+unclassified    Piazza Giuseppe Garibaldi                3
+unclassified    Piazza Medaglie d'Oro                    1
+unclassified    Piazza Primo Maggio                      3
+unclassified    Piazza Rizzi                             1
+unclassified    Piazza del Patriarcato                   5
+unclassified    Piazzale Camposanto                      1
+unclassified    Piazzale Gabriele D'Annunzio             6
+unclassified    Piazzale Gina Marpillero                 1
+unclassified    Piazzale Gio Batta Cavedalis             3
+unclassified    Piazzale Renato del Din                  2
+unclassified    Piazzale Repubblica Argentina            9
+unclassified    Piazzale Santa Maria della Misericordia  2
+unclassified    Piazzale Valle del But                   1
+unclassified    Piazzetta del Pozzo                      2
+unclassified    Via Albona                               1
+unclassified    Via Alessandro Manzoni                   4
+unclassified    Via Ampezzo                              2
+unclassified    Via Anna Muratti Moretti                 2
+unclassified    Via Anton Lazzaro Moro                   3
+unclassified    Via Antonio Andreuzzi                    1
+unclassified    Via Antonio Somma                        1
+unclassified    Via Aonêz                                3
+unclassified    Via Aquileia                             12
+unclassified    Via Bezzecca                             5
+unclassified    Via Braida Bassi                         1
+unclassified    Via Bressanone                           1
+unclassified    Via Cassacco                             1
+unclassified    Via Castellana                           3
+unclassified    Via Caterina Percoto                     1
+unclassified    Via Cecilia Gradenigo Sabbadini          1
+unclassified    Via Cormor Alto                          2
+unclassified    Via Cormor Basso                         1
+unclassified    Via Daniele Moro                         1
+unclassified    Via Dante Alighieri                      1
+unclassified    Via Dino Virgili                         4
+unclassified    Via Divisione Julia                      1
+unclassified    Via Don Bosco                            12
+unclassified    Via Don Orione                           2
+unclassified    Via Elio Morpurgo                        2
+unclassified    Via Forgaria                             1
+unclassified    Via Francesco Crispi                     3
+unclassified    Via Francesco Mantica                    3
+unclassified    Via Friuli                               3
+unclassified    Via Galileo Galilei                      2
+unclassified    Via Gemona                               1
+unclassified    Via Gherardo Freschi                     3
+unclassified    Via Gian Battista Natolini               1
+unclassified    Via Giosuè Carducci                      3
+unclassified    Via Giovanni Martini                     5
+unclassified    Via Giulia                               1
+unclassified    Via Giuseppe Ellero                      1
+unclassified    Via Giuseppe Giusti                      1
+unclassified    Via Giuseppe Parini                      3
+unclassified    Via Gorghi                               4
+unclassified    Via Grazzano                             2
+unclassified    Via Ippolito Nievo                       1
+unclassified    Via Larga                                3
+unclassified    Via Latina                               5
+unclassified    Via Lemene                               2
+unclassified    Via Leonardo Andervolti                  1
+unclassified    Via Livenza                              1
+unclassified    Via Lombardia                            1
+unclassified    Via Luigi Moretti                        6
+unclassified    Via Malborghetto                         3
+unclassified    Via Marco Antonio Fiducio                1
+unclassified    Via Milano                               1
+unclassified    Via Mons. Guglielmo Biasutti             5
+unclassified    Via Monte Cimone                         1
+unclassified    Via Monte Coglians                       1
+unclassified    Via Monte Festa                          2
+unclassified    Via Monte Nevoso                         1
+unclassified    Via Muris                                3
+unclassified    Via Nimis                                2
+unclassified    Via Ottavio Bottecchia                   3
+unclassified    Via Pacifico Valussi                     1
+unclassified    Via Parenzo                              1
+unclassified    Via Patriarca Vodolrico II               1
+unclassified    Via Piave                                1
+unclassified    Via Pietro Bonini                        1
+unclassified    Via Pirano                               4
+unclassified    Via Pordenone                            1
+unclassified    Via Poscolle                             2
+unclassified    Via Quintino Sella                       1
+unclassified    Via Ragogna                              2
+unclassified    Via Ragusa                               1
+unclassified    Via Resistencia                          1
+unclassified    Via Rivis                                3
+unclassified    Via Roma                                 1
+unclassified    Via Romeo Battistig                      1
+unclassified    Via San Domenico                         1
+unclassified    Via San Martino                          1
+unclassified    Via San Rocco                            1
+unclassified    Via Sant'Agostino                        1
+unclassified    Via Santa Chiara                         1
+unclassified    Via Santa Giustina                       2
+unclassified    Via Scalo Nuovo                          1
+unclassified    Via Superiore                            4
+unclassified    Via Tiberio Deciani                      2
+unclassified    Via Tolmezzo                             2
+unclassified    Via Trento                               1
+unclassified    Via Val Pontaiba                         10
+unclassified    Via Val d'Aupa                           2
+unclassified    Via Val d'Incarojo                       4
+unclassified    Via Vincenzo Joppi                       1
+unclassified    Via Vincenzo Manzini                     2
+unclassified    Via Vittorio Alfieri                     2
+unclassified    Via Volturno                             8
+unclassified    Via Zara                                 1
+unclassified    Via Zoletti                              3
+unclassified    Via del Calvario                         2
+unclassified    Via del Cotonificio                      1
+unclassified    Via del Freddo                           1
+unclassified    Via del Gelso                            1
+unclassified    Via del Maglio                           6
+unclassified    Via del Pozzo                            1
+unclassified    Via del Tiro a Segno                     2
+unclassified    Via della Cernaia                        3
+unclassified    Via della Roggia                         3
+unclassified    Via della Rosta                          1
+unclassified    Via della Valle                          1
+unclassified    Via delle Scuole                         4
+unclassified    Via generale Antonio Chinotto            1
+unclassified    Via patriarca Vodolrico II               1
+unclassified    Viale Agostino e Angelo Candolini        4
+unclassified    Viale Bernardino da Morcote              2
+unclassified    Viale Europa Unita                       6
+unclassified    Viale Giacomo Leopardi                   2
+unclassified    Viale Giuseppe Tullio                    1
+unclassified    Viale Palmanova                          5
+unclassified    Viale Resistencia                        2
+unclassified    Viale Trieste                            5
+unclassified    Viale Ungheria                           8
+unclassified    Viale Vât                                1
+unclassified    Viale dell'Emigrazione                   3
+unclassified    Viale delle Ferriere                     2

@@ -1,0 +1,356 @@
+# TAXI UDINE — Turni in città
+
+Arcade di guida e gestione del tempo in pixel art 16-bit, ambientato nella **Udine reale**:
+strade, edifici, parchi, varchi ZTL e 30 luoghi simbolici della città sono ricavati dai dati
+**OpenStreetMap** (© OpenStreetMap contributors, licenza ODbL).
+
+Sali sul taxi, rispondi alla radio, arriva prima dei taxi rivali dal cliente, porta il passeggero
+a destinazione e gestisci tassametro, mance, multe e orologio. Quattro turni da sbloccare, cinque
+potenziamenti da comprare in officina, musica chiptune sintetizzata in tempo reale.
+
+Nessuna build, nessuna dipendenza: solo HTML5 Canvas, JavaScript e Web Audio.
+
+---
+
+## Avvio
+
+Dalla cartella del gioco:
+
+```bash
+python3 -m http.server 8791 --bind 127.0.0.1
+```
+
+Poi apri nel browser **http://127.0.0.1:8791/index.html** (va bene anche qualsiasi altro server
+statico o l'apertura diretta di `index.html`, ma il server locale è consigliato).
+
+> Non c'è nulla da installare: `js/mapdata.js` è già pronto e `index.html` carica gli script
+> con normali tag `<script>`.
+
+---
+
+## Comandi
+
+### Corse speciali, officina e città viva
+
+Le chiamate alternano una corsa standard e tre richieste speciali, indicate nella scheda radio:
+
+- **Urgente**: € 6 extra arrivando entro il tempo indicato, calcolato sul percorso.
+  Il conto alla rovescia parte dalla salita del cliente.
+- **Guida tranquilla**: € 5 extra senza collisioni con auto e con al massimo 4 secondi
+  complessivi di derapata o velocità superiore a 30 km/h.
+- **Commissioni**: due destinazioni consecutive; la prima aggiorna il percorso senza
+  incassare, la seconda paga la corsa completa e € 7 extra.
+
+Il bonus mancato non annulla il pagamento ordinario. La pausa congela i tempi.
+La prima chiamata di ogni turno resta standard.
+
+In **OFFICINA**, oltre a gomme, turbo e radar, trovi **freni rinforzati**
+(+15% di frenata per livello) e **abitacolo comfort** (+€ 1 alla mancia massima
+e +2 secondi di tolleranza nella guida tranquilla per livello), entrambi su tre livelli.
+Le livree bianca, gialla, blu e verde sono condivise tra 2D e 3D: lo sblocco costa
+rispettivamente 0, 30, 60 e 90 crediti; dopo l'acquisto puoi riequipaggiarle gratis.
+I salvataggi precedenti mantengono crediti, progressi e potenziamenti.
+
+Ogni 45 secondi di turno cambia l'evento urbano: mercati e commissioni al mattino,
+treni e uffici nell'ora di punta, aperitivi e spettacoli di sera, tifosi e navette
+nel turno stadio. L'avviso indica luogo e distanza. Nel raggio di 950 unità mappa
+il traffico rallenta al 62% della velocità normale, il numero desiderato di auto
+sale di cinque e quello dei pedoni sale a 24; fuori zona resta più tranquillo.
+Gli eventi non chiudono le strade e si fermano insieme al timer in pausa.
+
+### Anteprima 3D
+
+Nel menu scegli **PROVA IL 3D**, oppure apri
+`http://127.0.0.1:8791/index.html?view=3d`. Il pulsante **TORNA AL 2D**
+riporta alla vista originale. Entrambe usano guida, turni e salvataggi comuni.
+L'anteprima aggiunge edifici estrusi dalle sagome OSM, finestre, alberi, automobili
+tridimensionali, ombre, percorso e varchi colorati. Le altezze degli edifici comuni sono
+stimate dalla superficie del poligono OSM e dal tipo (chiesa/governo/scuola più alti,
+appartamenti medi, case più basse). I tetti in coppi sono a padiglione o a falde secondo la pianta,
+molti edifici del centro hanno portici ad archi e persiane. A terra ci sono lastricato, marciapiedi
+e porfido nella ZTL; cordoli e strisce si interrompono agli incroci. Gli alberi sono di tre tipi
+(platano, tiglio, cipresso) e il traffico comprende berline, utilitarie, furgoni e autobus.
+I rivali sono taxi blu.
+
+**Modelli 3D.** Persone animate di Quaternius (Ultimate Modular Men/Women) e auto di
+[mint.gg](https://mint.gg) (generate con IA, senza marche), entrambi CC0, in `assets/models/people/` e
+`assets/models/reali/`. Le auto hanno le ruote fisse; da lontano e in sosta se ne usa una versione
+semplificata. L'autobus è invece costruito dal codice. In `assets/scaricati/` restano gli originali.
+
+**Arredo urbano.** Lampioni, panchine, cestini, fontane, semafori, fermate, dissuasori, rastrelliere e
+monumenti stanno dove li segnala OpenStreetMap (`python3 tools/osm/bake_furniture.py` li rigenera).
+
+**iPhone.** Sugli schermi tattili compaiono i pulsanti di guida e a piedi (`?touch=1` li forza anche sul
+computer); si gioca in orizzontale. Per provarlo sulla rete di casa: `python3 avvia-per-iphone.py`, poi
+apri l'indirizzo stampato in Safari e scegli Condividi → «Aggiungi alla schermata Home». L'uso offline
+funziona solo se il gioco è pubblicato su un indirizzo HTTPS.
+
+**A piedi (solo 3D).** `E` per scendere, `Shift` per correre, trascina con il mouse per guardarti
+intorno. Le persone col segnalino viola affidano pacchi o chiedono di essere accompagnate: il tempo
+del turno scorre solo mentre hai un incarico. Ricordano se le hai aiutate o no. Dopo una consegna un
+passeggero può dimenticare qualcosa. Le ordinazioni nei locali costano crediti.
+
+**Reputazione e vigili.** La reputazione ★ (0-100) scala le mance da -20% a +20%. Infrazioni e urti la
+abbassano; tre ravvicinate fanno arrivare i vigili: fermandoti paghi € 5, altrimenti € 12.
+La visuale predefinita è ora **inseguimento racing**, con camera prospettica dietro
+al taxi, sterzo delle ruote, pneumatici animati e inclinazione visiva della carrozzeria.
+Premi **C** o il pulsante in alto per alternare inseguimento e panoramica.
+La camera si avvicina al taxi quando una facciata blocca la visuale.
+Il percorso è indicato da grandi frecce gialle bordate, mentre il nome della via
+attuale compare in grande sotto il taxi. La guida facilitata limita la velocità
+base a 180 px/s (65 in retro), riduce l'accelerazione e rallenta nelle curve;
+anche la velocità dei rivali è proporzionata al nuovo limite.
+
+Il pulsante **CIRCUITO · GUIDA LIBERA** avvia un percorso ad anello tra Oberdan,
+Primo Maggio, Libertà e San Cristoforo: segui gli anelli verdi in ordine.
+Non ci sono scadenza, clienti o rivali; restano traffico e regole stradali.
+Il pannello mostra giro, tempo del giro e passaggi. Questa modalità non assegna
+crediti o sblocchi. Per una partita normale usa **GIOCA**.
+
+Le strade includono asfalto procedurale, cordoli, lampioni e strisce pedonali;
+le facciate hanno portoni, cornici e alcune vetrine con tende.
+
+#### Grafica, luce e post-processing
+
+La vista 3D cura un look urbano da gioco di guida moderno, tutto procedurale e offline:
+
+- **Luce e materiali**: cielo procedurale con gradiente, disco solare, stelle e luna; ambiente PBR
+  generato dal cielo (PMREM) per riflessi su vetri, carrozzeria e asfalto; sole con ombre, luce di
+  riempimento fredda e luce emisferica. Intonaci, coppi e asfalto hanno texture e bump procedurali.
+- **Densità urbana**: zoccolature in pietra, negozi con vetrine calde, tende e insegne, fioriere
+  agli attraversamenti, auto parcheggiate lungo i bordi delle strade con ombre di contatto e, di
+  notte, chiazze di luce sotto i lampioni. Tutto è istanziato o fuso per materiale per limitare le
+  draw call; la zona viene ricostruita solo allontanandosi molto.
+- **Giorno/notte**: di notte si accendono finestre, insegne, lampioni e fanali, il cielo mostra
+  stelle e l'ambiente cambia; gli interni dei locali hanno luce calda propria.
+- **Post-processing**: render HDR in target `HalfFloat` con MSAA, bloom (`UnrealBloomPass`),
+  tonemapping ACES + sRGB (`OutputPass`), grading, vignettatura, grana, leggera aberrazione
+  cromatica ai bordi e speed blur radiale quando si accelera. Vale anche per gli interni dei locali.
+
+**Profili qualità e qualità adattiva.** I profili sono `high`, `medium` e `low`: regolano pixel
+ratio, risoluzione delle ombre, MSAA, bloom, grana e post-processing (`low` usa il rendering diretto
+con un overlay CSS leggero). Senza parametri la vista 3D sceglie il profilo di partenza in base
+all'hardware — GPU software (SwiftShader/llvmpipe) → `low`; schermo molto grande o densità pixel
+> 1.9 → `medium`; altrimenti `high` — e poi lo **adatta da sola agli FPS**: se resta sotto i 40 FPS
+per circa 3 secondi scende di un gradino (con un avviso), se supera i 56 FPS a lungo risale.
+Aggiungendo `&q=high`, `&q=medium` o `&q=low` a `?view=3d` il profilo parte forzato e resta
+manuale. In pausa (`P` / `Esc`) il selettore **QUALITÀ 3D** permette di scegliere `AUTO`, `ALTA`,
+`MEDIA` o `BASSA` in qualsiasi momento; `AUTO` riporta al profilo adatto al dispositivo.
+
+**Contatore prestazioni**: premi `F3` (oppure apri `?view=3d&fps=1`) per vedere FPS, profilo attivo,
+draw call e triangoli del frame. Da console sono disponibili `taxi3d.quality`, `taxi3d.qualityMode`,
+`taxi3d.autoQuality`, `taxi3d.fps`, `taxi3d.gpu`, `taxi3d.setQuality("high" | "medium" | "low")` e
+`taxi3d.setAutoQuality()`.
+
+**Fallback**: se il post-processing non è supportato dalla GPU/driver, il gioco continua in rendering
+diretto con un avviso; se il contesto WebGL si perde, compare un avviso che invita a ricaricare.
+
+#### Meteo e atmosfera (pioggia, strada bagnata, riflessi)
+
+Ispirata alle tecniche di **Threejs-Punk** (riflesso planare a metà risoluzione, increspature
+della pioggia in spazio mondo, pioggia interamente su GPU), implementata in WebGL/GLSL con Three.js:
+
+- **Pioggia**: 4200 streak instanziate sul GPU (`high`; 2300 su `medium`, 900 su `low`) che cadono
+  in coordinate mondo attorno alla camera con vento, più schizzi a terra procedurali. Nessun
+  calcolo per goccia sulla CPU. La pioggia non compare dentro i locali.
+- **Strada bagnata**: l'asfalto si scurisce e abbassa la rugosità; pozze procedurali e increspature
+  animano un **riflesso planare** della scena (camera specchiata, clip obliquo, target HDR a metà
+  risoluzione, aggiornato ogni 2 frame su `high` e ogni 4 su `medium`). I riflessi sono pesati per
+  bagnato/pozza e amplificati su luci e insegne; su `low` resta la sola risposta PBR dell'ambiente.
+- **Cielo e luce**: con la pioggia il cielo procedurale mostra nubi in movimento, il sole cala, la
+  foschia aumenta e gli emissivi (lampioni, vetrine, insegne) si accendono di più; il grading
+  diventa più contrastato e freddo, con aberrazione cromatica e vignettatura maggiori.
+- **Gocce e tergicristalli**: nella camera inseguimento le gocce rifrangono la scena,
+  con bordo e riflesso luminoso; il passaggio dei tergicristalli pulisce la fascia centrale.
+  Le gocce a schermo richiedono qualità `high` o `medium` e svaniscono in panoramica,
+  a piedi e in pausa. I tergicristalli sul modello funzionano anche su `low`.
+- **Carrozzeria bagnata**: vernice del taxi, vetri e altre automobili diventano più lucidi
+  al crescere della pioggia.
+- **Temporali**: durante la guida sotto pioggia intensa, lampi a impulsi illuminano cielo
+  e città, seguiti da tuoni ritardati. Entrando in pausa o in un locale vengono
+  annullati anche i tuoni già programmati.
+- **Audio meteo**: scroscio, rombo e gocce irregolari sintetizzati con Web Audio,
+  più il suono dei tergicristalli; nei locali la pioggia ha un mix ovattato e in pausa
+  sfuma al silenzio.
+- **Neon notturni**: insegne pulsanti, sfarfallio occasionale e chiazze colorate
+  a terra, più intense sul bagnato, disegnate con mesh istanziate.
+- **Meteo automatico**: `Venerdì Sera · Movida` piove, `Ora di Punta` ha pioggerella, gli altri
+  turni sono sereni. In pausa il selettore **METEO** (`AUTO` / `SERENO` / `PIOGGIA`) forza il tempo;
+  da URL `?weather=rain` o `?weather=clear`; da console `taxi3d.setWeather("auto" | "clear" | "rain")`
+  e `taxi3d.rain`. La transizione dura qualche secondo.
+
+**VISITA PIAZZA LIBERTÀ** apre una visita guidabile senza scadenza, con vista
+panoramica iniziale (C passa all'inseguimento). La piazza ha tre modelli originali:
+Loggia del Lionello, Loggia di San Giovanni e Torre dell'Orologio, oltre alla
+pavimentazione in pietra. Sono interpretazioni stilizzate, non rilievi o scansioni.
+Le sagome e le posizioni provengono dal dataset OSM già incluso; i materiali,
+il quadrante e la scritta sono disegnati proceduralmente in `js/landmarks3d.js`.
+Non vengono usate immagini Google Street View.
+Riferimento descrittivo per fasce marmoree, arcate e finestre della Loggia:
+https://it.wikipedia.org/wiki/Loggia_del_Lionello (consultato il 16 dicembre 2026).
+
+### A piedi e locali di Udine (solo vista 3D)
+
+Nella vista 3D, dopo aver fermato il taxi, premi **E** per scendere: il turno resta sospeso
+(niente timer, chiamate o rivali) e puoi camminare per la città in terza persona con
+`W A S D` / frecce. Un segnalino luminoso segna i tre locali reali di Udine ricostruiti con
+modelli originali:
+
+| Locale | Indirizzo | Carattere |
+|---|---|---|
+| **Osteria Senza Nome** | Via Trento | osteria in legno con vetrine, tenda a righe, botte e insegna |
+| **Bar Torriani** | Via dei Torriani | palazzina con tenda, tavolini e ombrelloni |
+| **Love Street Food** | Piazza Primo Maggio | chiosco verde con insegna a cuore, pensilina e fioriere |
+
+Avvicinati alla porta e premi **E** per entrare: si apre l'interno 3D del locale (retrobanco
+con bottiglie, bancone, sgabelli, lampade, tavolino con gli amici e il bartender). Dal menu
+**AL BANCO** ordini bevande e piatti tipici: ognuno aggiorna la collezione **LOCALI DI UDINE**
+(visitati, ordinazioni e bicchieri serviti), con frasi dei compagni di serata. **E** o il
+pulsante **ESCI** riportano in strada.
+
+Regola della serata: le bevande alcoliche alzano il **tasso brillo** (0–100% e oltre), che fa
+ondeggiare la camminata, lo sterzo e la camera e riduce l'aderenza. Si risale sul taxi solo
+sotto il **6%**: altrimenti bisogna fare due passi a piedi (circa 250 unità di cammino per
+smaltire il 100%) — guidare brilli non è mai premiante. I locali non si attraversano né a piedi
+né in taxi.
+
+Il pulsante **SERATA AL BAR · SUD** nel menu avvia direttamente una visita libera con il taxi
+parcheggiato in Via Trento davanti all'Osteria. Nel pannello locale si vedono anche i segnalini
+sul posto (anelli e fasci di luce) e il prompt contestuale `E Entra · …` / `E Torna al taxi`.
+La collezione è salvata a parte in `localStorage` sotto `taxiUdineBars_v1`.
+
+Three.js 0.187.0 è incluso in `js/vendor/three/` (con gli addon ufficiali di post-processing in
+`js/vendor/three/addons/`), licenza MIT nel file `LICENSE`; non serve una connessione durante il gioco.
+
+Il taxi della vista 3D è un modello low-poly originale costruito a mano in
+`js/view3d.js` (`buildTaxi`): carrozzeria bianca sagomata, abitacolo vetrato con
+montanti, passaruota, cerchi a cinque razze, fari, paraurti, specchietti, insegna
+TAXI illuminata e scritta sulle fiancate. Nessuna fotografia, scansione o immagine
+Google Street View viene usata come modello o texture del veicolo.
+La mappa OSM resta © OpenStreetMap contributors (ODbL).
+
+| Tasti | Azione |
+|---|---|
+| `W A S D` o frecce | Accelera, sterza, frena; rilascia e premi di nuovo il freno da fermo per la retromarcia |
+| `Spazio` (tocco breve) | Clacson: il traffico si scansa e il cliente ti nota |
+| `Spazio` (premi e tieni ≥ 0,3 s) | Freno a mano: derapata |
+| `M` o `Tab` | Apri / chiudi lo stradario di Udine (in pausa, con luoghi, chiamata e percorso) |
+| `P` o `Esc` | Pausa (Riprendi, Riavvia turno, Esci al menu, selettori meteo e qualità 3D) |
+| `F3` | Mostra / nascondi il contatore FPS, draw call e triangoli (3D) |
+| `E` (vista 3D, da fermo) | Scendi dal taxi / risali (solo se sobrio) / entra nel locale / esci dal locale |
+| `W A S D` o frecce (a piedi) | Cammina e gira; avvicinati al segnalino luminoso e premi `E` |
+
+Sulla mappa grande e sulla mini-mappa: freccia gialla = prossimo punto di guida, linea gialla =
+percorso, cerchio giallo = cliente, cerchio verde = destinazione, puntini rossi/verdi = varchi ZTL
+(rosso = multa, verde = libero), icona radio = prossima chiamata svelata dal Radar.
+
+---
+
+## Come si gioca
+
+- **Chiamata radio**: un cliente ti aspetta in un luogo di Udine. Uno o più **taxi rivali** partono
+  verso lo stesso cliente: chi arriva primo lo carica. Se arriva prima il rivale la chiamata è persa
+  e dopo un paio di secondi ne arriva una nuova.
+- **Ritiro**: entra nel cerchio giallo a meno di 115 px/s (in pratica: rallenta e passa dentro).
+- **Consegna**: porta il passeggero al luogo di destinazione e fermati dentro il cerchio verde
+  (sotto gli 85 px/s). Rilasciando l'acceleratore vicino al cliente o alla destinazione,
+  la frenata assistita facilita la fermata. I cerchi hanno un raggio di 50 px.
+- **Tassametro**: € 3,50 alla salita + € 2,50 ogni 1000 px percorsi con il passeggero a bordo.
+- **Mancia**: parte dal massimo del turno (€ 5–8) e scende linearmente fino a zero con il tempo
+  trascorso dalla chiamata. Il **Radar radio** allunga la finestra di +6 s per livello.
+- **ZTL del centro storico**: ai varchi c'è un semaforo. Rosso = multa (€ 4–7 a seconda del turno),
+  verde = passaggio libero. Attraversare il confine della ZTL lontano dai varchi (aiuole, piazze)
+  è una scorciatoia senza multa. L'avviso in basso mostra lo stato del varco più vicino.
+- **Multe e penali**: collisione con auto o taxi rivale € 2,50; sosta con il passeggero a bordo
+  vicino a un altro luogo di Udine (indirizzo sbagliato) € 1,50.
+- **Fine turno**: allo scadere del tempo. Se l'incasso lordo raggiunge l'obiettivo il turno è
+  superato, si sblocca quello successivo e i **crediti officina** sono `floor(netto)`; in caso
+  contrario si riceve metà del netto (minimo 0) e il turno resta da riprovare. Il record di ogni
+  turno è l'incasso lordo.
+- **Officina**: i crediti si spendono in **Gomme da corsa** (aderenza +18% e sterzo +7% per livello),
+  **Motore e turbo** (accelerazione +10% e velocità massima +8% per livello) e **Radar radio**
+  (mancia +6 s per livello e preavviso della prossima chiamata mentre porti un passeggero).
+  Tre livelli per potenziamento.
+
+### Turni
+
+| Turno | Durata | Obiettivo | Rivali | Mancia max | Varco ZTL (multa) |
+|---|---|---|---|---|---|
+| ☕ Turno Mattina | 200 s | € 35 | 1 | € 5 | 34% rosso (€ 4) |
+| 🚌 Ora di Punta | 200 s | € 45 | 2 | € 6 | 55% rosso (€ 5) |
+| 🌙 Venerdì Sera · Movida | 210 s | € 55 | 3 | € 7 | 72% rosso (€ 6) |
+| ⚽ Partita allo Stadio Friuli | 220 s | € 65 | 3 | € 8 | 50% rosso (€ 7) |
+
+I rivali sono più lenti e partono con un ritardo di reazione; più il turno è avanzato, più sono
+veloci e numerosi. I turni e i loro parametri sono definiti in `js/game.js`
+(array `SHIFTS`).
+
+---
+
+## Struttura del progetto
+
+```
+index.html            pagina unica: canvas, HUD, schermate (menu, turni, officina, aiuto, pausa, mappa, fine turno)
+css/style.css         grafica pixel-art dell'interfaccia (palette calda, pannelli, HUD, schermate)
+js/mapdata.js         mappa di Udine pre-cotta (strade, edifici, parchi, alberi, ZTL, 30 luoghi, grafo) — generata
+js/map.js             caricamento mappa, collisioni con edifici, punti in ZTL, grafo stradale, Dijkstra/A*, routeTo
+js/game.js            fisica del taxi, turni, chiamate, rivali, traffico, pedoni, multe, tassametro, mancia, salvataggi
+js/render.js          disegno del mondo (stile 16-bit), minimappa, stradario grande, particelle, indicatori
+js/audio.js           sintetizzatore Web Audio: musica chiptune per turno e menu, motore, derapate, clacson, radio, multa, jingle
+js/main.js            collegamento dell'interfaccia DOM con window.TaxiGame (menu, officina, turni, fine turno, mappa)
+js/view-switch.js     passa dalla vista 2D alla vista 3D (import dinamico di view3d.js)
+js/view3d.js          scena Three.js: città, taxi, traffico, camera, luci PBR, cielo, ombre, densità urbana, post-processing,
+                      qualità adattiva e meteo (pioggia su GPU, strada bagnata, riflessi planari, tergicristalli)
+js/landmarks3d.js     modelli originali di Piazza Libertà e dei principali monumenti di Udine
+js/bars3d.js          locali di Udine: esterni, interni 3D, menu, collezione, modalità a piedi e regola sobrietà
+js/vendor/three/      Three.js 0.187.0 (MIT) per la vista 3D, con `LICENSE`
+js/vendor/three/addons/  addon ufficiali r187 di post-processing (EffectComposer, RenderPass, ShaderPass, UnrealBloomPass, OutputPass) — MIT
+tools/osm/            pipeline dati OpenStreetMap (Python 3, solo libreria standard)
+  tiles/              16 riquadri OSM già scaricati (cache dell'API ufficiale)
+  udine_osm.json      dataset ridotto intermedio (strade con nodi OSM, edifici, parchi, POI)
+  fetch_osm.py        scarica/legge i riquadri e produce udine_osm.json
+  bake_map.py         costruisce js/mapdata.js (geometrie semplificate, grafo stradale, ZTL, luoghi)
+  road_stats.txt      conteggio strade per tipo (diagnostica)
+```
+
+### Salvataggi
+
+Tutto è salvato in `localStorage` sotto la chiave `taxiUdineSave_v1`: crediti, potenziamenti,
+turni sbloccati, record per turno, consegne totali e stato dell'audio (mute). Un salvataggio
+illeggibile o manomesso viene normalizzato o ignorato senza errori.
+La collezione dei locali della vista 3D usa una chiave separata, `taxiUdineBars_v1`:
+`{ visited: { osteria, torriani, love }, orders: { … }, sips }`.
+
+---
+
+## Dati della mappa e rigenerazione
+
+La mappa copre il centro di Udine e i quartieri fino a Chiavris, Ospedale, Stadio Friuli e Viale
+Venezia (riquadro 13.196–13.252 E, 46.052–46.084 N), a 3 px per metro (mondo 12975 × 10612 px).
+
+Dati: **© OpenStreetMap contributors**, licenza **ODbL** (https://www.openstreetmap.org/copyright).
+La mappa è stata scaricata dall'API ufficiale di OpenStreetMap (`api.openstreetmap.org/api/0.6/map`)
+a riquadri, ridotta e semplificata per il gioco.
+
+Per rigenerare `js/mapdata.js` (richiede Python 3 e PIL; se `tools/osm/tiles/` è già popolata
+`fetch_osm.py` funziona anche senza rete):
+
+```bash
+python3 tools/osm/fetch_osm.py
+python3 tools/osm/bake_map.py
+```
+
+- `fetch_osm.py` legge i riquadri XML, tiene le strade percorribili (rimuovendo tunnel e `service`),
+  edifici, parchi, corsi d'acqua, alberi, fermate/POI e i nodi OSM di ogni strada.
+- `bake_map.py` semplifica le geometrie in coordinate mondo, stringe gli edifici del 5% attorno al
+  baricentro, genera i 30 luoghi simbolici (snap sul nodo stradale più vicino della componente
+  principale), il poligono ZTL con 21 varchi e il grafo stradale topologico (10831 nodi, 11621 archi)
+  usato dal router di gioco.
+
+---
+
+## Test e note tecniche
+
+- Il gioco è pensato per desktop con tastiera; il layout si adatta da 1024×600 in su.
+- La musica e gli effetti sono generati in tempo reale con Web Audio (nessun file audio).
+- Nessuna risorsa esterna viene caricata a runtime: il gioco funziona anche offline.

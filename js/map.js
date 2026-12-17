@@ -1,0 +1,425 @@
+/* ============================================================
+   TAXI UDINE — Dati e geometria della mappa (da js/mapdata.js)
+   Indici spaziali per strade/edifici, grafo stradale, A*,
+   collisioni con gli edifici, zona ZTL.
+   ============================================================ */
+(function () {
+  "use strict";
+  const D = window.MAPDATA;
+  const W = D.world.w, H = D.world.h;
+  const CELL = 256;
+
+  // ---------------- strade ----------------
+  const roads = D.roads.map(([name, cls, w, oneway, flat], ri) => {
+    const pts = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, len = 0;
+    for (let i = 0; i < flat.length; i += 2) {
+      const x = flat[i], y = flat[i + 1];
+      pts.push({ x, y });
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (i >= 2) len += Math.hypot(x - flat[i - 2], y - flat[i - 1]);
+    }
+    return { ri, name, cls, w, oneway: !!oneway, pts, minX, minY, maxX, maxY, len };
+  });
+
+  // griglia dei segmenti stradali
+  const segGrid = new Map();
+  const gkey = (gx, gy) => gx * 4096 + gy;
+  roads.forEach((r, ri) => {
+    for (let si = 0; si < r.pts.length - 1; si++) {
+      const a = r.pts[si], b = r.pts[si + 1];
+      const sx0 = Math.min(a.x, b.x) - 26, sx1 = Math.max(a.x, b.x) + 26;
+      const sy0 = Math.min(a.y, b.y) - 26, sy1 = Math.max(a.y, b.y) + 26;
+      for (let gy = Math.floor(sy0 / CELL); gy <= Math.floor(sy1 / CELL); gy++) {
+        for (let gx = Math.floor(sx0 / CELL); gx <= Math.floor(sx1 / CELL); gx++) {
+          const k = gkey(gx, gy);
+          let arr = segGrid.get(k);
+          if (!arr) { arr = []; segGrid.set(k, arr); }
+          arr.push(ri, si);
+        }
+      }
+    }
+  });
+
+  function segDist2(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    const qx = ax + t * dx, qy = ay + t * dy;
+    return { d2: (px - qx) * (px - qx) + (py - qy) * (py - qy), qx, qy, t };
+  }
+
+  const _nr = { dist: 0, ri: -1, si: -1, x: 0, y: 0, name: "", cls: "", w: 0, angle: 0 };
+  function nearestRoad(px, py) {
+    const cx = Math.floor(px / CELL), cy = Math.floor(py / CELL);
+    let best = Infinity, bri = -1, bsi = -1, bx = 0, by = 0;
+    for (let ring = 0; ring <= 5; ring++) {
+      for (let gy = cy - ring; gy <= cy + ring; gy++) {
+        for (let gx = cx - ring; gx <= cx + ring; gx++) {
+          if (ring > 0 && Math.abs(gx - cx) !== ring && Math.abs(gy - cy) !== ring) continue;
+          const arr = segGrid.get(gkey(gx, gy));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i += 2) {
+            const r = roads[arr[i]], si = arr[i + 1];
+            const a = r.pts[si], b = r.pts[si + 1];
+            const res = segDist2(px, py, a.x, a.y, b.x, b.y);
+            if (res.d2 < best) { best = res.d2; bri = r.ri; bsi = si; bx = a.x; by = a.y; }
+          }
+        }
+      }
+      if (bri >= 0 && Math.sqrt(best) <= ring * CELL) break;
+    }
+    if (bri < 0) return null;
+    const r = roads[bri]; const a = r.pts[bsi], b = r.pts[bsi + 1];
+    const res = segDist2(px, py, a.x, a.y, b.x, b.y);
+    _nr.dist = Math.sqrt(res.d2); _nr.ri = bri; _nr.si = bsi; _nr.x = res.qx; _nr.y = res.qy;
+    _nr.name = r.name; _nr.cls = r.cls; _nr.w = r.w; _nr.angle = Math.atan2(b.y - a.y, b.x - a.x);
+    return _nr;
+  }
+  function isOnRoad(px, py, margin = 3) {
+    const nr = nearestRoad(px, py);
+    return !!nr && nr.dist <= nr.w * 0.5 + margin;
+  }
+
+  // ---------------- edifici ----------------
+  const buildings = D.buildings.map(([kind, seed, flat], i) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < flat.length; k += 2) {
+      const x = flat[k], y = flat[k + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return { i, kind, seed, flat, n: flat.length / 2, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  });
+  const bldGrid = new Map();
+  buildings.forEach((b, i) => {
+    for (let gy = Math.floor(b.y0 / CELL); gy <= Math.floor(b.y1 / CELL); gy++) {
+      for (let gx = Math.floor(b.x0 / CELL); gx <= Math.floor(b.x1 / CELL); gx++) {
+        const k = gkey(gx, gy);
+        let arr = bldGrid.get(k);
+        if (!arr) { arr = []; bldGrid.set(k, arr); }
+        arr.push(i);
+      }
+    }
+  });
+
+  function pointInPoly(x, y, flat) {
+    let inside = false;
+    const n = flat.length;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+      const xi = flat[i], yi = flat[i + 1], xj = flat[j], yj = flat[j + 1];
+      if (((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  // cerchio (x,y,r) contro edifici: ritorna {nx, ny, push} per spingere fuori, oppure null
+  function collideBuildings(x, y, r) {
+    if (x - r < 0 || y - r < 0 || x + r > W || y + r > H) {
+      // bordi del mondo
+      let nx = 0, ny = 0, push = 0;
+      if (x - r < 0) { nx = 1; push = r - x; }
+      else if (x + r > W) { nx = -1; push = x + r - W; }
+      if (y - r < 0) { ny = 1; push = Math.max(push, r - y); }
+      else if (y + r > H) { ny = -1; push = Math.max(push, y + r - H); }
+      return { nx, ny, push };
+    }
+    let bestPush = 0, bnx = 0, bny = 0;
+    const seen = collideBuildings._seen || (collideBuildings._seen = new Set());
+    seen.clear();
+    for (let gy = Math.floor((y - r) / CELL); gy <= Math.floor((y + r) / CELL); gy++) {
+      for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) {
+        const arr = bldGrid.get(gkey(gx, gy));
+        if (!arr) continue;
+        for (let ai = 0; ai < arr.length; ai++) {
+          const bi = arr[ai];
+          if (seen.has(bi)) continue;
+          seen.add(bi);
+          const b = buildings[bi];
+          if (x < b.x0 - r || x > b.x1 + r || y < b.y0 - r || y > b.y1 + r) continue;
+          const f = b.flat, n = f.length;
+          const inside = pointInPoly(x, y, f);
+          // punto piu' vicino sul bordo
+          let qd2 = Infinity, qx = 0, qy = 0;
+          for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+            const res = segDist2(x, y, f[j], f[j + 1], f[i], f[i + 1]);
+            if (res.d2 < qd2) { qd2 = res.d2; qx = res.qx; qy = res.qy; }
+          }
+          const d = Math.sqrt(qd2);
+          if (!inside && d >= r) continue;
+          let nx, ny, push;
+          if (inside) {
+            if (d > 1e-6) { nx = (qx - x) / d; ny = (qy - y) / d; push = r + d + 0.01; }
+            else { nx = 0; ny = -1; push = r; }
+          } else {
+            if (d < 1e-6) continue;
+            nx = (x - qx) / d; ny = (y - qy) / d; push = r - d + 0.01;
+          }
+          if (push > bestPush) { bestPush = push; bnx = nx; bny = ny; }
+        }
+      }
+    }
+    return bestPush > 0 ? { nx: bnx, ny: bny, push: bestPush } : null;
+  }
+
+  // ---------------- grafo stradale ----------------
+  const N = D.graph.pts.length;
+  const nodeX = new Int32Array(N), nodeY = new Int32Array(N);
+  const keyToId = new Map();
+  for (let i = 0; i < N; i++) {
+    nodeX[i] = D.graph.pts[i][0]; nodeY[i] = D.graph.pts[i][1];
+    keyToId.set(nodeX[i] + "," + nodeY[i], i);
+  }
+  const adj = new Array(N), adjDir = new Array(N);
+  for (let i = 0; i < N; i++) { adj[i] = []; adjDir[i] = []; }
+  if (D.graph.edges) {
+    // topologia OSM: archi [a, b, sensoUnico, classe] (0 = strada normale, 1 = zona residenziale, 2 = pedonale)
+    // le vie pedonali restano percorribili (servono per arrivare nei vicoli del centro) ma il router le evita finche' puo'
+    const CLS_FACTOR = [1, 1.15, 3.0];
+    for (const e of D.graph.edges) {
+      const a = e[0], b = e[1], ow = e[2], code = e[3] || 0;
+      const d = Math.hypot(nodeX[b] - nodeX[a], nodeY[b] - nodeY[a]) * (CLS_FACTOR[code] || 1);
+      const e1 = { to: b, d }, e2 = { to: a, d };
+      adj[a].push(e1); adj[b].push(e2);
+      adjDir[a].push(e1);
+      if (!ow) adjDir[b].push(e2);
+    }
+  }
+  roads.forEach((r, ri) => {
+    if (D.graph.edges) return;
+    let prev = -1, prevP = null;
+    for (let si = 0; si < r.pts.length; si++) {
+      const p = r.pts[si];
+      const id = keyToId.get(p.x + "," + p.y);
+      if (id === undefined) { prev = -1; prevP = null; continue; }
+      if (prev >= 0 && prev !== id) {
+        const d = Math.hypot(p.x - prevP.x, p.y - prevP.y);
+        const segA = prevP, segB = p;
+        const e1 = { to: id, d, ri, si: si - 1, ax: segA.x, ay: segA.y, bx: segB.x, by: segB.y, w: r.w, name: r.name, cls: r.cls };
+        const e2 = { to: prev, d, ri, si: si - 1, ax: segB.x, ay: segB.y, bx: segA.x, by: segA.y, w: r.w, name: r.name, cls: r.cls };
+        adjDir[prev].push(e1);
+        adj[prev].push(e1);
+        if (!r.oneway) { adjDir[id].push(e2); adj[id].push(e2); }
+      }
+      prev = id; prevP = p;
+    }
+  });
+
+  function nearestNode(x, y) {
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < N; i++) {
+      const dx = nodeX[i] - x, dy = nodeY[i] - y;
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; bi = i; }
+    }
+    return bi;
+  }
+
+  // A* — ritorna {nodes, poly, dist} o null
+  function aStar(from, to, directed = true) {
+    if (from === to) return { nodes: [from], poly: [{ x: nodeX[from], y: nodeY[from] }], dist: 0 };
+    const g = new Float64Array(N).fill(Infinity);
+    const came = new Int32Array(N).fill(-1);
+    const closed = new Uint8Array(N);
+    const heapN = [], heapF = [];
+    const push = (n, f) => {
+      let i = heapN.length; heapN.push(n); heapF.push(f);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapF[p] <= f) break;
+        heapN[i] = heapN[p]; heapF[i] = heapF[p]; i = p;
+      }
+      heapN[i] = n; heapF[i] = f;
+    };
+    const pop = () => {
+      const top = heapN[0];
+      const ln = heapN.pop(), lf = heapF.pop();
+      const len = heapN.length;
+      if (len > 0) {
+        let i = 0;
+        while (true) {
+          let c = i * 2 + 1; if (c >= len) break;
+          if (c + 1 < len && heapF[c + 1] < heapF[c]) c++;
+          if (heapF[c] >= lf) break;
+          heapN[i] = heapN[c]; heapF[i] = heapF[c]; i = c;
+        }
+        heapN[i] = ln; heapF[i] = lf;
+      }
+      return top;
+    };
+    const h = (n) => Math.hypot(nodeX[to] - nodeX[n], nodeY[to] - nodeY[n]);
+    g[from] = 0; push(from, h(from));
+    const graph = directed ? adjDir : adj;
+    while (heapN.length) {
+      const cur = pop();
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+      if (cur === to) break;
+      const gc = g[cur];
+      const edges = graph[cur];
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i], nb = e.to;
+        if (closed[nb]) continue;
+        const ng = gc + e.d;
+        if (ng < g[nb]) { g[nb] = ng; came[nb] = cur; push(nb, ng + h(nb) * 1.001); }
+      }
+    }
+    if (!closed[to]) return null;
+    const nodes = [];
+    for (let c = to; c !== -1; c = came[c]) nodes.push(c);
+    nodes.reverse();
+    return { nodes, poly: nodes.map((n) => ({ x: nodeX[n], y: nodeY[n] })), dist: g[to] };
+  }
+
+  // Dijkstra da un nodo: distanze minime verso tutti i nodi (grafo diretto o no)
+  function dijkstra(from, directed = true) {
+    const dist = new Float64Array(N).fill(Infinity);
+    const prev = new Int32Array(N).fill(-1);
+    const heapN = [], heapF = [];
+    const push = (n, f) => {
+      let i = heapN.length; heapN.push(n); heapF.push(f);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapF[p] <= f) break;
+        heapN[i] = heapN[p]; heapF[i] = heapF[p]; i = p;
+      }
+      heapN[i] = n; heapF[i] = f;
+    };
+    const pop = () => {
+      const top = heapN[0];
+      const ln = heapN.pop(), lf = heapF.pop();
+      const len = heapN.length;
+      if (len > 0) {
+        let i = 0;
+        while (true) {
+          let c = i * 2 + 1; if (c >= len) break;
+          if (c + 1 < len && heapF[c + 1] < heapF[c]) c++;
+          if (heapF[c] >= lf) break;
+          heapN[i] = heapN[c]; heapF[i] = heapF[c]; i = c;
+        }
+        heapN[i] = ln; heapF[i] = lf;
+      }
+      return top;
+    };
+    const graph = directed ? adjDir : adj;
+    const done = new Uint8Array(N);
+    dist[from] = 0; push(from, 0);
+    while (heapN.length) {
+      const cur = pop();
+      if (done[cur]) continue;
+      done[cur] = 1;
+      const dc = dist[cur];
+      const edges = graph[cur];
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i], nb = e.to, nd = dc + e.d;
+        if (nd < dist[nb]) { dist[nb] = nd; prev[nb] = cur; push(nb, nd); }
+      }
+    }
+    return { dist, prev };
+  }
+
+  // Percorso più conveniente da un punto qualsiasi (anche fuori strada) a un nodo:
+  // sceglie il nodo d'ingresso che minimizza distanza dal taxi + strada fino a destinazione,
+  // così il percorso non torna mai indietro a cercare un incrocio rimasto alle spalle.
+  function routeTo(x, y, targetNode, hintNodes) {
+    const dj = dijkstra(targetNode, false);
+    let best = -1, bestCost = Infinity;
+    const R = 120;
+    for (let i = 0; i < N; i++) {
+      const dd = dj.dist[i];
+      if (dd === Infinity) continue;
+      const dx = nodeX[i] - x, dy = nodeY[i] - y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > R) continue;
+      const cost = d + dd;
+      if (cost < bestCost) { bestCost = cost; best = i; }
+    }
+    // isteresi: se il percorso precedente passa ancora vicino al taxi ed è quasi altrettanto buono, mantienilo
+    if (hintNodes && hintNodes.length && best >= 0) {
+      let hb = -1, hc = Infinity;
+      for (let k = 0; k < hintNodes.length; k++) {
+        const i = hintNodes[k], dd = dj.dist[i];
+        if (dd === undefined || dd === Infinity) continue;
+        const dx = nodeX[i] - x, dy = nodeY[i] - y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > R) continue;
+        const cost = d + dd;
+        if (cost < hc) { hc = cost; hb = i; }
+      }
+      if (hb >= 0 && hc <= bestCost * 1.07) { best = hb; bestCost = hc; }
+    }
+    if (best < 0) return null;
+    const poly = [{ x, y }];
+    const nodes = [];
+    let cur = best, guard = 0;
+    while (cur !== -1 && guard++ < 20000) {
+      poly.push({ x: nodeX[cur], y: nodeY[cur] });
+      nodes.push(cur);
+      if (cur === targetNode) break;
+      const nx = dj.prev[cur];
+      if (nx === cur || nx === -1) break;
+      cur = nx;
+    }
+    return { poly, dist: bestCost, nodes };
+  }
+
+  // distanza di un percorso (polilinea)
+  function polyLength(poly, fromIdx = 0) {
+    let d = 0;
+    for (let i = fromIdx + 1; i < poly.length; i++) d += Math.hypot(poly[i].x - poly[i - 1].x, poly[i].y - poly[i - 1].y);
+    return d;
+  }
+
+  // ---------------- ZTL ----------------
+  const ztlFlat = new Int16Array(D.ztl.length * 2);
+  D.ztl.forEach((p, i) => { ztlFlat[i * 2] = p[0]; ztlFlat[i * 2 + 1] = p[1]; });
+  function pointInZTL(x, y) { return pointInPoly(x, y, ztlFlat); }
+
+  // ---------------- luoghi ----------------
+  const locs = D.locations.map((l) => {
+    // se il punto di sosta cade dentro un edificio, lo sposta di pochi pixel sulla strada libera più vicina
+    let x = l.x, y = l.y;
+    if (collideBuildings(x, y, 8)) {
+      let found = false;
+      for (let rad = 3; rad <= 30 && !found; rad += 3) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const px = l.x + Math.cos(a) * rad, py = l.y + Math.sin(a) * rad;
+          if (!collideBuildings(px, py, 8) && isOnRoad(px, py)) { x = px; y = py; found = true; break; }
+        }
+      }
+      if (!found) {
+        for (let rad = 3; rad <= 30 && !found; rad += 3) {
+          for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2;
+            const px = l.x + Math.cos(a) * rad, py = l.y + Math.sin(a) * rad;
+            if (!collideBuildings(px, py, 8)) { x = px; y = py; found = true; break; }
+          }
+        }
+      }
+    }
+    const node = nearestNode(x, y);
+    return { id: l.id, name: l.name, x, y, node, nx: nodeX[node], ny: nodeY[node] };
+  });
+
+  // numeri casuali deterministici
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  window.GameMap = {
+    D, W, H, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters,
+    ztl: D.ztl, gates: D.gates, locs,
+    nodeX, nodeY, N,
+    nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,
+    collideBuildings, pointInPoly, pointInZTL, polyLength,
+    segDist2, mulberry32,
+  };
+})();

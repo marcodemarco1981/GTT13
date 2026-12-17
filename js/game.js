@@ -1,0 +1,1512 @@
+/* ============================================================
+   TAXI UDINE — Logica di gioco
+   Fisica arcade del taxi, traffico IA, taxi rivali, chiamate radio,
+   tassametro, varchi ZTL, turni, potenziamenti e salvataggio locale.
+   ============================================================ */
+(function () {
+  "use strict";
+  const M = window.GameMap;
+  const R = window.Renderer;
+  const audio = new window.GameAudio();
+  const $ = (id) => document.getElementById(id);
+
+  // ---------------- utility ----------------
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const clampInt = (v, a, b) => clamp(Math.round(Number(v) || 0), a, b);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function lerpAngle(a, b, t) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const fmtEur = (v) => "€ " + (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
+  const fmtEur0 = (v) => "€ " + Math.round(v);
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  }
+  function fmtDist(px) {
+    const m = px / M.D.world.pxPerMeter;
+    return m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(m / 10) * 10 + " m";
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    return arr;
+  }
+
+  // ---------------- dati ----------------
+  const PHYS = {
+    maxSpeed: 180, maxReverse: 65, accel: 210, brake: 820, reverseAccel: 160,
+    turnRate: 2.8, turnFall: 0.45, grip: 17, gripHand: 1.25, gripOff: 10,
+    dragOn: 0.75, dragOff: 1.4, offMax: 0.68, offAccel: 0.62,
+  };
+  const BASE_FARE = 3.5;          // euro a tassametro appena sale il cliente
+  const RATE_PER_1000 = 2.5;      // euro ogni 1000 px percorsi con il passeggero
+  const COLLISION_FINE = 2.5;     // euro per incidente con un'altra auto
+  const WRONG_STOP_FINE = 1.5;    // euro per sosta all'indirizzo sbagliato
+
+  const SHIFTS = [
+    {
+      id: "mattina", name: "Turno Mattina", full: "Turno Mattina", icon: "☕",
+      desc: "Centro storico e prime commissioni. Traffico calmo, un solo rivale, varchi ZTL quasi sempre verdi.",
+      time: 200, target: 35, rivals: 1, rivalSpeed: 0.38, rivalEdge: 1.4, rivalReact: 2.6, traffic: 9,
+      ztlDuty: 0.34, ztlPeriod: 10, fine: 4, tipTime: 75, tipMax: 5, music: "morning", night: false, start: "Piazzale Oberdan",
+      hot: ["Piazza della Libertà", "Via Mercatovecchio", "Piazza Matteotti", "Piazza San Cristoforo", "Piazza Primo Maggio", "Piazza del Duomo", "Piazza XX Settembre", "Piazzale Oberdan"],
+    },
+    {
+      id: "punta", name: "Ora di Punta", full: "Ora di Punta", icon: "🚌",
+      desc: "Uffici, stazione e viale Europa Unita intasati. Due rivali e varchi ZTL più severi.",
+      time: 200, target: 45, rivals: 2, rivalSpeed: 0.40, rivalEdge: 1.4, rivalReact: 2.0, traffic: 16,
+      ztlDuty: 0.55, ztlPeriod: 9, fine: 5, tipTime: 72, tipMax: 6, music: "punta", night: false, start: "Piazzale Oberdan",
+      hot: ["Stazione FS", "Piazzale D'Annunzio", "Piazza della Libertà", "Piazzale Oberdan", "Viale Ungheria", "Via Aquileia", "Piazza Patriarcato", "Teatro Nuovo", "Piazzale Cella"],
+    },
+    {
+      id: "movida", name: "Venerdì Sera · Movida", full: "Venerdì Sera — Movida", icon: "🌙",
+      desc: "Centro storico illuminato e ZTL quasi sempre rossa. Tre rivali scatenati tra i borghi.",
+      time: 210, target: 55, rivals: 3, rivalSpeed: 0.43, rivalEdge: 1.4, rivalReact: 1.5, traffic: 14,
+      ztlDuty: 0.72, ztlPeriod: 8, fine: 6, tipTime: 70, tipMax: 7, music: "movida", night: true, start: "Piazzale Oberdan",
+      hot: ["Piazza San Cristoforo", "Via Mercatovecchio", "Piazza Matteotti", "Castello di Udine", "Piazza della Libertà", "Piazzale Oberdan", "Giardino Loris Fortuna", "Piazza Primo Maggio", "Via Poscolle"],
+    },
+    {
+      id: "stadio", name: "Partita allo Stadio", full: "Partita allo Stadio Friuli", icon: "⚽",
+      desc: "Tutto il tifo arriva in città: ospedale, Chiavris e viale Venezia in tilt. Tre rivali e tragitti lunghi fino allo stadio.",
+      time: 220, target: 65, rivals: 3, rivalSpeed: 0.46, rivalEdge: 1.4, rivalReact: 1.35, traffic: 18,
+      ztlDuty: 0.5, ztlPeriod: 8, fine: 7, tipTime: 80, tipMax: 8, music: "stadio", night: true, start: "Piazzale Oberdan",
+      hot: ["Stadio Friuli", "Piazzale Chiavris", "Ospedale S. M. della Misericordia", "Piazzale Osoppo", "Piazzale Cella", "Viale Venezia", "Piazzale Cavedalis", "Piazzale Paolo Diacono", "Piazzale Oberdan"],
+    },
+  ];
+
+  const UPGRADES = [
+    {
+      id: "gomme", name: "Gomme da corsa", costs: [50, 100, 170],
+      desc: "Più aderenza in curva e derapate più controllabili: il taxi sta dove lo metti.",
+      effect: (l) => "Aderenza +" + l * 18 + "% · sterzo +" + l * 7 + "%",
+    },
+    {
+      id: "turbo", name: "Motore e turbo", costs: [55, 110, 180],
+      desc: "Accelerazione più pronta e velocità massima più alta per bruciare i rivali allo scatto.",
+      effect: (l) => "Accelerazione +" + l * 10 + "% · velocità +" + l * 8 + "%",
+    },
+    {
+      id: "radar", name: "Radar radio", costs: [40, 80, 140],
+      desc: "Svela in anticipo la prossima chiamata mentre porti un passeggero e allunga la finestra della mancia.",
+      effect: (l) => "Mancia +" + l * 6 + "s · preavviso chiamata",
+    },
+    {
+      id: "freni", name: "Freni rinforzati", costs: [35, 75, 125],
+      desc: "Fermate più precise per clienti e tappe intermedie.",
+      effect: (l) => "Potenza frenante +" + l * 15 + "%",
+    },
+    {
+      id: "comfort", name: "Abitacolo comfort", costs: [45, 90, 150],
+      desc: "Sedili e sospensioni: mance migliori e maggiore tolleranza nelle corse tranquille.",
+      effect: (l) => "Mancia massima +" + l + " € · tolleranza +" + l * 2 + " s",
+    },
+  ];
+
+  function missionText(call) {
+    if (call.kind === "urgent") return "URGENTE · bonus € 6 · " + (call.phase === "carrying" ? fmtTime(call.deadline-call.rideTime) + " rimasti" : fmtTime(call.deadline) + " dalla salita");
+    if (call.kind === "comfort") return "GUIDA TRANQUILLA · bonus € 5 · niente incidenti · guida brusca " + Math.floor(call.roughTime || 0) + "/" + (4 + 2 * (save.upgrades.comfort || 0)) + " s (derapata o >30 km/h)";
+    if (call.kind === "stops") return "COMMISSIONI · tappa " + (call.leg+1) + "/" + call.stops.length + " · bonus € 7";
+    return "Corsa standard";
+  }
+  function cityBusy(x, y) {
+    const e = G.cityEvent;
+    return !!e && Math.hypot(x-e.loc.x,y-e.loc.y) < 950;
+  }
+  function updateCityEvent() {
+    const run = G.run;
+    const phase = Math.floor(run.elapsed / 45);
+    if (G.cityEvent && G.cityEvent.phase === phase) return;
+    const events = {
+      mattina: ["Mercato mattutino", "Piazza Matteotti", "Prime commissioni", "Piazza XX Settembre"],
+      punta: ["Arrivo treni", "Stazione FS", "Uscita uffici", "Piazzale Oberdan"],
+      movida: ["Aperitivo in centro", "Via Mercatovecchio", "Uscita spettacolo", "Teatro Nuovo"],
+      stadio: ["Afflusso tifosi", "Stadio Friuli", "Navette dei tifosi", "Piazzale Chiavris"],
+    };
+    const data = events[run.shift.id] || events.mattina, idx = phase % 2 * 2;
+    const loc = M.locs.find(l => l.name === data[idx+1]) || M.locs[0];
+    G.cityEvent = { phase, loc, label: data[idx] };
+    toast("📻 Viabilità: " + data[idx] + " · " + loc.name + ". Traffico lento e più pedoni nella zona.", "info");
+  }
+
+  // ---------------- salvataggio ----------------
+  const SAVE_KEY = "taxiUdineSave_v1";
+  const LIVERIES = [
+    { id: "classica", name: "Bianco classico", color: "#f4f1e8", cost: 0 },
+    { id: "oro", name: "Giallo taxi", color: "#f5c542", cost: 30 },
+    { id: "notte", name: "Blu notte", color: "#397abd", cost: 60 },
+    { id: "menta", name: "Verde menta", color: "#63bda5", cost: 90 },
+  ];
+  const DEFAULT_SAVE = () => ({ credits: 0, upgrades: { gomme: 0, turbo: 0, radar: 0, freni: 0, comfort: 0 }, liveries: ["classica"], livery: "classica", unlocked: 1, bests: {}, muted: false, totalFares: 0, rep: 50, contacts: {} });
+  let save = DEFAULT_SAVE();
+
+  function loadSave() {
+    save = DEFAULT_SAVE();
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        save.credits = Math.max(0, Math.floor(Number(d.credits) || 0));
+        save.unlocked = clampInt(d.unlocked, 1, SHIFTS.length);
+        save.totalFares = Math.max(0, Math.floor(Number(d.totalFares) || 0));
+        save.muted = !!d.muted;
+        save.rep = d.rep === undefined ? 50 : clampInt(d.rep, 0, 100);
+        if (d.contacts && typeof d.contacts === "object") {
+          for (const [name, c] of Object.entries(d.contacts)) save.contacts[name] = { done: clampInt(c && c.done, 0, 999), refused: clampInt(c && c.refused, 0, 999) };
+        }
+        save.liveries = LIVERIES.filter(l => l.cost === 0 || (Array.isArray(d.liveries) && d.liveries.includes(l.id))).map(l => l.id);
+        save.livery = save.liveries.includes(d.livery) ? d.livery : "classica";
+        const up = d.upgrades || {};
+        for (const u of UPGRADES) save.upgrades[u.id] = clampInt(up[u.id], 0, 3);
+        if (d.bests && typeof d.bests === "object") {
+          for (const s of SHIFTS) {
+            const b = Number(d.bests[s.id]);
+            if (Number.isFinite(b) && b > 0) save.bests[s.id] = Math.round(b * 100) / 100;
+          }
+        }
+      }
+    } catch (e) { /* salvataggio illeggibile: si riparte da zero */ }
+    audio.muted = save.muted;
+  }
+  function writeSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* storage non disponibile */ }
+  }
+  function upgradeCost(id) {
+    const u = UPGRADES.find((x) => x.id === id);
+    if (!u) return null;
+    const lvl = save.upgrades[id] || 0;
+    return lvl >= u.costs.length ? null : u.costs[lvl];
+  }
+
+  function selectLivery(id) {
+    const l = LIVERIES.find(l => l.id === id);
+    if (!l || G.state !== "menu") return false;
+    if (!save.liveries.includes(id)) {
+      if (save.credits < l.cost) return false;
+      save.credits -= l.cost; save.liveries.push(id);
+    }
+    save.livery = id; writeSave(); return true;
+  }
+  function taxiColor() { return LIVERIES.find(l => l.id === save.livery).color; }
+  function buyUpgrade(id) {
+    const cost = upgradeCost(id);
+    if (cost === null) return { ok: false, reason: "max" };
+    if (save.credits < cost) return { ok: false, reason: "credits" };
+    save.credits -= cost;
+    save.upgrades[id] = (save.upgrades[id] || 0) + 1;
+    writeSave();
+    return { ok: true, cost };
+  }
+
+  // ---------------- reputazione, soldi e vigili ----------------
+  // La reputazione (0-100) scala le mance da -20% a +20%; a 50 non cambia nulla.
+  const tipFactor = () => 0.8 + save.rep / 250;
+  function changeRep(delta) {
+    if (!G.run || G.run.practice) return;
+    save.rep = clamp(save.rep + delta, 0, 100);
+    writeSave();
+  }
+  function spendCredits(amount) {
+    const cost = Math.ceil(amount);
+    if (save.credits < cost) return false;
+    save.credits -= cost; writeSave(); return true;
+  }
+  // Compenso per un incarico a piedi: entra nell'incasso del turno.
+  function earn(amount) {
+    const run = G.run;
+    if (!run || run.practice) return false;
+    run.income = Math.round((run.income + amount) * 100) / 100;
+    audio.cash(); updateHUD(); return true;
+  }
+  function addFine(amount) { G.run.fines = Math.round((G.run.fines + amount) * 100) / 100; }
+  // Tre infrazioni ravvicinate fanno intervenire i vigili.
+  function infraction(repLoss) {
+    const run = G.run;
+    if (!run || run.practice) return;
+    changeRep(-repLoss);
+    run.heat = (run.heat || 0) + 1;
+    if (run.heat >= 3 && !G.police) {
+      const p = G.player;
+      G.police = { t: 9, still: 0, siren: 0, trail: [], x: p.x - Math.cos(p.angle) * 70, y: p.y - Math.sin(p.angle) * 70, angle: p.angle };
+      toast("🚨 Vigili urbani! Accosta e fermati.", "bad");
+    }
+  }
+  function updatePolice(dt) {
+    const run = G.run, p = G.player, q = G.police;
+    run.heat = Math.max(0, (run.heat || 0) - dt / 25);
+    if (!q) return;
+    q.t -= dt;
+    q.siren -= dt;
+    if (q.siren <= 0) { q.siren = 0.9; audio.siren(); }
+    // La volante ripercorre la scia del taxi con un piccolo ritardo.
+    q.trail.push({ x: p.x, y: p.y, angle: p.angle, at: run.elapsed });
+    while (q.trail.length > 1 && run.elapsed - q.trail[0].at > 0.9) q.trail.shift();
+    const back = q.trail[0];
+    const gx = back.x - Math.cos(back.angle) * 24, gy = back.y - Math.sin(back.angle) * 24;
+    const k = Math.min(1, dt * 4);
+    q.x += (gx - q.x) * k; q.y += (gy - q.y) * k; q.angle = lerpAngle(q.angle, back.angle, k);
+    q.still = p.speed < 10 ? q.still + dt : 0;
+    const stopped = q.still > 0.7 && q.t < 8;
+    if (!stopped && q.t > 0) return;
+    const amount = stopped ? 5 : 12;
+    addFine(amount);
+    if (!stopped) changeRep(-8);
+    audio.fineBuzz(); flash("red", 420);
+    toast(stopped ? "I vigili ti lasciano andare con una multa di " + fmtEur(amount) : "Non ti sei fermato: verbale di " + fmtEur(amount), "bad");
+    G.police = null; run.heat = 0;
+  }
+
+  // ---------------- stato globale ----------------
+  const hooks = { onShiftEnd: null, onStateChange: null, onFootChange: null, onDelivered: null };
+  let el = {};
+  let elCache = null;
+
+  function makePlayer() {
+    return { x: 0, y: 0, angle: 0, vx: 0, vy: 0, steer: 0, speed: 0, vf: 0, vs: 0, drifting: false, inZtl: false, streetName: "", blink: 0, skidPrev: null };
+  }
+
+  const G = {
+    state: "menu", animT: 0,
+    player: makePlayer(),
+    camera: { x: 0, y: 0, zoom: 1, shake: 0 },
+    showLabels: true,
+    gates: [], call: null, rivals: [], traffic: [], peds: [],
+    skids: [], particles: [], pops: [],
+    police: null, npcs: [],
+    route: null, guidePoint: null, previewPickup: null,
+    nightTint: false,
+    // Modalità a piedi (solo 3D): mentre G.onFoot è true il turno è in pausa,
+    // il timer non scorre e chiamate/rivali restano fermi.
+    onFoot: false,
+    // Stato "brillo" (0 sobrio … 1 su di giri): dopo un bicchiere al bar
+    // bisogna fare due passi prima di riprendere il taxi.
+    tipsy: 0,
+    run: null,
+    nearestGate: null, nearestGateDist: Infinity,
+    smokeT: 0, skidT: 0, wallCd: 0, trafficSpawnT: 0, pedSpawnT: 0, routeT: 0, hintT: 0,
+    lastGateMsgAt: -10,
+  };
+
+  // ---------------- input ----------------
+  const input = { up: false, down: false, reverse: false, left: false, right: false, spaceDown: false, handbrake: false, spaceAt: 0 };
+  const KEYMAP = {
+    ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down",
+    ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+  };
+
+  function onKeyDown(e) {
+    const code = e.code;
+    if (code === "Tab" || code === "Space" || code.startsWith("Arrow")) {
+      if (G.state === "playing" || G.state === "map" || G.state === "paused") e.preventDefault();
+    }
+    if (e.repeat) return;
+    // A piedi i tasti di guida non toccano il taxi: si gestiscono solo pausa e menu.
+    if (G.onFoot) {
+      if (code === "KeyP" || code === "Escape") {
+        if (G.state === "playing") pauseGame();
+        else if (G.state === "paused") resumeGame();
+      }
+      return;
+    }
+    if (code in KEYMAP) {
+      if (G.state === "playing") {
+        const action = KEYMAP[code];
+        // Una pressione iniziata in movimento frena soltanto, anche tenendo premuto.
+        if (action === "down" && !input.down) input.reverse = G.player.speed < 8;
+        input[action] = true; ensureAudio();
+      }
+      return;
+    }
+    if (code === "Space") {
+      if (G.state === "playing") {
+        input.spaceDown = true; input.spaceAt = performance.now(); input.handbrake = false;
+        ensureAudio();
+      }
+      return;
+    }
+    if (code === "KeyM" || code === "Tab") {
+      if (G.state === "playing") openMap();
+      else if (G.state === "map") closeMap();
+      return;
+    }
+    if (code === "KeyP" || code === "Escape") {
+      if (G.state === "playing") pauseGame();
+      else if (G.state === "paused") resumeGame();
+      else if (G.state === "map") closeMap();
+    }
+  }
+  function onKeyUp(e) {
+    const code = e.code;
+    if (code in KEYMAP) { input[KEYMAP[code]] = false; return; }
+    if (code === "Space") {
+      if (!input.spaceDown) return;
+      input.spaceDown = false;
+      const held = performance.now() - input.spaceAt;
+      const wasHandbrake = input.handbrake;
+      input.handbrake = false;
+      if (G.state === "playing" && !wasHandbrake && held < 300) honk();
+    }
+  }
+  function clearInput() { input.up = input.down = input.reverse = input.left = input.right = false; input.spaceDown = false; input.handbrake = false; }
+
+  // Entrata/uscita dalla modalità a piedi (gestita dalla vista 3D). Il cambio
+  // azzera gli input di guida e ferma motore/derapata; il turno resta congelato.
+  function setOnFoot(v) {
+    v = !!v;
+    if (G.onFoot === v) return;
+    G.onFoot = v;
+    clearInput();
+    if (v) { audio.engineUpdate(0, false, false); audio.screech(0); }
+    if (hooks.onFootChange) hooks.onFootChange(v);
+  }
+
+  // ---------------- audio helpers ----------------
+  let audioReady = false;
+  function ensureAudio() {
+    if (!audio.ctx) { audio.init(); audio.setMuted(save.muted); }
+    else audio.resume();
+    audioReady = true;
+  }
+
+  // ---------------- gate ZTL ----------------
+  function initGates() {
+    G.gates = M.gates.map((g) => {
+      const nr = M.nearestRoad(g.x, g.y);
+      const angle = nr ? nr.angle : 0;
+      return { id: g.id, x: g.x, y: g.y, street: g.street, hw: g.hw, angle, phase: (g.id * 0.6180339887) % 1, red: false };
+    });
+  }
+  function updateGateColors(shift, t) {
+    const duty = shift ? shift.ztlDuty : 0.45, period = shift ? shift.ztlPeriod : 10;
+    for (const g of G.gates) {
+      const cyc = (((t / period + g.phase) % 1) + 1) % 1;
+      g.red = cyc < duty;
+    }
+  }
+
+  // ---------------- strade: lunghezze progressive ----------------
+  let drivable = [];
+  function prepareRoads() {
+    for (const r of M.roads) {
+      const cum = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y));
+      r._cum = cum; r._total = cum[cum.length - 1];
+    }
+    drivable = M.roads.filter((r) => r.len >= 130 && r.cls !== "pedestrian" && r.cls !== "living_street" && r._total >= 130);
+  }
+  // punto lungo la strada a distanza s (0..total), direzione dir (+1/-1), scostamento laterale lat verso destra di marcia
+  function pointAtRoad(r, s, dir, lat) {
+    const cum = r._cum, pts = r.pts;
+    s = clamp(s, 0, r._total);
+    let lo = 0, hi = cum.length - 1;
+    while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (cum[mid] <= s) lo = mid; else hi = mid; }
+    const a = pts[lo], b = pts[lo + 1];
+    const segLen = cum[lo + 1] - cum[lo] || 1;
+    const t = (s - cum[lo]) / segLen;
+    let tx = (b.x - a.x) / segLen, ty = (b.y - a.y) / segLen;
+    if (dir < 0) { tx = -tx; ty = -ty; }
+    const nx = -ty, ny = tx;
+    return { x: a.x + (b.x - a.x) * t + nx * lat, y: a.y + (b.y - a.y) * t + ny * lat, angle: Math.atan2(ty, tx) };
+  }
+  function locateOnRoad(r, s, dir, lat) {
+    return pointAtRoad(r, s, dir, lat);
+  }
+
+  // ---------------- turni ----------------
+  function findShift(id) { return SHIFTS.find((s) => s.id === id) || SHIFTS[0]; }
+  function isShiftUnlocked(idx) { return idx < save.unlocked; }
+
+  function startShift(shiftId) {
+    const idx = Math.max(0, SHIFTS.findIndex((s) => s.id === shiftId));
+    const shift = SHIFTS[idx];
+    if (!isShiftUnlocked(idx)) return false;
+    ensureAudio();
+    setOnFoot(false);
+    G.tipsy = 0;
+    const startLoc = M.locs.find((l) => l.name === shift.start) || M.locs[0];
+    const p = G.player;
+    Object.assign(p, makePlayer());
+    p.x = startLoc.x; p.y = startLoc.y;
+    const nr = M.nearestRoad(p.x, p.y);
+    p.angle = nr ? nr.angle : 0;
+    p.inZtl = M.pointInZTL(p.x, p.y);
+    G.call = null; G.rivals = []; G.traffic = []; G.peds = []; G.skids = []; G.particles = []; G.pops = [];
+    G.route = null; G.guidePoint = null; G.previewPickup = null;
+    G.camera.x = p.x; G.camera.y = p.y; G.camera.zoom = 1; G.camera.shake = 0;
+    G.nightTint = !!shift.night;
+    G.cityEvent = null;
+    G.police = null;
+    G.wallCd = 0; G.hintT = 0; G.trafficSpawnT = 0; G.pedSpawnT = 0; G.routeT = 0; G.lastGateMsgAt = -10;
+    G.run = {
+      shift, idx, timeLeft: shift.time, elapsed: 0, income: 0, fines: 0, fares: 0, lost: 0,
+      collisions: 0, ztlFines: 0, wrongStops: 0, nextCallAt: 1.1, nextPickup: null, stopT: 0,
+      collideCd: 0, wrongCd: 0, targetHit: false, finished: false,
+    };
+    clearInput();
+    const hint = $("hint-bar");
+    if (hint) { hint.classList.remove("fade"); setTimeout(() => { if (G.state === "playing") hint.classList.add("fade"); }, 9000); }
+    if (!audio.ctx) audio.init();
+    audio.setMuted(save.muted); audio.resume();
+    audio.startMusic(shift.music);
+    hideFlash();
+    updateGateColors(shift, G.animT);
+    setState("playing");
+    toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + " in " + fmtTime(shift.time), "info");
+    spawnTraffic(shift.traffic);
+    updateHUD();
+    return true;
+  }
+
+  function endShift() {
+    const run = G.run;
+    if (!run || run.finished) return;
+    run.finished = true;
+    const s = run.shift;
+    const gross = Math.round(run.income * 100) / 100;
+    const fines = Math.round(run.fines * 100) / 100;
+    const net = Math.max(0, Math.round((gross - fines) * 100) / 100);
+    const win = gross >= s.target;
+    const prevBest = save.bests[s.id] || 0;
+    const isBest = gross > prevBest;
+    if (isBest) save.bests[s.id] = gross;
+    let newUnlock = false;
+    if (win && run.idx + 1 >= save.unlocked && run.idx + 1 < SHIFTS.length) { save.unlocked = run.idx + 2; newUnlock = true; }
+    const creditsGained = Math.floor(net * (win ? 1 : 0.5));
+    save.credits += creditsGained;
+    save.totalFares += run.fares;
+    writeSave();
+    clearInput();
+    audio.engineUpdate(0, false, false); audio.screech(0);
+    G.police = null;
+    if (win) audio.winJingle(); else audio.failJingle();
+    audio.startMusic("menu");
+    G.call = null; G.rivals = []; G.route = null; G.guidePoint = null; G.previewPickup = null;
+    const result = {
+      shiftId: s.id, shiftName: s.full, idx: run.idx, win, income: gross, fines, net, target: s.target,
+      fares: run.fares, lost: run.lost, collisions: run.collisions, ztlFines: run.ztlFines, wrongStops: run.wrongStops,
+      creditsGained, newUnlock, best: save.bests[s.id] || 0, isBest, timeLeft: Math.max(0, run.timeLeft),
+      nextShiftId: run.idx + 1 < SHIFTS.length ? SHIFTS[run.idx + 1].id : null, nextUnlocked: run.idx + 1 < save.unlocked,
+    };
+    setState("ended");
+    if (hooks.onShiftEnd) hooks.onShiftEnd(result);
+  }
+
+  // ---------------- chiamate radio ----------------
+  function choosePickupLoc(originLoc, isPreview, excludeId) {
+    const run = G.run, s = run.shift;
+    const ox = originLoc ? originLoc.x : G.player.x, oy = originLoc ? originLoc.y : G.player.y;
+    const hot = s.hot || [];
+    const pool = [];
+    const lastDest = G.call && G.call.dest ? G.call.dest.id : -1;
+    for (const l of M.locs) {
+      const d = Math.hypot(l.x - ox, l.y - oy);
+      if (d < 220 || d > 2900) continue;
+      if (l.id === lastDest && d < 600) continue;
+      if (l.id === excludeId) continue;
+      if (originLoc && l.id === originLoc.id) continue;
+      let w = hot.indexOf(l.name) >= 0 ? 3.4 : 1;
+      if (d < 750) w *= 1.6;
+      pool.push({ l, w });
+    }
+    if (!pool.length) {
+      let best = null, bd = Infinity;
+      for (const l of M.locs) {
+        if (originLoc && l.id === originLoc.id) continue;
+        if (l.id === excludeId) continue;
+        const d = Math.hypot(l.x - ox, l.y - oy);
+        if (d > 120 && d < bd) { bd = d; best = l; }
+      }
+      return best || M.locs[0];
+    }
+    let tot = 0;
+    for (const e of pool) tot += e.w;
+    let r = Math.random() * tot;
+    for (const e of pool) { r -= e.w; if (r <= 0) return e.l; }
+    return pool[pool.length - 1].l;
+  }
+
+  function chooseDestLoc(pick) {
+    const cands = shuffle(M.locs.filter((l) => l.id !== pick.id));
+    let fallback = null;
+    for (let i = 0; i < Math.min(14, cands.length); i++) {
+      const l = cands[i];
+      if (Math.hypot(l.x - pick.x, l.y - pick.y) < 650) continue;
+      const a = M.aStar(pick.node, l.node, false);
+      if (!a) continue;
+      if (a.dist >= 1500 && a.dist <= 4800) return l;
+      const score = Math.abs(a.dist - 2900);
+      if (!fallback || score < fallback.score) fallback = { l, score };
+    }
+    return fallback ? fallback.l : cands[0];
+  }
+
+  function startCall() {
+    const run = G.run, s = run.shift, p = G.player;
+    if (!run || run.finished) return;
+    let pick = run.nextPickup;
+    run.nextPickup = null;
+    if (!pick || !M.locs.includes(pick)) pick = choosePickupLoc(null, false);
+    const dest = chooseDestLoc(pick);
+    if (!pick || !dest) { run.nextCallAt = run.elapsed + 1.2; return; }
+    const tipTime = s.tipTime + 6 * (save.upgrades.radar || 0);
+    G.call = {
+      phase: "calling", t: 0, pickup: pick, dest, base: BASE_FARE, meter: 0, travel: 0,
+      tipTime, tipMax: s.tipMax, elapsed: 0, total: 0, tip: 0,
+    };
+    const types = ["standard", "urgent", "comfort", "stops"];
+    const type = types[(run.callSerial || 0) % types.length];
+    run.callSerial = (run.callSerial || 0) + 1;
+    const call = G.call;
+    call.kind = type; call.rideTime = 0; call.roughTime = 0; call.leg = 0;
+    call.tipMax += save.upgrades.comfort || 0;
+    call.stops = [dest];
+    if (type === "stops") {
+      const candidates = M.locs.filter(l => l.id !== pick.id && l.id !== dest.id &&
+        Math.hypot(l.x - dest.x, l.y - dest.y) > 160);
+      candidates.sort((a, b) => Math.hypot(a.x - dest.x, a.y - dest.y) - Math.hypot(b.x - dest.x, b.y - dest.y));
+      const next = candidates.find(l => M.routeTo(dest.x, dest.y, l.node));
+      if (next) call.stops.push(next); else call.kind = "standard";
+      call.tipTime += 35;
+    }
+    const route = M.routeTo(pick.x, pick.y, dest.node);
+    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 105 + 16);
+    const a = M.routeTo(p.x, p.y, pick.node);
+    const straight = Math.hypot(pick.x - p.x, pick.y - p.y);
+    const playerPathDist = a ? a.dist : straight;
+    spawnRivals(pick, playerPathDist, s);
+    G.previewPickup = null;
+    audio.radio();
+    toast("📻 Radio Taxi: cliente in " + pick.name + "! Chi arriva primo lo carica.", "info");
+    G.routeT = 0;
+    recomputeRoute();
+    updateHUD();
+  }
+
+  function spawnRivals(pick, playerPathDist, shift) {
+    G.rivals.length = 0;
+    const p = G.player;
+    let dj = null;
+    try { dj = M.dijkstra(pick.node, false); } catch (e) { dj = null; }
+    if (!dj) return;
+    const used = new Set();
+    for (let k = 0; k < shift.rivals; k++) {
+      // i rivali partono da una strada a una distanza pari al percorso del giocatore moltiplicato per rivalEdge:
+      // con rivalEdge > 1 sono più lontani (turni facili), con 1.0 sono alla pari ma partono dopo il tempo di reazione
+      const desired = clamp(playerPathDist * shift.rivalEdge + 90 + k * 170 + shift.rivalReact * 110, 520, playerPathDist * 1.5 + 1100);
+      let bestNode = -1, bestScore = -Infinity;
+      const cands = [];
+      for (let t = 0; t < 1400; t++) {
+        const n = (Math.random() * M.N) | 0;
+        if (used.has(n)) continue;
+        const d = dj.dist[n];
+        if (!isFinite(d) || d < 380) continue;
+        const nx = M.nodeX[n], ny = M.nodeY[n];
+        if (Math.hypot(nx - p.x, ny - p.y) < 260) continue;
+        const score = -Math.abs(d - desired);
+        if (score > bestScore) { bestScore = score; bestNode = n; }
+        if (d >= desired * 0.82 && d <= desired * 1.18 && cands.length < 70) cands.push(n);
+      }
+      const startNode = cands.length ? cands[(Math.random() * cands.length) | 0] : bestNode;
+      if (startNode < 0 || used.has(startNode)) continue;
+      used.add(startNode);
+      const route = M.aStar(startNode, pick.node, false);
+      if (!route || route.poly.length < 2) continue;
+      const poly = route.poly.map((q) => ({ x: q.x, y: q.y }));
+      poly.push({ x: pick.x, y: pick.y });
+      const sx = M.nodeX[startNode], sy = M.nodeY[startNode];
+      G.rivals.push({
+        id: k, x: sx, y: sy, angle: Math.atan2(poly[1].y - sy, poly[1].x - sx), routePoly: poly, idx: 1,
+        state: "wait", wait: shift.rivalReact + k * 0.22 + Math.random() * 0.25,
+        speed: PHYS.maxSpeed * shift.rivalSpeed * (0.96 + Math.random() * 0.07),
+        hidden: false, giveT: 0, stun: 0,
+      });
+    }
+  }
+
+  function pickUp() {
+    const call = G.call, run = G.run, p = G.player;
+    call.phase = "carrying"; call.travel = 0; call.meter = 0; call.pickT = 0;
+    audio.pickupBlip();
+    flash("white", 110);
+    addRing(call.pickup.x, call.pickup.y, "#ffd447", 24, 0.5);
+    addSparks(call.pickup.x, call.pickup.y, 10, "#ffe38a");
+    addPop(p.x, p.y - 22, "A bordo!", "#ffd447", 11, 1.3);
+    toast("Cliente a bordo! Destinazione: " + call.dest.name + " — fermati nel cerchio verde.", "good");
+    call.collisionStart = run.collisions; call.rideTime = 0;
+    if (call.kind !== "standard") toast(missionText(call), "info");
+    for (const r of G.rivals) if (r.state === "wait" || r.state === "drive") { r.state = "giveup"; r.giveT = 0.8 + Math.random() * 0.6; }
+    if ((save.upgrades.radar || 0) > 0) {
+      // la prossima chiamata non riparte dallo stesso luogo dove abbiamo appena caricato il passeggero
+      run.nextPickup = choosePickupLoc(call.stops?.[call.stops.length - 1] || call.dest, true, call.pickup.id);
+      G.previewPickup = run.nextPickup;
+    }
+    G.routeT = 0;
+    recomputeRoute();
+    updateHUD();
+  }
+
+  function deliver() {
+    const call = G.call, run = G.run, s = run.shift, p = G.player;
+    if (call.stops && call.leg + 1 < call.stops.length) {
+      call.leg++; call.dest = call.stops[call.leg];
+      run.stopT = 0; run.wrongCd = 2;
+      audio.pickupBlip();
+      toast("Tappa completata! Ora: " + call.dest.name, "good");
+      G.routeT = 0; recomputeRoute(); updateHUD(); return;
+    }
+    const tipFrac = clamp(1 - call.elapsed / call.tipTime, 0, 1);
+    const tip = Math.floor(call.tipMax * tipFrac * tipFactor() * 10) / 10;
+    const ride = Math.round((call.base + call.meter) * 100) / 100;
+    const bonus = call.kind === "urgent" && call.rideTime <= call.deadline ? 6 :
+      call.kind === "comfort" && run.collisions === call.collisionStart && call.roughTime <= 4 + 2 * (save.upgrades.comfort || 0) ? 5 :
+      call.kind === "stops" ? 7 : 0;
+    call.bonus = bonus;
+
+    const total = Math.round((ride + tip + bonus) * 100) / 100;
+    run.income = Math.round((run.income + total) * 100) / 100;
+    run.fares++;
+    changeRep(run.collisions === call.collisionStart ? 3 : 1);
+    call.phase = "delivered"; call.t = 0; call.total = total; call.tip = tip; call.ride = ride;
+    audio.cash();
+    addRing(call.dest.x, call.dest.y, "#6fe08a", 26, 0.55);
+    addRing(call.dest.x, call.dest.y, "#ffd447", 40, 0.8);
+    addSparks(call.dest.x, call.dest.y, 16, "#ffe38a");
+    addPop(p.x, p.y - 26, "+" + fmtEur(total), "#7dff8a", 14, 1.7);
+    if (tip >= 1) addPop(call.dest.x, call.dest.y - 34, "Mancia " + fmtEur(tip), "#ffd447", 9, 1.4);
+    toast("✦ Corsa conclusa: " + fmtEur(total) + " (corsa " + fmtEur(ride) + " + mancia " + fmtEur(tip) + (bonus ? " + bonus " + fmtEur(bonus) : "") + ")", "good");
+    if (call.kind && call.kind !== "standard") toast(bonus ? "Richiesta soddisfatta: bonus " + fmtEur(bonus) : "Bonus speciale mancato; corsa regolarmente pagata.", bonus ? "good" : "info");
+    G.route = null; G.guidePoint = null; G.previewPickup = null; run.nextPickup = null;
+    G.rivals.length = 0;
+    run.nextCallAt = run.elapsed + 1.7;
+    if (hooks.onDelivered) hooks.onDelivered(call);
+    if (run.income >= s.target && !run.targetHit) {
+      run.targetHit = true;
+      toast("Obiettivo di incasso raggiunto! Continua per il record e i crediti extra.", "info");
+    }
+    updateHUD();
+  }
+
+  function loseToRival(r) {
+    const call = G.call, run = G.run;
+    r.state = "arrived";
+    call.phase = "lost"; call.t = 0;
+    run.lost++;
+    audio.lostBuzz();
+    addPop(call.pickup.x, call.pickup.y - 26, "Persa!", "#ff6b5e", 12, 1.6);
+    toast("Il taxi rivale ha caricato il cliente a " + call.pickup.name + "!", "bad");
+    G.route = null; G.guidePoint = null; G.previewPickup = null;
+    for (const o of G.rivals) if (o !== r && (o.state === "wait" || o.state === "drive")) { o.state = "giveup"; o.giveT = 1.2; }
+    run.nextCallAt = run.elapsed + 2.0;
+    updateHUD();
+  }
+
+  function recomputeRoute() {
+    const call = G.call, p = G.player;
+    let target = null;
+    if (call) {
+      if (call.phase === "calling" || call.phase === "pickup") target = call.pickup;
+      else if (call.phase === "carrying") target = call.dest;
+    }
+    if (!target) { G.route = null; G.guidePoint = null; return; }
+    const hint = G.route && G.route.targetId === target.id ? G.route.nodes : null;
+    const a = M.routeTo(p.x, p.y, target.node, hint);
+    const poly = a ? a.poly.slice() : [{ x: p.x, y: p.y }, { x: target.x, y: target.y }];
+    if (Math.hypot(poly[poly.length - 1].x - target.x, poly[poly.length - 1].y - target.y) > 1) poly.push({ x: target.x, y: target.y });
+    G.route = { poly, targetId: target.id, dist: a ? a.dist : 0, nodes: a ? a.nodes : null };
+    let gi = 1;
+    while (gi < poly.length - 1 && Math.hypot(poly[gi].x - p.x, poly[gi].y - p.y) < 26) gi++;
+    G.guidePoint = poly.length > 1 ? poly[gi] : null;
+  }
+
+  // ---------------- effetti ----------------
+  function addSparks(x, y, n, color) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rand(50, 175);
+      G.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.22, 0.5), maxLife: 0.5, kind: "spark", color: color || "#ffe38a", size: 2, drag: 2.5 });
+    }
+    while (G.particles.length > 260) G.particles.shift();
+  }
+  function addSmoke(x, y, vx, vy, color) {
+    G.particles.push({ x, y, vx, vy, life: rand(0.4, 0.75), maxLife: 0.75, kind: "puff", color: color || "rgba(225,215,200,0.55)", size: rand(4, 8), drag: 1.8 });
+    while (G.particles.length > 260) G.particles.shift();
+  }
+  function addRing(x, y, color, size, life, grow) {
+    G.particles.push({ x, y, vx: 0, vy: 0, life: life || 0.5, maxLife: life || 0.5, kind: "ring", color, size: size || 22, drag: 0, grow: grow || 1 });
+  }
+  function addPop(x, y, text, color, size, life) {
+    G.pops.push({ x, y, text, color: color || "#fff3d6", size: size || 10, t: 0, life: life || 1.2 });
+    while (G.pops.length > 24) G.pops.shift();
+  }
+  function addSkidSeg(x1, y1, x2, y2) {
+    G.skids.push({ x1, y1, x2, y2, a: 0.55 });
+    if (G.skids.length > 420) G.skids.shift();
+  }
+  function updateFx(dt) {
+    for (let i = G.particles.length - 1; i >= 0; i--) {
+      const q = G.particles[i];
+      q.life -= dt;
+      if (q.life <= 0) { G.particles.splice(i, 1); continue; }
+      if (q.drag) { const k = Math.exp(-q.drag * dt); q.vx *= k; q.vy *= k; }
+      q.x += q.vx * dt; q.y += q.vy * dt;
+    }
+    for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t += dt; if (G.pops[i].t >= G.pops[i].life) G.pops.splice(i, 1); }
+    for (let i = G.skids.length - 1; i >= 0; i--) { G.skids[i].a -= dt * 0.1; if (G.skids[i].a <= 0.02) G.skids.splice(i, 1); }
+  }
+
+  // ---------------- toast / flash ----------------
+  function toast(text, cls) {
+    const box = $("toasts");
+    if (!box) return;
+    const d = document.createElement("div");
+    d.className = "toast " + (cls || "");
+    d.textContent = text;
+    box.appendChild(d);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    setTimeout(() => {
+      d.classList.add("out");
+      setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 420);
+    }, 2600);
+  }
+  let flashTimer = 0;
+  function flash(kind, ms) {
+    const f = $("flash"); if (!f) return;
+    f.className = kind;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { f.className = ""; }, ms || 60);
+  }
+  function hideFlash() { const f = $("flash"); if (f) f.className = ""; }
+
+  // ---------------- fisica del taxi ----------------
+  function fineZTL(gate) {
+    const run = G.run, amount = run.shift.fine;
+    run.fines = Math.round((run.fines + amount) * 100) / 100;
+    run.ztlFines++;
+    infraction(3);
+    audio.fineBuzz(); flash("red", 420);
+    G.camera.shake = Math.max(G.camera.shake, 4);
+    addPop(G.player.x, G.player.y - 24, "-" + fmtEur(amount) + " ZTL", "#ff6b5e", 12, 1.6);
+    toast("Varco ZTL rosso (" + gate.street + "): multa di " + fmtEur(amount), "bad");
+  }
+
+  function updatePlayer(dt) {
+    const p = G.player, run = G.run, up = save.upgrades;
+    if (input.spaceDown && !input.handbrake && performance.now() - input.spaceAt > 280) input.handbrake = true;
+    const maxSpeed = PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0));
+    const accel = PHYS.accel * (1 + 0.10 * (up.turbo || 0));
+    const gripMul = 1 + 0.18 * (up.gomme || 0), turnMul = 1 + 0.07 * (up.gomme || 0);
+    const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
+    let vf = p.vx * fx + p.vy * fy;
+    let vs = -p.vx * fy + p.vy * fx;
+    const thr = input.up, brk = input.down, hb = input.handbrake;
+    const nr = M.nearestRoad(p.x, p.y);
+    const roadW = nr ? nr.w : 20;
+    const offroad = !nr || nr.dist > roadW * 0.5 + 5;
+    p.streetName = nr && nr.name ? nr.name : (offroad ? "Fuori strada" : "");
+    // Un po' di assistenza in curva evita di entrare negli incroci a piena velocità.
+    const maxS = maxSpeed * (offroad ? PHYS.offMax : 1) * (hb ? 1 : 1 - 0.25 * Math.abs(p.steer));
+    if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * dt;
+    if (brk) {
+      if (input.reverse && !thr) vf -= PHYS.reverseAccel * dt;
+      else if (vf > 0) vf = Math.max(0, vf - PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
+      else vf = Math.min(0, vf + PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
+    }
+    if (!thr && !brk) vf *= Math.exp(-(offroad ? PHYS.dragOff : PHYS.dragOn) * dt);
+    if (hb) vf *= Math.exp(-1.5 * dt);
+    if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
+    if (vf < -PHYS.maxReverse) vf = -PHYS.maxReverse;
+    // Assistenza alle fermate: rallenta dolcemente soltanto rilasciando l'acceleratore.
+    const call = G.call;
+    const stop = call && (call.phase === "pickup" ? call.pickup : call.phase === "carrying" ? call.dest : null);
+    if (stop && !thr && !input.reverse && Math.hypot(stop.x - p.x, stop.y - p.y) < 120) {
+      vf *= Math.exp(-4.5 * dt);
+      vs *= Math.exp(-4.5 * dt);
+    }
+    // sterzo
+    const steerTarget = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+    p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (steerTarget ? 9 : 22)));
+
+    const sf = clamp(Math.abs(vf) / 55, 0, 1) * (1 - PHYS.turnFall * clamp(Math.abs(vf) / maxSpeed, 0, 1));
+    const dir = vf >= 0 ? 1 : -1;
+    if (Math.abs(vf) > 4) p.angle += p.steer * PHYS.turnRate * turnMul * (hb ? 1.3 : 1) * sf * dir * dt;
+    // Dopo un bicchiere al bar il taxi ondeggia e perde aderenza: guidare
+    // "brilli" non conviene, meglio fare due passi e smaltire.
+    if (G.tipsy > 0.02) {
+      const tipsy = Math.min(1, G.tipsy);
+      p.angle += Math.sin(G.animT * 1.9) * 0.55 * tipsy * dt;
+      const fx0 = 1 - 0.28 * tipsy;
+      p.vx *= 1 - (1 - fx0) * dt * 2; p.vy *= 1 - (1 - fx0) * dt * 2;
+    }
+    // aderenza laterale
+    let grip = hb ? PHYS.gripHand : (offroad ? PHYS.gripOff : PHYS.grip);
+    grip *= gripMul;
+    if (G.tipsy > 0.02) grip *= 1 - 0.3 * Math.min(1, G.tipsy);
+    vs *= Math.exp(-grip * dt);
+    const nfx = Math.cos(p.angle), nfy = Math.sin(p.angle);
+    p.vx = nfx * vf - nfy * vs;
+    p.vy = nfy * vf + nfx * vs;
+    const prevX = p.x, prevY = p.y;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    // edifici e bordi del mondo
+    // priorità alla carreggiata: dentro la sede stradale il muro non blocca (le strade del centro sono strette),
+    // gli edifici respingono solo quando il taxi esce dal corridoio della strada
+    const hit = (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 4.5) : null;
+    if (hit) {
+      p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
+      const vn = p.vx * hit.nx + p.vy * hit.ny;
+      if (vn < 0) {
+        const impact = -vn;
+        p.vx -= vn * hit.nx; p.vy -= vn * hit.ny;
+        if (impact > 75 && G.wallCd <= 0) {
+          G.wallCd = 0.3;
+          audio.thud(0.7); G.camera.shake = Math.max(G.camera.shake, Math.min(6, impact / 42));
+          addSparks(p.x - hit.nx * 6, p.y - hit.ny * 6, 5, "#ffd27a");
+        }
+      }
+    }
+    // Volumi extra della vista 3D (esterni dei locali di Udine).
+    if (hooks.collideExtra) {
+      const extra = hooks.collideExtra(p.x, p.y, 4.5);
+      if (extra) {
+        p.x += extra.nx * extra.push; p.y += extra.ny * extra.push;
+        const vn = p.vx * extra.nx + p.vy * extra.ny;
+        if (vn < 0) { p.vx -= vn * extra.nx; p.vy -= vn * extra.ny; }
+      }
+    }
+    // valori derivati + tracce di derapata
+    const spd = Math.hypot(p.vx, p.vy);
+    p.speed = spd; p.vf = vf; p.vs = vs;
+    const drifting = (hb && spd > 75) || Math.abs(vs) > 90;
+    if (drifting && spd > 60) {
+      const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
+      const nrr = { x: p.x - nfx * 6 + nfy * 4, y: p.y - nfy * 6 - nfx * 4 };
+      if (p.skidPrev && Math.hypot(nrl.x - p.skidPrev.lx, nrl.y - p.skidPrev.ly) < 40) {
+        addSkidSeg(p.skidPrev.lx, p.skidPrev.ly, nrl.x, nrl.y);
+        addSkidSeg(p.skidPrev.rx, p.skidPrev.ry, nrr.x, nrr.y);
+      }
+      p.skidPrev = { lx: nrl.x, ly: nrl.y, rx: nrr.x, ry: nrr.y };
+    } else p.skidPrev = null;
+    p.drifting = drifting;
+    // fumo
+    if ((hb && spd > 70) || (thr && spd < 110 && spd > 5)) {
+      G.smokeT -= dt;
+      if (G.smokeT <= 0) {
+        G.smokeT = 0.06;
+        addSmoke(p.x - nfx * 10, p.y - nfy * 10, -nfx * 20 + rand(-12, 12), -nfy * 20 + rand(-12, 12), hb ? "rgba(235,228,215,0.6)" : "rgba(200,190,175,0.35)");
+      }
+    }
+    // ZTL: attraversamento del confine
+    const inside = M.pointInZTL(p.x, p.y);
+    if (inside !== p.inZtl && run && G.state === "playing") {
+      const mx = (p.x + prevX) / 2, my = (p.y + prevY) / 2;
+      let best = null, bd = Infinity;
+      for (const g of G.gates) { const d = Math.hypot(g.x - mx, g.y - my); if (d < bd) { bd = d; best = g; } }
+      if (best && bd <= best.hw * 0.5 + 18) {
+        if (best.red) fineZTL(best);
+        else { audio.gateGreen(); addPop(mx, my - 14, "ZTL verde", "#7dff8a", 9, 1.1); }
+      } else if (run.elapsed - G.lastGateMsgAt > 4) {
+        G.lastGateMsgAt = run.elapsed;
+        toast(inside ? "Scorciatoia! Sei entrato in ZTL lontano dai varchi." : "Scorciatoia! Sei uscito dalla ZTL senza varco.", "good");
+      }
+    }
+    p.inZtl = inside;
+  }
+
+  function honk() {
+    audio.horn();
+    const p = G.player;
+    G.camera.shake = Math.max(G.camera.shake, 0.9);
+    addPop(p.x, p.y - 20, "BEEP!", "#ffe38a", 9, 0.7);
+    for (const c of G.traffic) if (Math.hypot(c.x - p.x, c.y - p.y) < 330) c.yield = Math.max(c.yield, 1.7);
+    const call = G.call;
+    if (call && (call.phase === "pickup" || call.phase === "calling") && Math.hypot(call.pickup.x - p.x, call.pickup.y - p.y) < 440) {
+      addRing(call.pickup.x, call.pickup.y, "#ffd447", 30, 0.6, 2.4);
+      addPop(call.pickup.x, call.pickup.y - 44, "Ti ho sentito!", "#ffd447", 9, 1.0);
+    }
+    for (const r of G.rivals) if (!r.hidden && r.state === "drive" && Math.hypot(r.x - p.x, r.y - p.y) < 380) r.stun = Math.max(r.stun || 0, 0.25);
+  }
+
+  // ---------------- traffico ambientale ----------------
+  function spawnOneTraffic(force) {
+    const run = G.run, p = G.player, s = run.shift;
+    for (let tries = 0; tries < 26; tries++) {
+      const r = drivable[(Math.random() * drivable.length) | 0];
+      if (!r || r._total < 150) continue;
+      const dir = r.oneway ? 1 : (Math.random() < 0.5 ? 1 : -1);
+      const sPos = rand(10, r._total - 10);
+      const base = pointAtRoad(r, sPos, dir, 0);
+      const d = Math.hypot(base.x - p.x, base.y - p.y);
+      const near = force ? 380 : 780;
+      if (d < near || d > 1900) continue;
+      let tooClose = false;
+      for (const c of G.traffic) if (Math.hypot(c.x - base.x, c.y - base.y) < 55) { tooClose = true; break; }
+      if (tooClose) continue;
+      const lane = r.w * 0.24;
+      G.traffic.push({
+        road: r, s: sPos, dir, lane, lat: lane, x: base.x, y: base.y, angle: base.angle,
+        baseSpeed: rand(50, 90) * (1 - (s.traffic - 9) * 0.006), speed: 0, color: (Math.random() * 9) | 0,
+        yield: 0, scale: 1, dead: false,
+      });
+      return true;
+    }
+    return false;
+  }
+  function spawnTraffic(target) {
+    let guard = 0;
+    while (G.traffic.length < target && guard++ < 30) { if (!spawnOneTraffic(false)) break; }
+  }
+
+  function updateTraffic(dt) {
+    const p = G.player, run = G.run;
+    G.trafficSpawnT -= dt;
+    if (G.trafficSpawnT <= 0) {
+      G.trafficSpawnT = 0.6;
+      spawnTraffic(run.shift.traffic + (cityBusy(p.x, p.y) ? 5 : 0));
+    }
+    for (let i = G.traffic.length - 1; i >= 0; i--) {
+      const c = G.traffic[i];
+      if (c.yield > 0) c.yield -= dt;
+      const yf = c.yield > 0;
+      const targetLat = yf ? c.lane * 2.15 : c.lane;
+      c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
+      const sp = c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1);
+      c.s += c.dir * sp * dt;
+      if (c.s > c.road._total) { if (c.road.oneway) c.dead = true; else { c.s = c.road._total; c.dir = -1; } }
+      else if (c.s < 0) { if (c.road.oneway) c.dead = true; else { c.s = 0; c.dir = 1; } }
+      if (c.dead) { G.traffic.splice(i, 1); continue; }
+      const pos = pointAtRoad(c.road, c.s, c.dir, c.lat);
+      c.x = pos.x; c.y = pos.y; c.angle = pos.angle; c.speed = sp;
+      const dx = c.x - p.x, dy = c.y - p.y;
+      const distP = Math.hypot(dx, dy);
+      if (distP > 2700) { G.traffic.splice(i, 1); continue; }
+      if (G.state === "playing" && !G.onFoot && distP < 15) {
+        // spinta: il taxi del giocatore viene respinto dal veicolo
+        const d = distP || 1, nx = -dx / d, ny = -dy / d;
+        const overlap = 15 - distP;
+        p.x += nx * overlap * 0.65; p.y += ny * overlap * 0.65;
+        c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
+        c.yield = Math.max(c.yield, 1.3);
+        const rel = Math.hypot(p.vx - Math.cos(c.angle) * sp, p.vy - Math.sin(c.angle) * sp);
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn < 0) { p.vx -= vn * nx * 1.15; p.vy -= vn * ny * 1.15; }
+        if (rel > 55 && run.collideCd <= 0) {
+          run.collideCd = 1.4; run.collisions++;
+          run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
+          audio.thud(Math.min(1.2, rel / 130));
+          G.camera.shake = Math.max(G.camera.shake, 5.5);
+          addSparks((p.x + c.x) / 2, (p.y + c.y) / 2, 9, "#ffcf6a");
+          addPop(p.x, p.y - 20, "Incidente! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
+          toast("Collisione con un'auto: multa di " + fmtEur(COLLISION_FINE), "bad");
+          infraction(4);
+        }
+      } else if (G.state === "playing" && distP < 85 && p.speed > 160) {
+        c.yield = Math.max(c.yield, 0.8);
+      }
+    }
+  }
+
+  // ---------------- taxi rivali (IA) ----------------
+  function driveAlongRoute(r, dt, speed) {
+    const poly = r.routePoly;
+    if (r.idx >= poly.length) return true;
+    let remaining = speed * dt, guard = 0;
+    while (remaining > 0 && r.idx < poly.length && guard++ < 12) {
+      const t = poly[r.idx];
+      const dx = t.x - r.x, dy = t.y - r.y, d = Math.hypot(dx, dy);
+      if (d > 0.001) r.angle = lerpAngle(r.angle, Math.atan2(dy, dx), Math.min(1, dt * 9));
+      if (d <= remaining) { r.x = t.x; r.y = t.y; remaining -= d; r.idx++; }
+      else { r.x += (dx / d) * remaining; r.y += (dy / d) * remaining; remaining = 0; }
+    }
+    return r.idx >= poly.length;
+  }
+
+  function updateRivals(dt) {
+    const call = G.call, p = G.player, run = G.run;
+    for (let i = G.rivals.length - 1; i >= 0; i--) {
+      const r = G.rivals[i];
+      if (r.hidden) { G.rivals.splice(i, 1); continue; }
+      if (r.state === "wait") {
+        r.wait -= dt;
+        const t = r.routePoly[Math.min(r.idx, r.routePoly.length - 1)];
+        if (t) r.angle = lerpAngle(r.angle, Math.atan2(t.y - r.y, t.x - r.x), Math.min(1, dt * 6));
+        if (r.wait <= 0) r.state = "drive";
+        continue;
+      }
+      if (r.state === "arrived") { r.giveT -= dt; if (r.giveT <= 0) r.hidden = true; continue; }
+      if (r.state === "giveup") { r.giveT -= dt; driveAlongRoute(r, dt, r.speed * 0.85); if (r.giveT <= 0) r.hidden = true; continue; }
+      if (r.stun > 0) { r.stun -= dt; continue; }
+      const arrived = driveAlongRoute(r, dt, r.speed);
+      // collisione con il taxi del giocatore
+      const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
+      if (d < 15.5 && d > 0.001) {
+        const nx = dx / d, ny = dy / d, overlap = 15.5 - d;
+        r.x += nx * overlap * 0.75; r.y += ny * overlap * 0.75;
+        p.x -= nx * overlap * 0.25; p.y -= ny * overlap * 0.25;
+        const rel = Math.hypot(p.vx - Math.cos(r.angle) * r.speed, p.vy - Math.sin(r.angle) * r.speed);
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn > 0) { p.vx -= vn * nx * 1.1; p.vy -= vn * ny * 1.1; }
+        r.stun = Math.max(r.stun || 0, 0.35);
+        if (rel > 70 && run.collideCd <= 0) {
+          run.collideCd = 1.4; run.collisions++;
+          run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
+          audio.thud(Math.min(1.2, rel / 130));
+          G.camera.shake = Math.max(G.camera.shake, 5.5);
+          addSparks((p.x + r.x) / 2, (p.y + r.y) / 2, 9, "#ffcf6a");
+          addPop(p.x, p.y - 20, "Scontro! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
+          toast("Collisione con il taxi rivale: multa di " + fmtEur(COLLISION_FINE), "bad");
+          infraction(4);
+        }
+      }
+      if (arrived) {
+        r.state = "arrived"; r.giveT = 1.3;
+        if (call && call.phase === "pickup") loseToRival(r);
+      }
+    }
+  }
+
+  // ---------------- pedoni (decorativi) ----------------
+  function updatePeds(dt) {
+    const p = G.player;
+    G.pedSpawnT -= dt;
+    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 24 : G.nightTint ? 20 : 12) * (window.TAXI_TOUCH ? 0.5 : 1)) {
+      G.pedSpawnT = 0.35;
+      for (let tries = 0; tries < 14; tries++) {
+        const r = drivable[(Math.random() * drivable.length) | 0];
+        if (!r || r._total < 110) continue;
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const s = rand(10, r._total - 10);
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const pos = pointAtRoad(r, s, dir, side * (r.w * 0.5 + 6.5));
+        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        if (d < 150 || d > 900) continue;
+        let close = false;
+        for (const q of G.peds) if (Math.hypot(q.x - pos.x, q.y - pos.y) < 26) { close = true; break; }
+        if (close) continue;
+        G.peds.push({
+          road: r, s, dir, lat: side * (r.w * 0.5 + 6.5), x: pos.x, y: pos.y, angle: pos.angle,
+          c: ["#e2a04a", "#c85a54", "#5a86c8", "#66b07a", "#d8c8a8", "#9a6cc0"][(Math.random() * 6) | 0],
+          sp: rand(18, 30),
+        });
+        break;
+      }
+    }
+    for (let i = G.peds.length - 1; i >= 0; i--) {
+      const pd = G.peds[i];
+      if (pd.down > 0) pd.down -= dt; else pd.s += pd.dir * pd.sp * dt;
+      if (pd.s > pd.road._total) { pd.s = pd.road._total; pd.dir = -1; }
+      else if (pd.s < 0) { pd.s = 0; pd.dir = 1; }
+      const pos = pointAtRoad(pd.road, pd.s, pd.dir, pd.lat);
+      pd.ox = pd.ox || 0; pd.oy = pd.oy || 0;
+      const dx = pos.x + pd.ox - p.x, dy = pos.y + pd.oy - p.y, dist = Math.hypot(dx, dy);
+      const driving = G.state === "playing" && !G.onFoot;
+      if (driving && !(pd.down > 0) && p.speed > 25 && dist < 48) {
+        const side = -Math.sin(p.angle) * dx + Math.cos(p.angle) * dy >= 0 ? 1 : -1;
+        pd.ox += -Math.sin(p.angle) * side * 42 * dt; pd.oy += Math.cos(p.angle) * side * 42 * dt;
+      } else { const back = Math.exp(-0.8 * dt); pd.ox *= back; pd.oy *= back; }
+      pd.x = pos.x + pd.ox; pd.y = pos.y + pd.oy; pd.angle = pos.angle;
+      if (driving && !(pd.down > 0) && p.speed > 45 && Math.hypot(pd.x - p.x, pd.y - p.y) < 10 && G.run && !G.run.practice) {
+        pd.down = 3; addFine(6); audio.thud(1); G.camera.shake = Math.max(G.camera.shake, 6);
+        p.vx *= 0.3; p.vy *= 0.3;
+        addPop(p.x, p.y - 20, "Pedone! -" + fmtEur(6), "#ff6b5e", 11, 1.5);
+        toast("Hai urtato un pedone: multa di " + fmtEur(6) + " e reputazione in calo.", "bad");
+        infraction(8);
+      }
+      if (Math.hypot(pd.x - p.x, pd.y - p.y) > 1350) G.peds.splice(i, 1);
+    }
+  }
+
+  // ---------------- chiamata in corso ----------------
+  function updateCall(dt) {
+    const run = G.run, p = G.player;
+    let call = G.call;
+    if (!call || call.phase === "delivered" || call.phase === "lost") {
+      if (call) call.t += dt;
+      if (run.elapsed >= run.nextCallAt) {
+        startCall();
+        call = G.call;
+      }
+      if (!call || call.phase !== "calling") return;
+      call.elapsed += dt; call.t += dt;
+    } else {
+      call.elapsed += dt; call.t += dt;
+    }
+    if (call.phase === "calling") {
+      if (call.t >= 0.95) { call.phase = "pickup"; call.t = 0; }
+      return;
+    }
+    if (call.phase === "pickup") {
+      const d = Math.hypot(call.pickup.x - p.x, call.pickup.y - p.y);
+      if (d < 50) {
+        if (p.speed < 115) { pickUp(); return; }
+        if (run.elapsed - (call.slowMsgAt || -9) > 1.6) {
+          call.slowMsgAt = run.elapsed;
+          addPop(p.x, p.y - 22, "Rallenta per caricare!", "#ffd447", 9, 1.1);
+        }
+      }
+    } else if (call.phase === "carrying") {
+      call.rideTime = (call.rideTime || 0) + dt;
+      if (p.drifting || p.speed > 150) call.roughTime = (call.roughTime || 0) + dt;
+      // tassametro: sale con la distanza percorsa con il passeggero a bordo
+      call.travel += p.speed * dt;
+      call.meter = (call.travel / 1000) * RATE_PER_1000;
+      const d = Math.hypot(call.dest.x - p.x, call.dest.y - p.y);
+      if (d < 50 && p.speed < 85) { deliver(); return; }
+      if (d < 85 && p.speed >= 85) {
+        if (run.elapsed - (call.slowMsgAt || -9) > 1.6) {
+          call.slowMsgAt = run.elapsed;
+          addPop(p.x, p.y - 22, "Fermati nel cerchio!", "#6fe08a", 9, 1.1);
+        }
+      }
+      // indirizzo sbagliato: sosta vicino a un altro luogo di Udine
+      if (p.speed < 20) run.stopT += dt; else run.stopT = 0;
+      if (run.stopT > 1.1 && run.wrongCd <= 0 && d > 320) {
+        for (const l of M.locs) {
+          if (l.id === call.dest.id) continue;
+          if (Math.hypot(l.x - p.x, l.y - p.y) < 46) {
+            run.stopT = 0; run.wrongCd = 6; run.wrongStops++;
+            changeRep(-2);
+            run.fines = Math.round((run.fines + WRONG_STOP_FINE) * 100) / 100;
+            audio.wrongBuzz();
+            addPop(p.x, p.y - 24, "Indirizzo sbagliato! -" + fmtEur(WRONG_STOP_FINE), "#ff6b5e", 10, 1.6);
+            toast("Questo è " + l.name + ", non " + call.dest.name + "! Penale " + fmtEur(WRONG_STOP_FINE), "bad");
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------------- ciclo di aggiornamento ----------------
+  function update(dt) {
+    if (G.state === "paused" || G.state === "map") return;
+    if (G.state === "playing") {
+      G.animT += dt;
+      const run = G.run, p = G.player, call = G.call, s = run.shift;
+      // A piedi (o dentro un locale) il turno è sospeso: niente timer, chiamate
+      // o rivali, ma la città continua a vivere e il tasso "brillo" cala piano.
+      if (G.onFoot) {
+        updateTraffic(dt);
+        updatePeds(dt);
+        updateFx(dt);
+        if (run.errand && !run.practice) {
+          run.timeLeft -= dt;
+          if (run.timeLeft <= 0) { run.timeLeft = 0; setOnFoot(false); endShift(); return; }
+        }
+        if (G.tipsy > 0) G.tipsy = Math.max(0, G.tipsy - dt * 0.004);
+        G.camera.shake = 0;
+        updateHUD();
+        return;
+      }
+      updateGateColors(s, G.animT);
+      if (!run.practice) run.timeLeft -= dt;
+      run.elapsed += dt;
+      updateCityEvent();
+      run.collideCd = Math.max(0, run.collideCd - dt);
+      run.wrongCd = Math.max(0, run.wrongCd - dt);
+      G.wallCd = Math.max(0, G.wallCd - dt);
+      if (run.timeLeft <= 0) { run.timeLeft = 0; updateHUD(); endShift(); return; }
+      updatePlayer(dt);
+      updateCall(dt);
+      updateRivals(dt);
+      updateTraffic(dt);
+      updatePeds(dt);
+      updatePolice(dt);
+      updateFx(dt);
+      // camera
+      const cam = G.camera;
+      const lookX = p.x + p.vx * 0.24, lookY = p.y + p.vy * 0.24;
+      const k = 1 - Math.exp(-dt * 4.6);
+      cam.x += (lookX - cam.x) * k; cam.y += (lookY - cam.y) * k;
+      const spdFrac = clamp(p.speed / PHYS.maxSpeed, 0, 1.2);
+      const tz = 1.02 - 0.14 * Math.min(1, spdFrac);
+      cam.zoom += (tz - cam.zoom) * Math.min(1, dt * 3);
+      cam.shake = Math.max(0, cam.shake - dt * 16);
+      if (cam.shake < 0.05) cam.shake = 0;
+      // audio
+      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * 1.25)), input.up, true);
+      const driftAmt = p.drifting ? clamp((Math.abs(p.vs) + p.speed * 0.25) / 190, 0, 1) : 0;
+      audio.screech(driftAmt);
+      // percorso guidato
+      G.routeT -= dt;
+      if (G.routeT <= 0 && call && (call.phase === "pickup" || call.phase === "carrying" || call.phase === "calling")) {
+        G.routeT = 0.45;
+        recomputeRoute();
+      }
+      // varco ZTL più vicino (per HUD)
+      let ng = null, ngd = Infinity;
+      for (const g of G.gates) { const d = Math.hypot(g.x - p.x, g.y - p.y); if (d < ngd) { ngd = d; ng = g; } }
+      G.nearestGate = ng; G.nearestGateDist = ngd;
+      updateHUD();
+    } else if (G.state === "ended") {
+      G.animT += dt;
+      updateGateColors(G.run ? G.run.shift : null, G.animT);
+      updateFx(dt);
+      const p = G.player, cam = G.camera;
+      const damp = Math.exp(-2.6 * dt);
+      p.vx *= damp; p.vy *= damp;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.speed = Math.hypot(p.vx, p.vy);
+      cam.x += (p.x - cam.x) * Math.min(1, dt * 3); cam.y += (p.y - cam.y) * Math.min(1, dt * 3);
+      cam.zoom += (1 - cam.zoom) * Math.min(1, dt * 2);
+      cam.shake = Math.max(0, cam.shake - dt * 20);
+    } else if (G.state === "menu") {
+      G.animT += dt;
+      updateGateColors(null, G.animT);
+      updateFx(dt);
+      const cam = G.camera, p = G.player;
+      cam.x += (p.x - cam.x) * Math.min(1, dt * 2);
+      cam.y += (p.y - cam.y) * Math.min(1, dt * 2);
+      cam.zoom += (1.0 - cam.zoom) * Math.min(1, dt * 2);
+      G.route = null; G.guidePoint = null;
+    }
+  }
+
+  // ---------------- HUD ----------------
+  function ui() {
+    if (elCache) return elCache;
+    elCache = {
+      income: $("income"), targetBar: $("target-bar"), targetText: $("target-text"), timer: $("timer"),
+      faresDone: $("fares-done"), finesTotal: $("fines-total"), shiftName: $("shift-name"),
+      callDot: $("call-dot"), callTitle: $("call-title"), callDist: $("call-dist"), callFrom: $("call-from"), callTo: $("call-to"),
+      tipBar: $("tip-bar"), tipValue: $("tip-value"), rivalsInfo: $("rivals-info"),
+      speed: $("speed"), streetName: $("street-name"), zoneAlert: $("zone-alert"), zoneState: $("zone-alert-state"),
+    };
+    return elCache;
+  }
+
+  function updateHUD() {
+    const run = G.run; if (!run) return;
+    const u = ui(), call = G.call, s = run.shift, p = G.player;
+    const repEl = $("rep");
+    if (repEl) repEl.textContent = "★ " + Math.round(save.rep);
+    const alarm = $("police-alert");
+    if (alarm) {
+      alarm.classList.toggle("hidden", !G.police);
+      if (G.police) alarm.textContent = "🚨 VIGILI · accosta e fermati (" + Math.ceil(Math.max(0, G.police.t)) + " s)";
+    }
+    const live = call && call.phase === "carrying" ? call.base + call.meter : 0;
+    const shown = run.income + live;
+    const shownTxt = fmtEur(shown);
+    if (u.income.textContent !== shownTxt) u.income.textContent = shownTxt;
+    // l'obiettivo si considera centrato solo con incassi già riscossi (come nel toast di fine corsa),
+    // mentre la barra e il tassametro mostrano anche la corsa in corso
+    const reached = run.income >= s.target;
+    u.targetBar.style.width = (clamp(shown / s.target, 0, 1) * 100).toFixed(1) + "%";
+    u.targetBar.classList.toggle("done", reached);
+    const tgt = run.visit ? "Piazza Libertà · visita libera" : run.practice ? "Circuito libero · segui gli anelli verdi" : reached ? "Obiettivo raggiunto! Continua per il record" : "Obiettivo " + fmtEur0(s.target);
+    if (u.targetText.textContent !== tgt) u.targetText.textContent = tgt;
+    u.timer.textContent = run.practice ? "LIBERO" : fmtTime(Math.max(0, run.timeLeft));
+    u.timer.classList.toggle("low", run.timeLeft <= 20);
+    const fTxt = run.fares + (run.fares === 1 ? " consegna" : " consegne");
+    if (u.faresDone.textContent !== fTxt) u.faresDone.textContent = fTxt;
+    const finTxt = "- " + fmtEur(run.fines) + " multe";
+    if (u.finesTotal.textContent !== finTxt) u.finesTotal.textContent = finTxt;
+    if (u.shiftName.textContent !== s.name) u.shiftName.textContent = s.name;
+
+    // ---- scheda chiamata ----
+    let title = "IN ATTESA DI CHIAMATA", dist = "", from = "—", to = "—", dot = "", tipFrac = 0, tipTxt = "—", tipOn = false, rivals = "", infoCls = false;
+    if (call) {
+      const tf = clamp(1 - call.elapsed / call.tipTime, 0, 1);
+      from = call.pickup.name;
+      if (call.phase === "calling" || call.phase === "pickup") {
+        dot = "live";
+        title = call.phase === "calling" ? "CHIAMATA IN ARRIVO" : "CLIENTE IN ATTESA";
+        dist = fmtDist(Math.hypot(call.pickup.x - p.x, call.pickup.y - p.y));
+        to = "??? (sali a bordo)";
+        tipFrac = tf; tipOn = true; tipTxt = fmtEur(call.tipMax * tf);
+      } else if (call.phase === "carrying") {
+        dot = "carry"; title = "PASSEGGERO A BORDO";
+        dist = fmtDist(Math.hypot(call.dest.x - p.x, call.dest.y - p.y));
+        to = call.dest.name;
+        tipFrac = tf; tipOn = true; tipTxt = fmtEur(call.tipMax * tf);
+      } else if (call.phase === "delivered") {
+        title = "CORSA CONCLUSA"; to = call.dest.name;
+      } else if (call.phase === "lost") {
+        title = "CHIAMATA PERSA"; to = "???";
+      }
+      if (call.phase === "calling" || call.phase === "pickup") {
+        const act = G.rivals.filter((r) => r.state === "wait" || r.state === "drive");
+        if (act.length) {
+          let nd = Infinity, anyDriving = false;
+          for (const r of act) { nd = Math.min(nd, Math.hypot(r.x - call.pickup.x, r.y - call.pickup.y)); if (r.state === "drive") anyDriving = true; }
+          rivals = "⚠ " + act.length + (act.length === 1 ? " taxi rivale" : " taxi rivali") + " in corsa · il più vicino è a " + fmtDist(nd) + (anyDriving ? "" : " · in partenza…");
+        }
+      } else if (call.phase === "carrying" && run.nextPickup && (save.upgrades.radar || 0) > 0) {
+        rivals = "📡 Radar: prossima chiamata in " + run.nextPickup.name;
+        infoCls = true;
+      }
+    }
+    if (call && ["calling", "pickup", "carrying"].includes(call.phase) && call.kind && call.kind !== "standard") {
+      rivals = missionText(call) + (rivals ? " · " + rivals : "");
+      infoCls = true;
+    }
+    const eventLabel = $("city-event");
+    if (eventLabel) eventLabel.textContent = G.cityEvent ? G.cityEvent.label + " · " + G.cityEvent.loc.name +
+      " · " + (cityBusy(p.x, p.y) ? "ZONA AFFOLLATA" : fmtDist(Math.hypot(p.x-G.cityEvent.loc.x,p.y-G.cityEvent.loc.y))) : "";
+    if (u.callTitle.textContent !== title) u.callTitle.textContent = title;
+    const dotCls = "call-dot" + (dot ? " " + dot : "");
+    if (u.callDot.className !== dotCls) u.callDot.className = dotCls;
+    if (u.callDist.textContent !== dist) u.callDist.textContent = dist;
+    if (u.callFrom.textContent !== from) u.callFrom.textContent = from;
+    if (u.callTo.textContent !== to) u.callTo.textContent = to;
+    u.tipBar.style.width = (tipFrac * 100).toFixed(1) + "%";
+    u.tipBar.classList.toggle("off", !tipOn || tipFrac <= 0.01);
+    if (u.tipValue.textContent !== tipTxt) u.tipValue.textContent = tipTxt;
+    if (u.rivalsInfo.textContent !== rivals) u.rivalsInfo.textContent = rivals;
+    u.rivalsInfo.classList.toggle("info", infoCls);
+
+    // ---- velocità, via, varco ZTL ----
+    const kmh = String(Math.round(p.speed * 0.2));
+    if (u.speed.textContent !== kmh) u.speed.textContent = kmh;
+    const street = p.streetName || "Udine";
+    if (u.streetName.textContent !== street) u.streetName.textContent = street;
+    const ng = G.nearestGate;
+    let zaA = null, zaB = "", green = false;
+    if (ng && G.nearestGateDist < 200) { zaA = "VARCO ZTL"; zaB = (ng.red ? "ROSSO — " + ng.street : "VERDE — " + ng.street); green = !ng.red; }
+    else if (p.inZtl) { zaA = "ZTL"; zaB = "CENTRO STORICO — attento ai varchi"; }
+    if (zaA) {
+      if (u.zoneAlert.firstChild && u.zoneAlert.firstChild.nodeType === 3) u.zoneAlert.firstChild.textContent = zaA + " ";
+      if (u.zoneState.textContent !== zaB) u.zoneState.textContent = zaB;
+      u.zoneAlert.classList.remove("hidden");
+      u.zoneAlert.classList.toggle("green", green);
+    } else {
+      u.zoneAlert.classList.add("hidden");
+    }
+  }
+
+  // ---------------- stradario (pannello) ----------------
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function fillMapPanel() {
+    const run = G.run, call = G.call, p = G.player;
+    const box = $("map-call"), list = $("map-places");
+    if (box) {
+      if (call) {
+        const tf = clamp(1 - call.elapsed / call.tipTime, 0, 1);
+        const destTxt = (call.phase === "calling" || call.phase === "pickup") ? "??? (sali a bordo)" : call.dest.name;
+        box.innerHTML = "<b>Chiamata in corso</b><br>Cliente: <b>" + escapeHtml(call.pickup.name) + "</b><br>Destinazione: <span class='mc-to'>" + escapeHtml(destTxt) + "</span><br>Mancia residua: <b>" + fmtEur(call.tipMax * tf) + "</b>";
+      } else if (run) {
+        box.innerHTML = "<b>Nessuna chiamata</b><br>La radio sta per squillare…";
+      } else box.innerHTML = "";
+    }
+    if (list) {
+      const rows = M.locs.map((l) => ({ l, d: Math.hypot(l.x - p.x, l.y - p.y) })).sort((a, b) => a.d - b.d);
+      let html = "";
+      for (const row of rows) {
+        const l = row.l;
+        let cls = "";
+        if (call && (call.phase === "calling" || call.phase === "pickup") && call.pickup.id === l.id) cls = "hot-pick";
+        else if (call && call.phase === "carrying" && call.dest.id === l.id) cls = "hot-drop";
+        else if (call && call.phase === "carrying" && run && run.nextPickup && run.nextPickup.id === l.id && (save.upgrades.radar || 0) > 0) cls = "hot-pick";
+        html += "<li class='" + cls + "'><span>" + escapeHtml(l.name) + "</span><span>" + fmtDist(row.d) + "</span></li>";
+      }
+      list.innerHTML = html;
+    }
+    R.drawBigMap(G);
+  }
+
+  // ---------------- stati di gioco ----------------
+  function setState(s) {
+    G.state = s;
+    if (s !== "playing") clearInput();
+    if (hooks.onStateChange) hooks.onStateChange(s);
+  }
+  function pauseGame() {
+    if (G.state !== "playing") return;
+    audio.engineUpdate(0, false, false); audio.screech(0);
+    G.camera.shake = 0;
+    setState("paused");
+  }
+  function resumeGame() {
+    if (G.state !== "paused") return;
+    lastT = performance.now();
+    setState("playing");
+  }
+  function openMap() {
+    if (G.state !== "playing") return;
+    audio.engineUpdate(0, false, false); audio.screech(0);
+    G.camera.shake = 0;
+    setState("map");
+    fillMapPanel();
+  }
+  function closeMap() {
+    if (G.state !== "map") return;
+    lastT = performance.now();
+    setState("playing");
+  }
+  function quitToMenu() {
+    setOnFoot(false);
+    G.tipsy = 0;
+    const loc = M.locs.find((l) => l.name === "Piazzale Oberdan") || M.locs[0];
+    const p = G.player;
+    G.run = null; G.call = null; G.rivals.length = 0; G.traffic.length = 0; G.peds.length = 0; G.skids.length = 0; G.pops.length = 0; G.particles.length = 0;
+    G.route = null; G.guidePoint = null; G.previewPickup = null; G.police = null;
+    Object.assign(p, makePlayer());
+    p.x = loc.x; p.y = loc.y;
+    const nr = M.nearestRoad(p.x, p.y);
+    p.angle = nr ? nr.angle : 0; p.inZtl = M.pointInZTL(p.x, p.y);
+    G.camera.x = p.x; G.camera.y = p.y; G.camera.zoom = 1; G.camera.shake = 0;
+    G.nightTint = false;
+    audio.engineUpdate(0, false, false); audio.screech(0);
+    audio.startMusic("menu");
+    setState("menu");
+  }
+  function toggleMute() {
+    save.muted = !save.muted;
+    audio.setMuted(save.muted);
+    writeSave();
+    return save.muted;
+  }
+
+  // ---------------- avvio e loop ----------------
+  let lastT = 0, rafId = 0;
+  function frame(now) {
+    rafId = requestAnimationFrame(frame);
+    let dt = (now - lastT) / 1000; lastT = now;
+    if (!(dt > 0)) dt = 0.016;
+    if (dt > 0.05) dt = 0.05;
+    update(dt);
+    if (!G.render3d) R.render(G);
+    if (G.state === "playing" || G.state === "paused" || G.state === "map") {
+      R.drawMinimap(G);
+      if (G.state === "map") R.drawBigMap(G);
+    }
+  }
+
+  function init() {
+    loadSave();
+    R.init();
+    initGates();
+    prepareRoads();
+    // posizione iniziale (anche sfondo del menu)
+    const loc = M.locs.find((l) => l.name === "Piazzale Oberdan") || M.locs[0];
+    const p = G.player;
+    Object.assign(p, makePlayer());
+    p.x = loc.x; p.y = loc.y;
+    const nr = M.nearestRoad(p.x, p.y);
+    p.angle = nr ? nr.angle : 0; p.inZtl = M.pointInZTL(p.x, p.y);
+    G.camera.x = p.x; G.camera.y = p.y; G.camera.zoom = 1;
+    updateGateColors(null, 0);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", clearInput);
+    window.addEventListener("resize", () => R.resize());
+    R.resize();
+    audio.startMusic("menu");
+    lastT = performance.now();
+    if (!rafId) rafId = requestAnimationFrame(frame);
+    setState("menu");
+  }
+
+  window.TaxiGame = {
+    hooks, init, startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
+    get state() { return G.state; },
+    get run() { return G.run; },
+    get save() { return save; },
+    get onFoot() { return G.onFoot; },
+    _debug: { G, input, M, R, startCall, deliver, pickUp, endShift, fineZTL, updateHUD, choosePickupLoc, chooseDestLoc, recomputeRoute },
+  };
+})();

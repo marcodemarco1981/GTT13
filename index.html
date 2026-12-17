@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Taxi Udine">
+  <meta name="theme-color" content="#140f0d">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>TAXI UDINE — Turni in città</title>
+  <link rel="stylesheet" href="css/style.css?v=3d-14">
+  <script type="importmap">
+    { "imports": { "three": "./js/vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" width="640" height="360" aria-label="Gioco TAXI UDINE"></canvas>
+
+    <!-- ===================== HUD DI GIOCO ===================== -->
+    <div id="hud" class="hidden" aria-live="off">
+      <div id="city-event" class="city-event"></div>
+      <div id="hud-left" class="panel meter-panel">
+        <div class="meter-top">
+          <span class="meter-label">TASSAMETRO</span>
+          <span id="shift-name" class="shift-chip">Turno Mattina</span>
+        </div>
+        <div id="income" class="digital">€ 0,00</div>
+        <div class="target-row">
+          <div class="progress"><div id="target-bar" class="progress-fill"></div></div>
+          <div class="target-line">
+            <span id="target-text">Obiettivo € 35</span>
+            <span id="timer" class="timer">03:20</span>
+          </div>
+        </div>
+        <div class="meter-foot">
+          <span id="fares-done">0 consegne</span>
+          <span id="fines-total">- € 0,00 multe</span>
+          <span id="rep" title="Reputazione: modifica le mance">★ 50</span>
+        </div>
+      </div>
+
+      <div id="hud-right">
+        <div id="call-card" class="panel call-card">
+          <div class="call-head">
+            <span class="call-dot" id="call-dot"></span>
+            <span id="call-title" class="call-title">RADIO TAXI</span>
+            <span id="call-dist" class="call-dist"></span>
+          </div>
+          <div class="call-line">
+            <span class="tag tag-pick">SALI</span>
+            <span id="call-from" class="call-place">—</span>
+          </div>
+          <div class="call-line">
+            <span class="tag tag-drop">VAI</span>
+            <span id="call-to" class="call-place">—</span>
+          </div>
+          <div class="tip-row">
+            <span class="tip-label">Mancia</span>
+            <div class="progress tip-progress"><div id="tip-bar" class="progress-fill tip-fill"></div></div>
+            <span id="tip-value" class="tip-value">€ 0,00</span>
+          </div>
+          <div id="rivals-info" class="rivals-info"></div>
+        </div>
+        <div id="minimap-wrap" class="panel">
+          <canvas id="minimap" width="180" height="156"></canvas>
+          <div class="map-hint"><b>M</b> / <b>Tab</b> stradario</div>
+        </div>
+      </div>
+
+      <div id="hud-bottom">
+        <div class="panel speed-panel">
+          <div class="speed-line"><span id="speed" class="digital speed-num">0</span><span class="speed-unit">km/h</span></div>
+          <div id="street-name" class="street-name">Via…</div>
+        </div>
+        <div id="zone-alert" class="zone-alert hidden">VARCO ZTL <span id="zone-alert-state">ROSSO</span></div>
+      </div>
+
+      <div id="hint-bar" class="hint-bar">
+        <span><b>WASD / Frecce</b> guida</span><span><b>Spazio</b> tocco: clacson · tieni premuto: freno a mano</span><span><b>M / Tab</b> mappa</span><span><b>P</b> pausa</span>
+      </div>
+
+      <div id="police-alert" class="police-alert hidden"></div>
+      <div id="toasts" aria-live="polite"></div>
+      <div id="flash"></div>
+    </div>
+
+    <!-- ===================== SCHERMATE ===================== -->
+    <div id="screens">
+
+      <!-- MENU PRINCIPALE -->
+      <section id="screen-menu" class="screen">
+        <div class="menu-wrap">
+          <div class="logo">
+            <div class="logo-kicker">UDINE · FRIULI</div>
+            <h1 class="logo-title">TAXI<span>UDINE</span></h1>
+            <div class="logo-sub">TURNI IN CITTÀ</div>
+          </div>
+          <div class="menu-buttons">
+            <button id="btn-play" class="btn btn-primary">GIOCA</button>
+            <button id="btn-shifts" class="btn">TURNI</button>
+            <button id="btn-garage" class="btn">OFFICINA</button>
+            <button id="btn-help" class="btn">COME SI GIOCA</button>
+          </div>
+          <div id="menu-save" class="menu-save"></div>
+          <div class="menu-foot">
+            <button id="btn-mute" class="btn btn-small" aria-pressed="false">AUDIO: ON</button>
+            <span class="credits">Mappa: © OpenStreetMap contributors (ODbL) · pixel art e audio generati dal gioco</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SELEZIONE TURNO -->
+      <section id="screen-shifts" class="screen hidden">
+        <div class="overlay-card">
+          <div class="overlay-head">
+            <h2>SCEGLI IL TURNO</h2>
+            <button class="btn btn-small btn-close" data-close="shifts">INDIETRO</button>
+          </div>
+          <div id="shift-list" class="shift-list"></div>
+        </div>
+      </section>
+
+      <!-- OFFICINA / POTENZIAMENTI -->
+      <section id="screen-garage" class="screen hidden">
+        <div class="overlay-card">
+          <div class="overlay-head">
+            <h2>OFFICINA DEL TAXI</h2>
+            <button class="btn btn-small btn-close" data-close="garage">INDIETRO</button>
+          </div>
+          <div class="garage-top">Crediti disponibili: <span id="garage-credits" class="digital small-digital">€ 0,00</span></div>
+          <div id="upgrade-list" class="upgrade-list"></div>
+          <p class="garage-note">I crediti si guadagnano chiudendo i turni. I potenziamenti restano salvati.</p>
+        </div>
+      </section>
+
+      <!-- AIUTO -->
+      <section id="screen-help" class="screen hidden">
+        <div class="overlay-card">
+          <div class="overlay-head">
+            <h2>COME SI GIOCA</h2>
+            <button class="btn btn-small btn-close" data-close="help">INDIETRO</button>
+          </div>
+          <div class="help-grid">
+            <div>
+              <h3>Il lavoro</h3>
+              <ul>
+                <li>Arriva una chiamata via radio: <b>vai a prendere il cliente</b> al luogo indicato.</li>
+                <li>Un <b>taxi rivale</b> punta allo stesso cliente: chi arriva primo lo carica.</li>
+                <li>Porta il passeggero a destinazione e <b>fermati nel cerchio verde</b>.</li>
+                <li>Il tassametro conta base + distanza; la <b>mancia</b> scende col tempo e cresce con la <b>reputazione ★</b>.</li>
+                <li>Chi guida male perde reputazione; dopo tre infrazioni ravvicinate arrivano i <b>vigili</b>: accosta.</li>
+              </ul>
+              <h3>ZTL del centro storico</h3>
+              <ul>
+                <li>I varchi hanno un semaforo: <b style="color:#ff6b5e">rosso</b> = multa se entri, <b style="color:#7dff8a">verde</b> = passa libero.</li>
+                <li>Attraversare il confine lontano dai varchi (aiuole, piazze) è una scorciatoia senza multa… se ci riesci.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Comandi</h3>
+              <table class="keys">
+                <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></td><td>Accelera, sterza, frena / retromarcia</td></tr>
+                <tr><td><kbd>Spazio</kbd> (tocco)</td><td>Clacson: il traffico si scansa, il cliente ti nota</td></tr>
+                <tr><td><kbd>Spazio</kbd> (premi e tieni)</td><td>Freno a mano: derapata</td></tr>
+                <tr><td><kbd>M</kbd> / <kbd>Tab</kbd></td><td>Apri/chiudi lo stradario (in pausa)</td></tr>
+                <tr><td><kbd>P</kbd> / <kbd>Esc</kbd></td><td>Pausa (anche meteo e qualità 3D)</td></tr>
+                <tr><td><kbd>F3</kbd></td><td>Contatore FPS, draw call e triangoli (vista 3D)</td></tr>
+              </table>
+              <h3>Consigli</h3>
+              <ul>
+                <li>La scia luminosa e la freccia indicano sempre il prossimo obiettivo; la mini-mappa segue il percorso.</li>
+                <li>Fermarti a un indirizzo sbagliato con il cliente a bordo costa una penale.</li>
+                <li>Fermati dentro il cerchio verde per consegnare: più veloce arrivi, più mancia incassi.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAUSA -->
+      <section id="screen-pause" class="screen hidden">
+        <div class="overlay-card small-card">
+          <h2>PAUSA</h2>
+          <div class="menu-buttons">
+            <button id="pause-resume" class="btn btn-primary">RIPRENDI</button>
+            <button id="pause-restart" class="btn">RIAVVIA TURNO</button>
+            <button id="pause-quit" class="btn">ESCI AL MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STRADARIO (MAPPA GRANDE) -->
+      <section id="screen-map" class="screen hidden">
+        <div class="overlay-card map-card">
+          <div class="overlay-head">
+            <h2>STRADARIO DI UDINE</h2>
+            <button class="btn btn-small" id="map-close">CHIUDI <span class="muted">(M)</span></button>
+          </div>
+          <div class="map-layout">
+            <div class="bigmap-wrap"><canvas id="bigmap" width="880" height="720"></canvas></div>
+            <div class="map-side">
+              <div id="map-call" class="map-call"></div>
+              <div class="map-legend">
+                <span><i class="dot dot-you"></i>Tu</span>
+                <span><i class="dot dot-pick"></i>Cliente</span>
+                <span><i class="dot dot-drop"></i>Destinazione</span>
+                <span><i class="dot dot-rival"></i>Taxi rivali</span>
+                <span><i class="dot dot-red"></i>Varco ZTL rosso</span>
+                <span><i class="dot dot-green"></i>Varco ZTL verde</span>
+              </div>
+              <h3>Luoghi di Udine</h3>
+              <ul id="map-places" class="map-places"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FINE TURNO -->
+      <section id="screen-end" class="screen hidden">
+        <div class="overlay-card medium-card">
+          <div id="end-content"></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <script src="js/mapdata.js"></script>
+  <script src="js/audio.js?v=4"></script>
+  <script src="js/furniture.js?v=1"></script>
+  <script src="js/map.js"></script>
+  <script src="js/render.js?v=4"></script>
+  <script src="js/game.js?v=10"></script>
+  <script src="js/main.js?v=5"></script>
+  <script src="js/touch.js?v=1"></script>
+  <script src="js/view-switch.js?v=26"></script>
+</body>
+</html>
