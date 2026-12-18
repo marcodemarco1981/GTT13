@@ -5,7 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=4";
-import { dressPerson } from "./models3d.js?v=9";
+import { dressPerson } from "./models3d.js?v=10";
+import { initCrowd } from "./crowd3d.js?v=6";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -184,6 +185,21 @@ export function initBars(ctx) {
         { id: "bibita", label: "Bibita", desc: "Aranciata o cola, con ghiaccio.", price: 3, alc: 0 },
       ],
     },
+    {
+      id: "stronza", name: "Dalla Stronza", short: "Dalla Stronza",
+      x: 12948, y: 10167, ry: -0.72, hw: 20, hd: 4.5, color: "#ff5fa2",
+      street: "Via Pradamano 67", tag: "L'Osteria di Simonetta Venier · vino, tagliere e risate",
+      intro: "«Vieni, vieni! Simonetta ha appena stappato una bottiglia.»",
+      cheers: "Evviva! Da Simonetta non si brinda mai da soli.",
+      sober: "Un bicchier d'acqua e un tagliere: poi si riparte.",
+      friends: ["Simonetta", "Dario", "Nadia"],
+      wall: "#a8674a", accent: "#7a1f4a", sign: "DALLA STRONZA", subSign: "L'OSTERIA DI SIMONETTA VENIER",
+      menu: [
+        { id: "vino", label: "Calice della casa", desc: "Rosso o bianco, versato da Simonetta.", price: 4, alc: 0.5 },
+        { id: "tagliere", label: "Tagliere misto", desc: "Salumi, formaggi e giardiniera.", price: 9, alc: 0 },
+        { id: "spritz", label: "Spritz della Stronza", desc: "Aperol, prosecco e una fetta d'arancia.", price: 5, alc: 0.45 },
+      ],
+    },
   ];
   for (const b of BARS) {
     b.door = { x: b.x + Math.sin(b.ry) * (b.hd + 4), y: b.y + Math.cos(b.ry) * (b.hd + 4) };
@@ -274,8 +290,8 @@ export function initBars(ctx) {
     const awn = box(g, BM.red, 0, 22.0, 7.3, 36, 0.55, 7.0); awn.rotation.x = 0.3;
     for (let i = -3; i <= 3; i++) { const st = box(g, BM.cloth, i * 5.15, 22.1, 7.35, 1.9, 0.62, 7.05); st.rotation.x = 0.3; }
     // Insegna principale e sottotitolo.
-    addSign(g, "OSTERIA SENZA NOME", 31, 5.2, 0, 27.6, 3.98, { bg: "#2c1b12", color: "#f6e3b4", border: "#c79a4e", w: 1024, h: 172, font: "Georgia, serif", scale: 0.92 });
-    addSign(g, "VINI · TAGLIERI · CUCINA FRIULANA", 24, 1.9, 0, 24.7, 3.98, { transparent: true, color: "#e8cc8d", w: 1024, h: 72, weight: "700", scale: 0.9 });
+    addSign(g, bar.sign || "OSTERIA SENZA NOME", 31, 5.2, 0, 27.6, 3.98, { bg: "#2c1b12", color: "#f6e3b4", border: "#c79a4e", w: 1024, h: 172, font: "Georgia, serif", scale: 0.92 });
+    addSign(g, bar.subSign || "VINI · TAGLIERI · CUCINA FRIULANA", 24, 1.9, 0, 24.7, 3.98, { transparent: true, color: "#e8cc8d", w: 1024, h: 72, weight: "700", scale: 0.9 });
     // Lanterne calde.
     for (const sx of [-1, 1]) {
       box(g, BM.metal, sx * 14.5, 20.6, 5.4, 0.4, 3.2, 0.4);
@@ -403,7 +419,7 @@ export function initBars(ctx) {
     return g;
   }
 
-  const builders = { osteria: buildOsteria, torriani: buildTorriani, love: buildLove };
+  const builders = { osteria: buildOsteria, stronza: buildOsteria, torriani: buildTorriani, love: buildLove };
   for (const b of BARS) { b.group = builders[b.id](b); }
 
   // ============================================================
@@ -537,7 +553,7 @@ export function initBars(ctx) {
     function counterGlass(x, z, col) {
       const m = new THREE.Mesh(drinkGlassGeo, servingMat(col)); m.position.set(x, 11.87, z); g.add(m); return m;
     }
-    if (bar.id === "osteria") {
+    if (bar.id === "osteria" || bar.id === "stronza") {
       bottle(-12.2, 11.125, -2.0, 1, 0.85); bottle(-10.4, 11.125, -2.2, 0, 0.85);
       counterGlass(-8.9, -1.6, "#7a1f2b"); counterGlass(-8.1, -2.4, "#e9e2cf");
       box(g, BM.wood, 9.4, 11.2, -1.6, 6.6, 0.35, 2.8);
@@ -564,7 +580,7 @@ export function initBars(ctx) {
       for (const [x, col] of [[12.0, "#d33a2a"], [12.8, "#e8b93a"]]) { const sq = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 2.2, 8), mat(col)); sq.position.set(x, 12.25, -1.8); g.add(sq); }
     }
     // ---- quadri e insegne alle pareti ----
-    const wallArt = bar.id === "osteria" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["♥"], ["STREET", "FOOD"]];
+    const wallArt = bar.id === "osteria" || bar.id === "stronza" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["♥"], ["STREET", "FOOD"]];
     addSign(g, wallArt[0], 9, 7, -30.35, 19.5, 3, { rotY: Math.PI / 2, bg: "#2a1a12", border: "#c79a4e", color: "#f1ddb8", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
     addSign(g, wallArt[1], 9, 7, 30.35, 19.5, 3, { rotY: -Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: bar.id === "love" ? "#ff8a8a" : "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.85 });
     addSign(g, wallArt[1], 9, 7, -30.35, 19.5, 15, { rotY: Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
@@ -1058,6 +1074,7 @@ export function initBars(ctx) {
     foot.anim += dt;
     const t = foot.anim;
     pulseMarkers(dt);
+    crowd.update(dt);
     errands.update(dt, t, foot);
     if (!G.onFoot) {
       if (foot.on || foot.inside) cleanupFoot();
@@ -1162,13 +1179,14 @@ export function initBars(ctx) {
   barBtn.onclick = startBarNight;
   document.querySelector(".menu-buttons").append(barBtn);
 
+  const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot });
 
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
-  T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad);
+  T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad);
 
   return {
-    errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    crowd, errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }

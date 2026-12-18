@@ -63,6 +63,10 @@ def fetch_tile(ix, iy):
     raise SystemExit(f"failed tile {ix},{iy}")
 
 
+# Gli edifici da relazione vanno in coda: gli indici di quelli già esistenti (usati dai monumenti) non cambiano.
+REL_BUILDINGS = []
+
+
 def parse_tile(p, roads, buildings, parks, waters, pois, seen_way):
     root = ET.parse(p).getroot()
     nodes = {}
@@ -118,6 +122,48 @@ def parse_tile(p, roads, buildings, parks, waters, pois, seen_way):
         if tags.get("name") and any(k in tags for k in ("highway", "building", "leisure", "amenity", "tourism")):
             pois.setdefault(("w", wid), {"name": tags["name"], "lon": pts[0][0], "lat": pts[0][1], **tags})
 
+    # Edifici disegnati come relazioni multipoligono (molti palazzi del centro storico): i lati esterni sono way
+    # senza tag "building", per questo prima mancavano. Si ricompongono gli anelli esterni (i cortili interni si ignorano).
+    way_nds = {w.get("id"): [nd.get("ref") for nd in w.findall("nd")] for w in root.findall("way")}
+    for rel in root.findall("relation"):
+        rid = "r" + rel.get("id")
+        if rid in seen_way:
+            continue
+        tags = {t.get("k"): t.get("v") for t in rel.findall("tag")}
+        bld = tags.get("building")
+        if tags.get("type") != "multipolygon" or not bld or bld == "roof":
+            continue
+        outer = [m.get("ref") for m in rel.findall("member") if m.get("type") == "way" and m.get("role") in ("outer", "")]
+        outer = [r for r in outer if r in way_nds]
+        if not outer or all(r in seen_way for r in outer):
+            continue  # già presente come way con tag building
+        segs = [list(way_nds[r]) for r in outer]
+        rings = []
+        while segs:
+            ring = segs.pop()
+            grown = True
+            while grown and ring[0] != ring[-1]:
+                grown = False
+                for i, sg in enumerate(segs):
+                    if sg[0] == ring[-1]: ring += sg[1:]
+                    elif sg[-1] == ring[-1]: ring += sg[::-1][1:]
+                    elif sg[-1] == ring[0]: ring = sg[:-1] + ring
+                    elif sg[0] == ring[0]: ring = sg[::-1][:-1] + ring
+                    else: continue
+                    segs.pop(i); grown = True; break
+            if ring[0] == ring[-1] and len(ring) >= 4:
+                rings.append(ring)
+        added = False
+        for ring in rings:
+            ok = [i for i in ring if i in nodes]
+            pts = [nodes[i] for i in ok if i in inside]
+            if len(pts) < 3 or len(pts) < len(ring) * 0.5:
+                continue
+            REL_BUILDINGS.append({"pts": pts, "kind": bld, "name": tags.get("name", "")}); added = True
+        if added:
+            seen_way.add(rid)
+            seen_way.update(outer)
+
 
 def main():
     roads, buildings, parks, waters, pois = [], [], [], [], {}
@@ -127,6 +173,7 @@ def main():
             p = fetch_tile(ix, iy)
             parse_tile(p, roads, buildings, parks, waters, pois, seen_way)
             time.sleep(0.4)
+    buildings.extend(REL_BUILDINGS)
     out = {
         "attribution": "© OpenStreetMap contributors (ODbL)",
         "bbox": [LON0, LAT0, LON1, LAT1],

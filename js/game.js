@@ -235,6 +235,19 @@
       toast("🚨 Vigili urbani! Accosta e fermati.", "bad");
     }
   }
+  // Il taxi urta (o passa sopra) la folla davanti ai locali, vista 3D.
+  function crowdHit(kind) {
+    const run = kind === "runover";
+    audio.thud(1); G.camera.shake = Math.max(G.camera.shake, run ? 10 : 6);
+    if (run) { audio.crash(); audio.say("Aaaah!"); }
+    const r = G.run;
+    if (!r || r.practice) return;
+    addFine(run ? 40 : 15);
+    infraction(run ? 16 : 8);
+    if (run) r.heat = (r.heat || 0) + 1;
+    addPop(G.player.x, G.player.y - 20, (run ? "Investito! -" : "Passante! -") + fmtEur(run ? 40 : 15), "#ff6b5e", 11, 1.5);
+    toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(40) + " e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(15) + ".", "bad");
+  }
   // Pugno a un passante (a piedi): cade, poi scappa; alla terza volta di fila arriva la multa.
   function punch(x, y, angle) {
     let hit = null, best = 14;
@@ -915,9 +928,10 @@
     const prevX = p.x, prevY = p.y;
     p.x += p.vx * dt; p.y += p.vy * dt;
     // Sul ponte i parapetti trattengono il taxi dentro la carreggiata.
-    if (p.onBridge && p.deck) {
+    // (solo dove la carreggiata è davvero in quota: ai piedi della rampa si può girare nelle strade laterali)
+    if (p.onBridge && p.deck && (p.lift || 0) > 3) {
       const dk = Terrain.deckAt(p.x, p.y, p.deck.id), lim = p.deck.w / 2 - 3.5;
-      if (dk && dk.d > lim) {
+      if (dk && dk.h > 3 && dk.d > lim) {
         const ox = (p.x - dk.cx) / dk.d, oy = (p.y - dk.cy) / dk.d;
         p.x = dk.cx + ox * lim; p.y = dk.cy + oy * lim;
         const vo = p.vx * ox + p.vy * oy;
@@ -927,7 +941,9 @@
     // edifici e bordi del mondo
     // priorità alla carreggiata: dentro la sede stradale il muro non blocca (le strade del centro sono strette),
     // gli edifici respingono solo quando il taxi esce dal corridoio della strada
-    const hit = (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 3.6) : null;
+    // Sul ponte (in quota) edifici e ostacoli a terra non c'entrano.
+    const aloft = (p.lift || 0) > 6;
+    const hit = !aloft && (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 3.6) : null;
     if (hit) {
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
@@ -942,7 +958,7 @@
       }
     }
     // Volumi extra della vista 3D (esterni dei locali di Udine).
-    if (hooks.collideExtra) {
+    if (hooks.collideExtra && !aloft) {
       const extra = hooks.collideExtra(p.x, p.y, 3.6);
       if (extra) {
         p.x += extra.nx * extra.push; p.y += extra.ny * extra.push;
@@ -1594,7 +1610,7 @@
   }
 
   window.TaxiGame = {
-    hooks, init, punch, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    hooks, init, punch, crowdHit, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
     setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },

@@ -112,6 +112,22 @@ Il navigatore usa anche i sottopassi, e le frecce del percorso salgono sui ponti
 **Altezze degli edifici.** `tools/osm/bake_heights.py` abbina a ogni edificio l'altezza reale dei tag OSM
 (`height`, `building:levels`) in `js/heights.js`: 8956 edifici su 9610 hanno un'altezza vera, per gli altri resta la stima.
 
+**Locali e folla.** Il quarto locale è «Dalla Stronza» (L'Osteria di Simonetta Venier), in Via Pradamano (civico 67): la mappa di gioco
+finisce poco prima di quel numero, quindi il locale sta all'ultimo tratto disponibile della via. Davanti a tutti i locali c'è gente che beve, fuma e festeggia, fino in mezzo alla strada.
+Al Bar Torriani la festa c'è solo di notte, con alieni di ogni tipo e un disco volante sopra il locale.
+
+**Copertina.** La locandina «GTT · Tassista a Udine» (`icons/cover.jpg`) è lo sfondo della schermata iniziale: nitida a sinistra su schermi larghi,
+centrata e scurita su schermi stretti, con una copia sfocata a tutto schermo dietro.
+
+**Urti con la folla.** Sotto i 25 px/s (circa 27 km/h sul tachimetro) la gente davanti ai locali è solida e ferma il taxi; più veloci, cadono
+(multa € 15). Se il taxi passa sopra chi è a terra, perde sangue (o gelatina verde, se è un alieno), si dimena e
+resta una pozza; multa € 40 e i vigili si avvicinano. Chi assiste urla con i fumetti, scappa e poi torna al suo posto;
+il clacson fa scansare chi sta davanti al taxi. Chi è stato investito sparisce dopo un po' e la folla si ripopola.
+
+**Palazzi a relazione.** Molti palazzi del centro (Via dei Torriani, Via Vittorio Veneto) in OpenStreetMap sono disegnati come
+relazioni multipoligono, che prima venivano scartate: `fetch_osm.py` ora le ricompone (+145 edifici, aggiunti in coda così gli
+indici dei monumenti non cambiano). I cortili interni restano pieni.
+
 **Passaggi a livello.** Sulla linea del treno (18 passaggi in mappa, 6 sulla tratta percorsa dal treno) le sbarre si abbassano
 prima che passi, con lampeggianti e campanello; il treno e le sbarre fermano il taxi e il traffico.
 
@@ -395,3 +411,16 @@ python3 tools/osm/bake_map.py
 - Il gioco è pensato per desktop con tastiera; il layout si adatta da 1024×600 in su.
 - La musica e gli effetti sono generati in tempo reale con Web Audio (nessun file audio).
 - Nessuna risorsa esterna viene caricata a runtime: il gioco funziona anche offline.
+
+## Cielo e luce (grafica)
+- Il cielo è uno shader: di giorno ha nuvolette sparse, a nord le Alpi Carniche e le Prealpi Giulie (con un po' di neve), a sud nulla (pianura e mare). Con la pioggia le montagne si dissolvono nella foschia.
+- Luce per turno: **Mattina** = sole basso a est, tinte calde; **Ora di punta** = sole da ovest, più dorato; **Movida** = notte. La direzione delle ombre segue il sole (`DAY_VARIANTS` in `view3d.js`).
+- Le chiome degli alberi ondeggiano nel vento (più forte con la pioggia): shader sulle foglie, nessun costo di CPU.
+- **Prestazioni:** le auto in sosta hanno tre livelli: entro ~100 m modello completo con ombra, fino a ~260 m scatole semplici, oltre niente (`updateParkedLOD` in `view3d.js`). Triangoli per fotogramma: da 2,5 a 1,0 milioni circa.
+- **Tombini e caditoie:** sparsi in modo deterministico sulle strade (tombini in carreggiata, griglie lungo i cordoli), un solo draw call ciascuno (`roadDetails` in `view3d.js`). Le vie pedonali restano in porfido.
+
+## Radio con musica vera
+- Tasto **R** (o il pulsante radio) cambia stazione. "Radio 1" suona `audio/radio1.m4a` (AAC 64 kbps, ~0,5 MB/min), caricato solo quando la stazione è attiva; la radio si abbassa quando qualcuno parla.
+- La stazione compare **solo se il file esiste** (controllo con una richiesta HEAD): su GitHub Pages, senza il file, il gioco funziona come prima.
+- `audio/` non è nella cartella `GTT` perché i brani non hanno una licenza libera nota. Per sentirla sull'iPhone: `python3 avvia-per-iphone.py` da `Game` e apri l'indirizzo sulla stessa rete Wi-Fi (il server ora supporta le richieste Range che Safari richiede per l'audio; il video originale `Radio1.mp4` non è servito).
+- Per rifare il file: `ffmpeg -i Radio1.mp4 -vn -af loudnorm=I=-16:TP=-1.5 -c:a aac -b:a 64k -ar 44100 -movflags +faststart radio1.m4a`

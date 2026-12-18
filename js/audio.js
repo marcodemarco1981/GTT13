@@ -70,6 +70,9 @@
       this.musicTimer = null;
       this.engine = null;
       this.screechNode = null;
+      // Radio con musica vera (file in audio/): la stazione compare solo se il file esiste davvero.
+      this._hasFile = false; this._fileEl = null; this._fileName = null; this._musicTarget = 0.5;
+      try { fetch("audio/radio1.m4a", { method: "HEAD" }).then((r) => { this._hasFile = r.ok; }).catch(() => {}); } catch (e) {}
       this.rain = null;
       this._rainPing = 0;
       this.noiseBuffer = null;
@@ -327,7 +330,9 @@
     // ---------- musica ----------
     // Autoradio: cambia stazione (null = musica del turno, "" = spenta).
     nextStation() {
-      const list = [[null, "Radio Taxi"], ["castello", "Radio Castello · liscio"], ["rock", "Rock Nord-Est"], ["elettro", "Radio Movida"], ["", "Radio spenta"]];
+      const list = [[null, "Radio Taxi"], ["castello", "Radio Castello · liscio"], ["rock", "Rock Nord-Est"], ["elettro", "Radio Movida"]];
+      if (this._hasFile) list.push(["file:radio1", "Radio 1"]);
+      list.push(["", "Radio spenta"]);
       this.station = ((this.station || 0) + 1) % list.length;
       this._station = list[this.station][0];
       const base = this.baseTheme; this.musicTheme = null;
@@ -336,7 +341,8 @@
     }
     // Fuori dall'auto la radio si sente da lontano.
     musicLevel(inside) {
-      if (this.ready) this.musicGain.gain.setTargetAtTime(inside ? 0.5 : 0.14, this.ctx.currentTime, 0.2);
+      this._musicTarget = inside ? 0.5 : 0.14;
+      if (this.ready) this.musicGain.gain.setTargetAtTime(this._musicTarget, this.ctx.currentTime, 0.2);
     }
     // Voci dei passanti e dei clienti, con la sintesi vocale del sistema.
     // `force`: le battute della storia interrompono quelle di sottofondo, che altrimenti la coprirebbero.
@@ -348,6 +354,9 @@
       u.lang = "it-IT"; u.rate = 1.1; u.pitch = 0.75 + Math.random() * 0.55; u.volume = 0.8;
       const voice = synth.getVoices().find((v) => v.lang.startsWith("it"));
       if (voice) u.voice = voice;
+      // Abbassa la radio mentre qualcuno parla.
+      const duck = (on) => { if (this.ready) this.musicGain.gain.setTargetAtTime(on ? this._musicTarget * 0.3 : this._musicTarget, this.ctx.currentTime, 0.12); };
+      u.onstart = () => duck(true); u.onend = u.onerror = () => duck(false);
       synth.speak(u);
     }
     crash() {
@@ -360,6 +369,7 @@
       this.baseTheme = themeName;
       if (themeName !== "menu" && this._station != null) themeName = this._station;
       if (themeName === "") { this.musicTheme = null; return; }
+      if (typeof themeName === "string" && themeName.startsWith("file:")) { this.musicTheme = null; return; }
       if (!THEMES[themeName]) themeName = "morning";
       if (this.musicTheme === themeName) return;
       this.musicTheme = themeName;
@@ -367,7 +377,24 @@
       this.nextNoteTime = (this.ctx ? this.ctx.currentTime : 0) + 0.08;
     }
     stopMusic() { this.musicTheme = null; }
+    // Musica da file: un elemento <audio> collegato al mixer, caricato solo quando serve.
+    _syncFile() {
+      const want = this.ready && !this.muted && typeof this._station === "string" && this._station.startsWith("file:") && this.baseTheme !== "menu" ? this._station.slice(5) : null;
+      if (want === this._fileName) return;
+      if (this._fileEl && this._fileName) this._fileEl.pause();
+      this._fileName = want;
+      if (!want) return;
+      if (!this._fileEl) {
+        const el = new Audio("audio/" + want + ".m4a");
+        el.loop = true; el.preload = "none"; el.playsInline = true;
+        try { this.ctx.createMediaElementSource(el).connect(this.musicGain); } catch (e) {}
+        el.addEventListener("error", () => { this._hasFile = false; this._fileName = null; });
+        this._fileEl = el;
+      }
+      const pr = this._fileEl.play(); if (pr && pr.catch) pr.catch(() => { this._fileName = null; });
+    }
     _schedule() {
+      this._syncFile();
       if (!this.ready || !this.musicTheme) return;
       const th = THEMES[this.musicTheme];
       const ctx = this.ctx;

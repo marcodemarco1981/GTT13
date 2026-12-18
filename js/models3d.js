@@ -86,7 +86,7 @@ export function updateModels(dt) {
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
     const speed = moved < 12 ? moved / dt : 0;
     f.speed += (speed - f.speed) * Math.min(1, dt * 10);
-    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 50 ? "Run" : f.speed > 3 ? "Walk" : "Idle";
+    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 50 ? "Run" : f.speed > 3 ? "Walk" : (f.group.userData.pose || "Idle");
     // Il pugno: gesto rapido in avanti con un affondo del corpo.
     const punch = f.group.userData.punch || 0;
     if (punch > 0) f.group.userData.punch = punch - dt;

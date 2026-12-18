@@ -10,8 +10,8 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=3";
-import { initBars } from "./bars3d.js?v=20";
-import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=9";
+import { initBars } from "./bars3d.js?v=28";
+import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=10";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -383,7 +383,7 @@ const SKY_VERT = "varying vec3 vP;void main(){vP=position;gl_Position=projection
 const SKY_FRAG = `
 uniform vec3 top; uniform vec3 mid; uniform vec3 bottom;
 uniform vec3 sunDir; uniform vec3 sunColor; uniform float sunI; uniform float uNight;
-uniform float uCloud, uTime, uFlash;
+uniform float uCloud, uTime, uFlash, uFair;
 varying vec3 vP;
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float skyNoise(vec2 p){
@@ -417,6 +417,38 @@ void main(){
     clearSky = 1.0 - cover * 0.82;
   }
   float sd = max(dot(d, normalize(sunDir)), 0.0);
+  // Montagne: Alpi Carniche a nord, Prealpi Giulie a nord-est; a sud la pianura e il mare.
+  {
+    float az = atan(d.x, -d.z);
+    float env = smoothstep(-0.2, 0.85, cos(az + 0.25));
+    float ridge = env * (0.012 + 0.040 * skyNoise(vec2(az * 4.0 + 2.0, 1.7)) + 0.020 * skyNoise(vec2(az * 13.0, 5.3)) + 0.006 * skyNoise(vec2(az * 40.0, 9.1)));
+    float far = env * (0.010 + 0.034 * skyNoise(vec2(az * 3.0 + 7.0, 4.1)) + 0.012 * skyNoise(vec2(az * 21.0, 2.2)));
+    float vis = (1.0 - uCloud * 0.8) * (1.0 - uNight * 0.1);
+    vec3 haze = mix(bottom, mid, 0.45);
+    float low = step(-0.012, h);
+    // Catena lontana: quasi dissolta nella foschia.
+    c = mix(c, mix(haze, vec3(0.55, 0.64, 0.76), 0.35), (1.0 - smoothstep(far - 0.0015, far, h)) * low * 0.65 * vis);
+    // Catena vicina: azzurrina, un po' più scura alla base, neve in cima.
+    float body = (1.0 - smoothstep(ridge - 0.0012, ridge, h)) * low;
+    float k = clamp((ridge - h) / max(ridge, 0.001), 0.0, 1.0);
+    vec3 rock = mix(vec3(0.46, 0.55, 0.68), vec3(0.36, 0.45, 0.58), k);
+    float snow = (1.0 - smoothstep(0.0, 0.010, ridge - h)) * smoothstep(0.035, 0.06, ridge);
+    rock = mix(rock, vec3(0.94, 0.96, 1.0), snow * 0.75);
+    rock = mix(rock, haze, 0.30 * (1.0 - k * 0.6));
+    rock *= mix(1.0, 0.28, uNight);
+    c = mix(c, rock, body * vis);
+  }
+  // Nuvolette sparse col bel tempo (cumuli), illuminate dal sole.
+  if (uFair > 0.001) {
+    float cl2 = skyCloud(d, uTime * 0.6 + 40.0);
+    float cv = smoothstep(0.56, 0.80, cl2) * smoothstep(0.05, 0.26, h) * uFair * (1.0 - uCloud) * (1.0 - 0.45 * uNight);
+    float sh2 = smoothstep(0.58, 0.95, cl2);
+    vec3 lit = mix(vec3(1.0), sunColor, 0.45);
+    vec3 shaded = mix(vec3(0.62, 0.68, 0.78), mid, 0.3);
+    vec3 cc = mix(lit, shaded, sh2 * 0.8) + sunColor * pow(sd, 5.0) * 0.3 * (1.0 - sh2);
+    cc = mix(cc, vec3(0.10, 0.13, 0.22), uNight * 0.85);
+    c = mix(c, cc, clamp(cv, 0.0, 0.88));
+  }
   c += sunColor * (pow(sd, 900.0) * 2.6 + pow(sd, 20.0) * 0.10) * sunI * clearSky;
   if (uNight > 0.01) {
     vec3 cell = floor(d * 320.0);
@@ -435,7 +467,7 @@ function skyMaterial() {
       top: { value: new THREE.Color("#3f74b8") }, mid: { value: new THREE.Color("#9cc1de") }, bottom: { value: new THREE.Color("#e7e6dc") },
       sunDir: { value: new THREE.Vector3(-0.42, 0.62, -0.36).normalize() },
       sunColor: { value: new THREE.Color("#fff2cf") }, sunI: { value: 1 }, uNight: { value: 0 },
-      uCloud: { value: 0 }, uTime: { value: 0 }, uFlash: { value: 0 },
+      uCloud: { value: 0 }, uTime: { value: 0 }, uFlash: { value: 0 }, uFair: { value: 1 },
     },
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
   });
@@ -453,7 +485,7 @@ const envMat = skyMaterial();
 envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 18), envMat));
 let envRT = null;
 function rebuildEnv(night) {
-  for (const key of ["top", "mid", "bottom", "sunDir", "sunColor", "sunI", "uNight", "uCloud"]) {
+  for (const key of ["top", "mid", "bottom", "sunDir", "sunColor", "sunI", "uNight", "uCloud", "uFair"]) {
     const from = skyUniforms[key].value, to = envMat.uniforms[key].value;
     if (from && from.isColor) to.copy(from);
     else if (from && from.isVector3) to.copy(from);
@@ -486,6 +518,16 @@ const archGeometry=(()=>{
   g.translate(0,0,-0.5);return g;
 })();
 const leafMat3=mat("#6f8f43",{flatShading:true}),cypressMat=mat("#35573c",{flatShading:true});
+// Le chiome ondeggiano piano nel vento (più forte con la pioggia); solo vertici in alto.
+const swayU={uSwayT:{value:0},uSwayK:{value:1}};
+for(const m of [leafMat,leafMat2,leafMat3,cypressMat]){
+  m.onBeforeCompile=(sh)=>{
+    sh.uniforms.uSwayT=swayU.uSwayT; sh.uniforms.uSwayK=swayU.uSwayK;
+    sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nuniform float uSwayT; uniform float uSwayK;")
+      .replace("#include <begin_vertex>","#include <begin_vertex>\n{ float sw=smoothstep(7.0,28.0,position.y)*uSwayK; transformed.x+=(sin(uSwayT*1.5+position.x*0.071+position.z*0.043)+0.5*sin(uSwayT*3.1+position.z*0.13))*0.5*sw; transformed.z+=cos(uSwayT*1.2+position.z*0.057+position.x*0.039)*0.42*sw; }");
+  };
+  m.customProgramCacheKey=()=>"sway1";
+}
 const groundGeometry = (() => {
   // Griglia fitta (24 px) intorno al colle e larga altrove.
   const axis = (size, c, r) => {
@@ -546,6 +588,7 @@ const lampPools = [], parkedCars = [];
 const neonPools = [];
 // Mesh della carreggiata da nascondere durante il render dei riflessi.
 const noReflectMeshes = [];
+const roadDetails = [], ROAD_DETAIL_MAX = window.TAXI_TOUCH ? 500 : 1400; // x, z, yaw, tipo (0 tombino, 1 caditoia)
 const PARKED_COLORS = ["#b8483c", "#3e6fa3", "#d9d6cf", "#5c656d", "#c9a23c", "#3f7a5a", "#8a4f7a", "#e8e2d4", "#2f3b4a", "#9a5a3c"];
 const PARKED_MAX = window.TAXI_TOUCH ? 80 : 260;
 // Auto un po' più piccole del reale: le strade risultano più larghe.
@@ -882,7 +925,7 @@ function buildCity(x, z) {
     city.remove(child);
   }
   centerX = x; centerY = z;
-  lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0;
+  lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0;
   occluders.length=0;
   occluders.push(...liberta.group.children,...landmarks.group.children,...levels.occluders);
   for(const [,flat] of M.parks) {
@@ -905,6 +948,23 @@ function buildCity(x, z) {
     const walking = r.cls === "pedestrian" || r.cls === "living_street";
     if (!walking) ribbon(r.pts, r.w + 15, sidewalkMat, 0.05);
     ribbon(r.pts, r.w, walking ? porfidoRoadMat : roadMat, walking ? 0.16 : 0.2);
+    // Tombini in carreggiata e caditoie lungo i cordoli, sparsi in modo deterministico.
+    if (!walking && r.w >= 12) {
+      for (let i = 1; i < r.pts.length; i++) {
+        const a = r.pts[i-1], b = r.pts[i], dx = b.x-a.x, dz = b.y-a.y, len = Math.hypot(dx, dz);
+        if (len < 24) continue;
+        const nx = -dz/len, nz = dx/len, yaw = -Math.atan2(dz, dx);
+        let h = ((Math.round(a.x) * 73856093) ^ (Math.round(a.y) * 19349663)) >>> 0;
+        for (let t = 8 + h % 30; t < len - 8; t += 55 + (h >>> 7) % 60) {
+          h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+          const px = a.x + dx*t/len, pz = a.y + dz*t/len;
+          if (covered(px, pz, r, -1)) continue;
+          const side = (h >>> 9) & 1 ? 1 : -1;
+          if ((h >>> 3) % 3 === 0) roadDetails.push(px + nx*side*(r.w/2 - 2.6), pz + nz*side*(r.w/2 - 2.6), yaw, 1);
+          else roadDetails.push(px + nx*side*((h >>> 11) % 100 / 100) * r.w * 0.3, pz + nz*side*((h >>> 11) % 100 / 100) * r.w * 0.3, yaw + ((h >>> 13) % 7) * 0.4, 0);
+        }
+      }
+    }
     if (walking || r.w < 18) continue;
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i-1], b = r.pts[i], dx=b.x-a.x, dz=b.y-a.y, len=Math.hypot(dx,dz);
@@ -1563,6 +1623,26 @@ const carShadowMesh = new THREE.InstancedMesh(carShadowGeo, new THREE.MeshBasicM
 carShadowMesh.frustumCulled = false; carShadowMesh.renderOrder = 2;
 carShadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 scene.add(carShadowMesh);
+// Tombini e caditoie: un solo draw call ciascuno, appoggiati sull'asfalto.
+const ironTex = (draw, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const manholeTex = ironTex((g, w, h) => {
+  g.clearRect(0, 0, w, h); g.fillStyle = "#2a2c2e"; g.beginPath(); g.arc(w/2, h/2, w/2 - 1, 0, 7); g.fill();
+  g.strokeStyle = "#5a5d60"; g.lineWidth = 3; g.beginPath(); g.arc(w/2, h/2, w/2 - 5, 0, 7); g.stroke();
+  g.lineWidth = 2; g.strokeStyle = "#3d4043";
+  for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(w*0.18, h/2 + i*h*0.11); g.lineTo(w*0.82, h/2 + i*h*0.11); g.stroke(); }
+  g.beginPath(); g.arc(w/2, h/2, w*0.12, 0, 7); g.stroke();
+}, 64, 64);
+const grateTex = ironTex((g, w, h) => {
+  g.fillStyle = "#1d1f21"; g.fillRect(0, 0, w, h); g.fillStyle = "#4d5154";
+  for (let x = 6; x < w - 4; x += 8) g.fillRect(x, 5, 4, h - 10);
+  g.strokeStyle = "#5f6366"; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
+}, 64, 32);
+const ironMat = (map) => new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.5, transparent: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false });
+const manholeGeo = new THREE.CircleGeometry(1.7, 16); manholeGeo.rotateX(-Math.PI / 2);
+const grateGeo = new THREE.PlaneGeometry(1, 1); grateGeo.rotateX(-Math.PI / 2);
+const manholeMesh = new THREE.InstancedMesh(manholeGeo, ironMat(manholeTex), ROAD_DETAIL_MAX);
+const grateMesh = new THREE.InstancedMesh(grateGeo, ironMat(grateTex), ROAD_DETAIL_MAX);
+for (const m of [manholeMesh, grateMesh]) { m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.renderOrder = 1; scene.add(m); }
 const parkedBodyMat = mat("#ffffff", { roughness: 0.32, metalness: 0.32, envMapIntensity: 0.95 });
 const parkedBody = new THREE.InstancedMesh(sharedBox, parkedBodyMat, PARKED_MAX);
 const parkedCabin = new THREE.InstancedMesh(sharedBox, glass, PARKED_MAX);
@@ -1585,6 +1665,16 @@ function placeInstance(mesh, i, x, z, yaw, ox, oy, oz, sx, sy, sz, s = 1) {
   mesh.setMatrixAt(i, groundDummy.matrix);
 }
 function updateGroundProps() {
+  {
+    const nd = Math.min(roadDetails.length >> 2, ROAD_DETAIL_MAX); let nm = 0, ng = 0;
+    for (let i = 0; i < nd; i++) {
+      const x = roadDetails[i*4], z = roadDetails[i*4+1], yaw = roadDetails[i*4+2];
+      if (roadDetails[i*4+3]) placeInstance(grateMesh, ng++, x, z, yaw, 0, 0.26, 0, 7, 1, 2.6);
+      else placeInstance(manholeMesh, nm++, x, z, yaw, 0, 0.26, 0, 1, 1, 1);
+    }
+    manholeMesh.count = nm; grateMesh.count = ng;
+    manholeMesh.instanceMatrix.needsUpdate = grateMesh.instanceMatrix.needsUpdate = true;
+  }
   const np = Math.min(lampPools.length >> 1, 900);
   for (let i = 0; i < np; i++) {
     const s = 0.86 + ((i * 37) % 23) / 100;
@@ -1636,22 +1726,48 @@ modelsReady.then(() => {
 });
 carsReady.then(() => trafficCarPaints.push(...carPaints));
 function updateGroundPropsCars() { updateParkedModels(Math.min(parkedCars.length, PARKED_MAX)); }
-function updateParkedModels(nc) {
+// LOD delle auto in sosta: vicino modello completo (con ombra), a media distanza scatole, lontano niente.
+// L'elenco si ricalcola solo quando la camera si sposta di una certa distanza.
+const PARKED_NEAR2 = 300 * 300, PARKED_FAR2 = 780 * 780;
+let parkedLodX = 1e9, parkedLodZ = 1e9;
+function updateParkedModels(nc) { parkedLodX = 1e9; updateParkedLOD(); }
+function updateParkedLOD() {
   if (!parkedReady) return;
-  parkedBody.visible = parkedCabin.visible = parkedWheel.visible = false;
+  const cx = camera.position.x, cz = camera.position.z;
+  if (Math.hypot(cx - parkedLodX, cz - parkedLodZ) < 45) return;
+  parkedLodX = cx; parkedLodZ = cz;
   for (const m of parkedModels.values()) m.count = 0;
-  for (let i = 0; i < nc; i++) {
-    const pc = parkedCars[i], model = PARKED_MODELS[(i + pc.color) % PARKED_MODELS.length];
-    const key = model;
-    let mesh = parkedModels.get(key);
-    if (!mesh) {
-      mesh = new THREE.InstancedMesh(parkedGeometry(model), carMaterial, PARKED_MAX);
-      mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
-      parkedModels.set(key, mesh); scene.add(mesh);
+  let nm = 0;
+  const n = Math.min(parkedCars.length, PARKED_MAX);
+  for (let i = 0; i < n; i++) {
+    const pc = parkedCars[i], dx = pc.x - cx, dz = pc.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 > PARKED_FAR2) continue;
+    if (d2 < PARKED_NEAR2) {
+      const model = PARKED_MODELS[(i + pc.color) % PARKED_MODELS.length];
+      let mesh = parkedModels.get(model);
+      if (!mesh) {
+        mesh = new THREE.InstancedMesh(parkedGeometry(model), carMaterial, PARKED_MAX);
+        mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+        parkedModels.set(model, mesh); scene.add(mesh);
+      }
+      placeInstance(mesh, mesh.count, pc.x, pc.z, pc.yaw, 0, 0.25, 0, 1, 1, 1, pc.s);
+      mesh.count++;
+    } else {
+      const s = pc.s;
+      placeInstance(parkedBody, nm, pc.x, pc.z, pc.yaw, 0, 3.75, 0, 19.6, 3.7, 8.5, s);
+      placeInstance(parkedCabin, nm, pc.x, pc.z, pc.yaw, -1.4, 6.7, 0, 10.8, 3.0, 7.0, s);
+      for (let w = 0; w < 4; w++) placeInstance(parkedWheel, nm * 4 + w, pc.x, pc.z, pc.yaw, w < 2 ? -6.2 : 6.2, 2.15, w % 2 ? -4.15 : 4.15, 1, 1, 1, s);
+      parkedBody.setColorAt(nm, parkedColor.set(PARKED_COLORS[pc.color]));
+      nm++;
     }
-    placeInstance(mesh, mesh.count, pc.x, pc.z, pc.yaw, 0, 0.25, 0, 1, 1, 1, pc.s);
-    mesh.count++;
+    // Ombra morbida sotto ogni auto visibile (le ombre vere solo per quelle vicine).
   }
+  parkedBody.count = parkedCabin.count = nm; parkedWheel.count = nm * 4;
+  parkedBody.visible = parkedCabin.visible = parkedWheel.visible = nm > 0;
+  parkedBody.castShadow = parkedCabin.castShadow = parkedWheel.castShadow = false;
+  parkedBody.frustumCulled = parkedCabin.frustumCulled = parkedWheel.frustumCulled = false;
+  parkedBody.instanceMatrix.needsUpdate = parkedCabin.instanceMatrix.needsUpdate = parkedWheel.instanceMatrix.needsUpdate = true;
+  if (parkedBody.instanceColor) parkedBody.instanceColor.needsUpdate = true;
   for (const m of parkedModels.values()) m.instanceMatrix.needsUpdate = true;
 }
 // Pedoni 3D low-poly (stessi dati della simulazione).
@@ -1904,6 +2020,16 @@ const NIGHT = {
   fog: "#2c3854", fogDensity: 0.0016, bg: "#2c3854",
   bloom: 0.8, threshold: 0.66, radius: 0.62,
 };
+// Luce del giorno per turno: mattina calda con sole basso a est, pomeriggio dorato da ovest.
+const DAY_VARIANTS = {
+  mattina: { sun: "#ffd9b0", sunI: 2.5, sunColor: "#ffd3a2", skyTop: "#4b7dbd", skyMid: "#b3c6d8", skyBot: "#f0d3b2", fog: "#dacfc2", bg: "#d3cabf",
+    sunDir: new THREE.Vector3(0.66, 0.40, -0.30).normalize() },
+  punta: { sun: "#ffe4bd", sunI: 2.7, sunColor: "#ffe2b4", skyTop: "#4a80c0", skyMid: "#a9c3da", skyBot: "#ecdcc2", fog: "#d4d8d6", bg: "#c6d3dc",
+    sunDir: new THREE.Vector3(-0.58, 0.46, -0.28).normalize() },
+};
+const LIGHT_OFFSET = new THREE.Vector3(-0.505, 0.746, -0.433);
+const lightDir = LIGHT_OFFSET.clone();
+let lastShiftId = null;
 let composer = null, renderPass = null, bloomPass = null, gradePass = null;
 let lastNight = null;
 function applyDayNight(night) {
@@ -2211,9 +2337,17 @@ function renderReflection(inside) {
 }
 
 // --- Aspetto: luci, cielo, foschia, emissivi, bloom e grading cambiano con pioggia e notte ---
+function currentShiftId() {
+  return (G.state === "menu" || !G.run || G.run.visit) ? "" : (G.run.shift?.id || "");
+}
 function applyLook() {
-  const night = !!G.nightTint, P = night ? NIGHT : DAY, r = rainAmt, fl = lightning.flash;
+  const night = !!G.nightTint, r = rainAmt, fl = lightning.flash;
+  const variant = night ? null : DAY_VARIANTS[currentShiftId()];
+  const P = night ? NIGHT : variant ? Object.assign({}, DAY, variant) : DAY;
   lookRain = r;
+  if (variant) lightDir.copy(variant.sunDir); else lightDir.copy(LIGHT_OFFSET);
+  sun.color.set(night ? NIGHT.sun : P.sun);
+  skyUniforms.uFair.value = night ? 0.7 : 1;
   hemi.intensity = P.hemiI * (1 + 0.06 * r) * (1 + 1.8 * fl);
   sun.intensity = P.sunI * (1 - 0.66 * r) + 0.9 * fl;
   fill.intensity = P.fillI * (1 + 0.9 * r) * (1 + 1.6 * fl);
@@ -2352,6 +2486,7 @@ function updateWeatherFrame(dt, inside) {
   roadUniforms.uTime.value = t;
   roadUniforms.uNight.value = night ? 1 : 0;
   skyUniforms.uTime.value = t;
+  swayU.uSwayT.value = t; swayU.uSwayK.value = 1 + 1.6 * rainAmt;
   // Neon: insegne pulsanti con sfarfallio occasionale, chiazze colorate sui marciapiedi.
   {
     const P = night ? NIGHT : DAY;
@@ -2704,11 +2839,14 @@ renderer.setAnimationLoop(()=>{
     bars3d.updateCamera(dt); cameraLift=0;
   }
   const sunLift=Terrain.heightAt(x,z);
-  sun.position.set(x-350,650+sunLift,z-300); sun.target.position.set(x,sunLift,z);
+  sun.position.set(x+lightDir.x*870,sunLift+lightDir.y*870,z+lightDir.z*870); sun.target.position.set(x,sunLift,z);
   fill.position.set(x+300,420+sunLift,z+260); fill.target.position.set(x,sunLift,z);
   sky.position.set(camera.position.x,0,camera.position.z);
+  updateParkedLOD();
   const night=!!G.nightTint;
   if(night!==lastNight) applyDayNight(night);
+  const sid=currentShiftId();
+  if(sid!==lastShiftId){ lastShiftId=sid; rebuildEnv(night); applyLook(); }
   updateWeatherFrame(dt, inside);
   if (composer) {
     const speedN=(G.state==="playing"&&!onFoot)?THREE.MathUtils.clamp(p.speed/330,0,1):0;
