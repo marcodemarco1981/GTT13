@@ -4,7 +4,7 @@
 // che dimenticano qualcosa sul taxi. Il tempo del turno scorre
 // soltanto mentre un incarico è in corso.
 // ============================================================
-export function initErrands({ THREE, scene, M, G, T, createPersonFigure, animate }) {
+export function initErrands({ THREE, scene, M, G, T, createPersonFigure, animate, personK = 1 }) {
   const PEOPLE = [
     { name: "Rosa", model: 10, at: "Piazza Matteotti", kind: "escort", jacket: "#8a5a8f", hair: "#d8d4cf",
       ask: "Ho le borse del mercato e le gambe non sono più quelle. Mi accompagni fino al portone?" },
@@ -46,7 +46,7 @@ export function initErrands({ THREE, scene, M, G, T, createPersonFigure, animate
   }
   function makePerson(def) {
     const person = { ...def, fig: createPersonFigure({ model: def.model, jacket: def.jacket, hair: def.hair }), marker: beacon("#d58cff") };
-    person.fig.visible = false; scene.add(person.fig);
+    person.fig.visible = false; person.fig.scale.setScalar(personK); scene.add(person.fig);
     return person;
   }
   const people = PEOPLE.map(def => {

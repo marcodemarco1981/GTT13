@@ -10,8 +10,9 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=3";
-import { initBars } from "./bars3d.js?v=28";
-import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=10";
+import { initBars } from "./bars3d.js?v=29";
+import { initShops } from "./shops3d.js?v=3";
+import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=11";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -72,6 +73,8 @@ let chase = true, cameraYaw = 0, cameraReady = false;
 const cameraGoal = new THREE.Vector3(), cameraFocus = new THREE.Vector3();
 let cameraLift = 0;
 const cameraRay = new THREE.Raycaster(), occluders = [];
+const camOrigin = new THREE.Vector3(), camDir = new THREE.Vector3();
+let camArm = null, camArmLimit = Infinity, camArmTimer = 0;
 const viewButton = document.createElement("button");
 viewButton.className = "view-camera";
 document.getElementById("app").append(viewButton);
@@ -1782,7 +1785,7 @@ function spawnPedFigure(color){
   const body=new THREE.Mesh(sharedBox,pedMaterial(color));body.position.y=7.2;body.scale.set(2.9,5.4,1.9);body.castShadow=true;g.add(body);
   const legs=new THREE.Mesh(sharedBox,mat("#2f3847"));legs.position.y=2.6;legs.scale.set(2.3,4.4,1.7);legs.castShadow=true;g.add(legs);
   const head=new THREE.Mesh(pedHeadGeo,mat("#d9a889"));head.position.y=11.2;head.castShadow=true;g.add(head);
-  scene.add(g);dressPerson(g,(pedCount++)*5+1);return g;
+  g.scale.setScalar(PERSON_K);scene.add(g);dressPerson(g,(pedCount++)*5+1);return g;
 }
 const gateMeshes=[];
 const arrowShape=new THREE.Shape([
@@ -1894,6 +1897,7 @@ plazaButton.onclick=startPlazaVisit;
 document.querySelector(".menu-buttons").append(plazaButton);
 // Modalità a piedi + locali di Udine (Osteria Senza Nome, Bar Torriani, Love Street Food).
 let serata;
+const shops = initShops({ THREE, scene, M, G, T, camera });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
   occluders, parkedCars,
@@ -1903,7 +1907,27 @@ const bars3d = initBars({
   resetCamera: () => { cameraReady = false; },
 });
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
-{ const bars = T.hooks.collideExtra; T.hooks.collideExtra = (x, y, r) => bars(x, y, r) || rail.solid(x, y, r); }
+// Auto in sosta: ogni auto è un rettangolo (stesso ingombro del modello); il taxi ci sbatte contro.
+function parkedSolid(x, y, r) {
+  let best = null, bestPush = 0;
+  for (let i = 0; i < parkedCars.length; i++) {
+    const pc = parkedCars[i], dx = x - pc.x, dz = y - pc.z;
+    if (dx > 20 || dx < -20 || dz > 20 || dz < -20) continue;
+    const c = Math.cos(pc.yaw), sn = Math.sin(pc.yaw);
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+    const hl = 9.8 * pc.s, hw = 4.25 * pc.s;
+    const qx = Math.max(-hl, Math.min(hl, lx)), qz = Math.max(-hw, Math.min(hw, lz));
+    let nlx = lx - qx, nlz = lz - qz, d = Math.hypot(nlx, nlz), push;
+    if (d > 1e-6) { if (d >= r) continue; push = r - d; nlx /= d; nlz /= d; }
+    else { // centro dentro il rettangolo: esce dal lato più vicino
+      const ox = hl - Math.abs(lx), oz = hw - Math.abs(lz);
+      if (ox < oz) { nlx = lx >= 0 ? 1 : -1; nlz = 0; push = r + ox; } else { nlx = 0; nlz = lz >= 0 ? 1 : -1; push = r + oz; }
+    }
+    if (push > bestPush) { bestPush = push; best = { nx: nlx * c + nlz * sn, ny: -nlx * sn + nlz * c, push }; }
+  }
+  return best;
+}
+{ const bars = T.hooks.collideExtra; T.hooks.collideExtra = (x, y, r) => bars(x, y, r) || rail.solid(x, y, r) || parkedSolid(x, y, r); }
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
 const GradeShader = {
   uniforms: {
@@ -2827,19 +2851,28 @@ renderer.setAnimationLoop(()=>{
     } else cameraGoal.set(p.x+170,260+bl,p.y-210);
     // Sotto un sovrappasso la camera resta sotto la soletta.
     if(cameraMode!==2 && levels.tunnelAt(p.x,p.y)) cameraGoal.y=Math.min(cameraGoal.y,13.5+bl);
+    // Anti-muro: la camera si avvicina subito al taxi quando una facciata sta per coprirlo e si riallontana piano.
+    if(chase) {
+      const origin=camOrigin.set(p.x,8+bl,p.y), toGoal=camDir.copy(cameraGoal).sub(origin), wanted=toGoal.length();
+      toGoal.divideScalar(wanted||1);
+      camArmTimer-=dt;
+      if(camArmTimer<=0 || snap) {
+        camArmTimer=0.05;
+        cameraRay.set(origin,toGoal); cameraRay.far=wanted+3;
+        const hit=cameraRay.intersectObjects(occluders,false)[0];
+        camArmLimit=hit?Math.max(3,hit.distance-4):Infinity;
+      }
+      const armTarget=Math.min(wanted,camArmLimit);
+      if(camArm===null || snap) camArm=armTarget;
+      else camArm+=(armTarget-camArm)*(1-Math.exp(-(armTarget<camArm?24:1.5)*dt));
+      camArm=Math.min(camArm,wanted);
+      if(camArm<wanted-0.01) cameraGoal.copy(origin).addScaledVector(toGoal,camArm);
+    } else camArm=null;
     if(snap) camera.position.copy(cameraGoal);
     else camera.position.lerp(cameraGoal,1-Math.exp(-10*dt));
     // Scossa negli urti.
     const jolt=Math.min(6,G.camera.shake||0);
     if(jolt>0.2 && G.state==="playing") { camera.position.x+=(Math.random()-0.5)*jolt*0.5; camera.position.y+=(Math.random()-0.5)*jolt*0.35; camera.position.z+=(Math.random()-0.5)*jolt*0.5; }
-    if(chase && ++rebuildFrame % 8 === 0) {
-      // Ritrae il braccio della camera quando una facciata nasconde il taxi (ogni 8 frame).
-      const origin=new THREE.Vector3(p.x,8+bl,p.y), direction=camera.position.clone().sub(origin);
-      const distance=direction.length(); direction.normalize();
-      cameraRay.set(origin,direction);cameraRay.far=distance+3;
-      const hit=cameraRay.intersectObjects(occluders,false)[0];
-      if(hit && hit.distance<distance+3) camera.position.copy(origin).addScaledVector(direction,Math.max(3,hit.distance-4));
-    }
     camera.fov=chase?58+Math.min(p.speed/65,5):55;
     camera.updateProjectionMatrix();
     // Quota del terreno sotto il taxi: la camera sale e scende con il colle.
@@ -2855,6 +2888,7 @@ renderer.setAnimationLoop(()=>{
   fill.position.set(x+300,420+sunLift,z+260); fill.target.position.set(x,sunLift,z);
   sky.position.set(camera.position.x,0,camera.position.z);
   updateParkedLOD();
+  shops.update();
   const night=!!G.nightTint;
   if(night!==lastNight) applyDayNight(night);
   const sid=currentShiftId();
@@ -2888,7 +2922,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={renderer,scene,camera,taxi,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={renderer,scene,camera,taxi,parkedCars,shops,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},

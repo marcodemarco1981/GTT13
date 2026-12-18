@@ -948,8 +948,9 @@
     // gli edifici respingono solo quando il taxi esce dal corridoio della strada
     // Sul ponte (in quota) edifici e ostacoli a terra non c'entrano.
     const aloft = (p.lift || 0) > 6;
-    const hit = !aloft && (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 3.6) : null;
-    if (hit) {
+    // La carrozzeria è lunga: due cerchi (muso e coda) invece di uno, così gli spigoli non entrano nei muri.
+    const bodyOffs = [4.7, -4.7];
+    const bump = (hit) => {
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
       if (vn < 0) {
@@ -957,18 +958,22 @@
         p.vx -= vn * hit.nx; p.vy -= vn * hit.ny;
         if (impact > 75 && G.wallCd <= 0) {
           G.wallCd = 0.3;
-          audio.thud(0.7); G.camera.shake = Math.max(G.camera.shake, Math.min(6, impact / 42));
+          audio.thud(Math.min(1, 0.5 + impact / 260)); G.camera.shake = Math.max(G.camera.shake, Math.min(6, impact / 42));
           addSparks(p.x - hit.nx * 6, p.y - hit.ny * 6, 5, "#ffd27a");
         }
       }
+    };
+    if (!aloft && (offroad || nr.dist > Math.min(roadW * 0.5, 10))) {
+      for (const off of bodyOffs) {
+        const hit = M.collideBuildings(p.x + nfx * off, p.y + nfy * off, 3.5);
+        if (hit) bump(hit);
+      }
     }
-    // Volumi extra della vista 3D (esterni dei locali di Udine).
+    // Volumi extra della vista 3D (locali, auto parcheggiate, folla, passaggi a livello).
     if (hooks.collideExtra && !aloft) {
-      const extra = hooks.collideExtra(p.x, p.y, 3.6);
-      if (extra) {
-        p.x += extra.nx * extra.push; p.y += extra.ny * extra.push;
-        const vn = p.vx * extra.nx + p.vy * extra.ny;
-        if (vn < 0) { p.vx -= vn * extra.nx; p.vy -= vn * extra.ny; }
+      for (const off of bodyOffs) {
+        const extra = hooks.collideExtra(p.x + nfx * off, p.y + nfy * off, 3.5);
+        if (extra) bump(extra);
       }
     }
     // valori derivati + tracce di derapata
@@ -1216,6 +1221,21 @@
         pd.ox += -Math.sin(p.angle) * side * 42 * dt; pd.oy += Math.cos(p.angle) * side * 42 * dt;
       } else { const back = Math.exp(-0.8 * dt); pd.ox *= back; pd.oy *= back; }
       pd.x = pos.x + pd.ox; pd.y = pos.y + pd.oy; pd.angle = pos.angle;
+      // Anche a bassa velocità (e in prova libera) il pedone è solido: il taxi non gli passa attraverso.
+      if (driving && !(pd.down > 0) && !(p.speed > 45 && G.run && !G.run.practice)) {
+        for (const off of [5.5, 0, -5.5]) {
+          const cx = p.x + Math.cos(p.angle) * off, cy = p.y + Math.sin(p.angle) * off;
+          const ddx = cx - pd.x, ddy = cy - pd.y, dd = Math.hypot(ddx, ddy);
+          if (dd < 5.4 && dd > 0.01) {
+            const ux = ddx / dd, uy = ddy / dd, push = 5.4 - dd;
+            p.x += ux * push; p.y += uy * push;
+            const vn = p.vx * ux + p.vy * uy;
+            if (vn < 0) { p.vx -= vn * ux; p.vy -= vn * uy; }
+            pd.ox -= ux * push * 0.4; pd.oy -= uy * push * 0.4;
+            break;
+          }
+        }
+      }
       if (driving && !(pd.down > 0) && p.speed > 45 && Math.hypot(pd.x - p.x, pd.y - p.y) < 10 && G.run && !G.run.practice) {
         pd.down = 3; addFine(6); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
         p.vx *= 0.3; p.vy *= 0.3;

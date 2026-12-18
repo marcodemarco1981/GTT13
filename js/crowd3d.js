@@ -5,7 +5,8 @@
 // gente ci sono alieni di ogni specie (e un disco volante sopra il locale).
 // Le figure si accendono solo quando il giocatore è vicino.
 // ============================================================
-export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
+export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK = 1 }) {
+  const K = personK;
   const rnd = (() => { let s = 20241; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
   const pick = (a) => a[(rnd() * a.length) | 0];
   const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
@@ -97,9 +98,9 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
     const nTables = nightOnly ? 5 : 4;
     for (let tries = 0, n = 0; n < nTables && tries < 80; tries++) {
       const p = put((rnd() * 2 - 1) * (bar.hw + 6), bar.hd + 6 + rnd() * depth * 0.8);
-      if (!free(p, 9)) continue;
-      spots.push({ ...p, r: 9 }); n++;
-      const t = new THREE.Group(); t.position.set(p.x, 0, p.y);
+      if (!free(p, 9 * Math.max(K, 0.6))) continue;
+      spots.push({ ...p, r: 9 * Math.max(K, 0.6) }); n++;
+      const t = new THREE.Group(); t.position.set(p.x, 0, p.y); t.scale.setScalar(K);
       const top = new THREE.Mesh(tableTop, tableMat); top.position.y = 8.2; t.add(top);
       const leg = new THREE.Mesh(tableLeg, tableMat); leg.position.y = 4.1; t.add(leg);
       for (let i = 0; i < 3; i++) { const gl = new THREE.Mesh(glassGeo, pick(glassMats)); gl.position.set(Math.cos(i * 2.1) * 1.6, 9.4, Math.sin(i * 2.1) * 1.6); t.add(gl); }
@@ -107,13 +108,13 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
     }
     const nPeople = nightOnly ? 26 : 24, nAliens = nightOnly ? 13 : 0;
     const people = [], aliens = [], smokers = [];
-    const place = (kindFn, count, list, spread, gap = 4.6) => {
+    const place = (kindFn, count, list, spread, gap = 4.6 * Math.max(K, 0.6)) => {
       for (let tries = 0, n = 0; n < count && tries < 2500; tries++) {
         const v = bar.hd + 4 + Math.pow(rnd(), spread) * depth;
         const p = put((rnd() * 2 - 1) * (bar.hw + 16), v);
         if (!free(p, gap)) continue;
         spots.push({ ...p, r: gap }); n++;
-        const P = new THREE.Group(); P.position.set(p.x, 0, p.y);
+        const P = new THREE.Group(); P.position.set(p.x, 0, p.y); P.scale.setScalar(K);
         const toward = rnd() < 0.5 ? { x: bar.x + f.x * 12 - p.x, y: bar.y + f.y * 12 - p.y } : { x: rnd() - 0.5, y: rnd() - 0.5 };
         P.rotation.y = -Math.atan2(toward.y, toward.x);
         const fig = kindFn(P, n);
@@ -134,7 +135,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
       if (rnd() < 0.25) { const hat = new THREE.Mesh(hatGeo, pick(hatMats)); hat.position.set(0, 14.9, 0); P.add(hat); }
       return fig;
     }, nPeople, people, 1.15);
-    function p0(P, lx, lz) { const r = P.rotation.y; return { x: P.position.x + lx * Math.cos(r) + lz * Math.sin(r), y: P.position.z - lx * Math.sin(r) + lz * Math.cos(r) }; }
+    function p0(P, lx, lz) { const r = P.rotation.y; lx *= K; lz *= K; return { x: P.position.x + lx * Math.cos(r) + lz * Math.sin(r), y: P.position.z - lx * Math.sin(r) + lz * Math.cos(r) }; }
     place((P, n) => { const al = makeAlien((n + (rnd() * 6 | 0)) % ALIEN_KINDS.length); P.add(al); return al; }, nAliens, aliens, 0.9, 4.2);
 
     // fumo (un unico Points per locale)
@@ -229,7 +230,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
   function showBubble(e, idx) {
     if (!e.bubble) {
       e.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex[idx], depthWrite: false }));
-      e.bubble.scale.set(11, 4.8, 1); e.bubble.position.y = 20; e.P.add(e.bubble);
+      e.bubble.scale.set(11 / K, 4.8 / K, 1); e.bubble.position.y = 20; e.P.add(e.bubble);
     }
     e.bubble.material.map = bubbleTex[idx]; e.bubble.visible = true; e.bubbleT = 3.2 + rnd() * 2;
   }
@@ -363,7 +364,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure }) {
       if (!c.root.visible) continue;
       for (const e of c.all) {
         if (e.state === "down" || e.state === "gone") continue;
-        const dx = x - e.P.position.x, dz = y - e.P.position.z, d = Math.hypot(dx, dz), lim = rad + 2.4;
+        const dx = x - e.P.position.x, dz = y - e.P.position.z, d = Math.hypot(dx, dz), lim = rad + 2.4 * Math.max(K, 0.6);
         if (d < lim && (!best || lim - d > best.push)) best = { nx: d > 0.01 ? dx / d : 1, ny: d > 0.01 ? dz / d : 0, push: lim - d };
       }
     }

@@ -14,6 +14,8 @@ import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils
 const PEOPLE = ["man_Suit", "man_Beach", "man_Casual_Hoodie", "man_Casual_2", "man_Punk", "man_Adventurer", "man_Worker", "man_Farmer",
   "woman_Casual", "woman_Suit", "woman_Formal", "woman_Punk", "woman_Adventurer", "woman_Worker"];
 const PERSON_HEIGHT = 13.6;
+// All'aperto le persone sono ridotte rispetto a questa altezza (auto e città sono in scala più piccola: così la statura è credibile).
+export const PERSON_K = 0.55;
 
 const loader = new GLTFLoader();
 const people = new Map();

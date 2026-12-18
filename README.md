@@ -429,3 +429,9 @@ python3 tools/osm/bake_map.py
 - Il freno ha una pressione progressiva (`brakeRamp`), una forza costante (`brake`) e, ad alta velocità, la resistenza dell'aria (`aeroBrake`): più vai veloce più spazio serve. Misure: da 125 px/s (52 km/h) ~2,0 s e ~130 px; da 80 ~1,4 s e ~58 px; da 40 ~1,1 s e ~16 px.
 - Rilasciando il gas l'auto rallenta piano (`dragOn` 0,32): da 125 dopo 4 s è ancora a ~35.
 - **Sospensioni:** la scocca del taxi è su molle poco smorzate (`susp` in `view3d.js`, K=44, C=4,2): il muso scende fino a ~6° in frenata e rimbalza di ~1,5° al rilascio, si alza di ~4° in accelerazione, e in curva si inclina verso l'esterno fino a ~7,5° con un'oscillazione di assestamento.
+
+## Collisioni, proporzioni, camera, Despar
+- **Urti:** il taxi ha due cerchi di collisione (muso e coda) contro edifici e ostacoli; le **auto parcheggiate** sono rettangoli solidi (`parkedSolid` in `view3d.js`) e i **pedoni** sono solidi anche a bassa velocità (sopra 45 px/s resta la multa).
+- **Proporzioni:** all'aperto persone, folla e tavolini sono scalati con `PERSON_K = 0.55` (`models3d.js`); dentro i locali restano a scala piena come l'arredamento. Camera e passo a piedi sono adattati.
+- **Camera:** l'asta della camera si accorcia subito quando un muro sta per coprire il taxi e si riallunga piano (controllo ogni ~3 fotogrammi, `camArm` in `view3d.js`).
+- **Despar:** `js/shops3d.js` costruisce vetrina, insegna verde, porte scorrevoli, tettoia, volantini, banchi di frutta, carrelli e totem sulla facciata dell'edificio più vicino a Largo del Teatro; di notte si illumina.

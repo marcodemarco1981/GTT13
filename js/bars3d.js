@@ -4,9 +4,9 @@
 // Love Street Food (Piazza Primo Maggio): esterni dedicati, interni 3D,
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
-import { initErrands } from "./errands3d.js?v=4";
-import { dressPerson } from "./models3d.js?v=10";
-import { initCrowd } from "./crowd3d.js?v=6";
+import { initErrands } from "./errands3d.js?v=5";
+import { dressPerson, PERSON_K } from "./models3d.js?v=11";
+import { initCrowd } from "./crowd3d.js?v=7";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -604,9 +604,10 @@ export function initBars(ctx) {
   // AVATAR A PIEDI E INTERFACCIA (prompt, hint, overlay locali)
   // ============================================================
   const playerFig = createPersonFigure({ model: 3, jacket: "#f0a93a", pants: "#27364a", hair: "#2f2219", skin: "#d9a889" });
-  playerFig.visible = false; scene.add(playerFig);
+  playerFig.visible = false; scene.add(playerFig); playerFig.scale.setScalar(PERSON_K);
   const footShadow = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 }));
-  footShadow.rotation.x = -Math.PI / 2; footShadow.position.y = 0.28; footShadow.visible = false; scene.add(footShadow);
+  footShadow.rotation.x = -Math.PI / 2; footShadow.position.y = 0.28; footShadow.visible = false; scene.add(footShadow); footShadow.scale.setScalar(PERSON_K + 0.15);
+  const FK = PERSON_K + 0.07; // la camera a piedi si avvicina in proporzione
 
   const foot = { on: false, inside: null, x: 0, y: 0, angle: 0, booze: 0, walked: 0, phase: 0, anim: 0, soberTold: false, uiT: 0 };
   const footKeys = { ShiftLeft: 1, ShiftRight: 1, KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1 };
@@ -890,7 +891,7 @@ export function initBars(ctx) {
     foot.treated = false;
     const inter = getInterior(bar);
     barScene.add(inter);
-    inter.add(playerFig);
+    inter.add(playerFig); playerFig.scale.setScalar(1);
     playerFig.visible = true;
     playerFig.position.set(-4.8, 0.1, 9.4);
     playerFig.rotation.set(0, Math.PI / 2, 0);
@@ -918,7 +919,7 @@ export function initBars(ctx) {
     }
     foot.angle = Math.atan2(dz, dx);
     foot.inside = null;
-    scene.add(playerFig);
+    scene.add(playerFig); playerFig.scale.setScalar(PERSON_K);
     playerFig.visible = true;
     playerFig.position.set(foot.x, 0.06, foot.y);
     playerFig.rotation.set(0, -foot.angle, 0);
@@ -1019,13 +1020,13 @@ export function initBars(ctx) {
     const tipsy = Math.min(1, foot.booze);
     if (!footCamReady) {
       footCamYaw = foot.angle;
-      footCamPos.set(foot.x - Math.cos(foot.angle) * 27, 17.5, foot.y - Math.sin(foot.angle) * 27);
+      footCamPos.set(foot.x - Math.cos(foot.angle) * 27 * FK, 17.5 * FK, foot.y - Math.sin(foot.angle) * 27 * FK);
       footCamReady = true; footRayT = 0; footRayLen = Infinity;
     }
     const dy = Math.atan2(Math.sin(foot.angle - footCamYaw), Math.cos(foot.angle - footCamYaw));
     footCamYaw += dy * (1 - Math.exp(-5 * dt));
     const fx = Math.cos(footCamYaw + orbit), fz = Math.sin(footCamYaw + orbit);
-    const back = 27, h = 17.5;
+    const back = 27 * FK, h = 17.5 * FK;
     const sway = Math.sin(t * 1.8) * 3.2 * tipsy;
     const bob = Math.abs(Math.sin(foot.phase)) * 0.45;
     footCamGoal.set(foot.x - fx * back - fz * sway, h + bob, foot.y - fz * back + fx * sway);
@@ -1037,24 +1038,24 @@ export function initBars(ctx) {
     if (lim < 1) {
       footCamGoal.x = foot.x + (footCamGoal.x - foot.x) * lim;
       footCamGoal.z = foot.y + (footCamGoal.z - foot.y) * lim;
-      footCamGoal.y = 11.5 + (footCamGoal.y - 11.5) * Math.max(0.45, lim);
+      footCamGoal.y = 11.5 * FK + (footCamGoal.y - 11.5 * FK) * Math.max(0.45, lim);
     }
-    const fdx = footCamGoal.x - foot.x, fdy = footCamGoal.y - 11.5, fdz = footCamGoal.z - foot.y;
+    const fdx = footCamGoal.x - foot.x, fdy = footCamGoal.y - 11.5 * FK, fdz = footCamGoal.z - foot.y;
     const fd = Math.hypot(fdx, fdy, fdz);
     footRayT -= dt;
     if (footRayT <= 0) {
       footRayT = 0.06;
       if (fd > 0.01) {
-        footRay.set(new THREE.Vector3(foot.x, 11.5, foot.y), new THREE.Vector3(fdx / fd, fdy / fd, fdz / fd));
+        footRay.set(new THREE.Vector3(foot.x, 11.5 * FK, foot.y), new THREE.Vector3(fdx / fd, fdy / fd, fdz / fd));
         footRay.far = fd + 2;
         // Anche tende, tavolini e insegne dei locali fermano la camera.
         const hit = footRay.intersectObjects([...(ctx.occluders || []), ...BARS.map(b => b.group)], true)[0];
-        footRayLen = hit ? Math.max(5, hit.distance - 3.5) : fd + 5;
+        footRayLen = hit ? Math.max(3.5, hit.distance - 2.5) : fd + 5;
       }
     }
     if (fd > footRayLen && fd > 0.01) {
       const k = footRayLen / fd;
-      footCamGoal.set(foot.x + fdx * k, Math.max(8, 11.5 + fdy * k), foot.y + fdz * k);
+      footCamGoal.set(foot.x + fdx * k, Math.max(5.5, 11.5 * FK + fdy * k), foot.y + fdz * k);
     }
     footCamPos.lerp(footCamGoal, 1 - Math.exp(-9 * dt));
     camera.position.copy(footCamPos);
@@ -1062,10 +1063,10 @@ export function initBars(ctx) {
     camera.position.y += hillLift;
     camera.fov = 55; camera.updateProjectionMatrix();
     const swell = tipsy > 0.02 ? Math.sin(t * 1.9) * 0.9 * tipsy : 0;
-    camera.lookAt(foot.x + fx * 9 - fz * sway * 1.3, 10.6 + swell + hillLift, foot.y + fz * 9 + fx * sway * 1.3);
+    camera.lookAt(foot.x + fx * 9 * FK - fz * sway * 1.3, 10.6 * FK + swell + hillLift, foot.y + fz * 9 * FK + fx * sway * 1.3);
     // Se un muro costringe la camera addosso al giocatore, meglio "in soggettiva" che con la testa davanti all'obiettivo.
     const camDist = Math.hypot(camera.position.x - foot.x, camera.position.z - foot.y);
-    const showFig = camDist > 9.5;
+    const showFig = camDist > 9.5 * FK;
     if (playerFig.visible !== showFig) playerFig.visible = showFig;
     if (footShadow.visible !== showFig) footShadow.visible = showFig;
   }
@@ -1096,7 +1097,7 @@ export function initBars(ctx) {
       const turn = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
       const tipsy = Math.min(1, foot.booze);
       const running = (keys.ShiftLeft || keys.ShiftRight) && tipsy < 0.06;
-      const vel = errands.dialogOpen() ? 0 : fwd > 0 ? (running ? 72 : 38) : fwd < 0 ? -22 : 0;
+      const vel = errands.dialogOpen() ? 0 : fwd > 0 ? (running ? 58 : 30) : fwd < 0 ? -18 : 0;
       if (vel !== 0) orbit *= Math.exp(-2.5 * dt);
       const swayAng = tipsy > 0.02 ? Math.sin(t * 2.1) * 0.75 * tipsy : 0;
       foot.angle += (turn * 2.6 + swayAng) * dt;
@@ -1107,9 +1108,9 @@ export function initBars(ctx) {
         nx = clamp(nx, 30, M.W - 30); nz = clamp(nz, 30, M.H - 30);
         for (let it = 0; it < 3; it++) {
           let pushed = false;
-          const bh = M.collideBuildings(nx, nz, 2.8);
+          const bh = M.collideBuildings(nx, nz, 2.0);
           if (bh) { nx += bh.nx * bh.push; nz += bh.ny * bh.push; pushed = true; }
-          const bb = barBlocked(nx, nz, 2.8);
+          const bb = barBlocked(nx, nz, 2.0);
           if (bb) { nx += bb.nx * bb.push; nz += bb.ny * bb.push; pushed = true; }
           if (!pushed) break;
         }
@@ -1121,7 +1122,7 @@ export function initBars(ctx) {
         for (const c of G.traffic) solid(c.x, c.y, 8);
         for (const c of G.rivals) if (!c.hidden) solid(c.x, c.y, 8);
         for (const c of ctx.parkedCars) solid(c.x, c.z, 7.5);
-        for (const c of G.peds) solid(c.x, c.y, 4.5);
+        for (const c of G.peds) solid(c.x, c.y, 3.2);
         solid(G.player.x, G.player.y, 7.5);
         moved = Math.hypot(nx - foot.x, nz - foot.y);
         foot.x = nx; foot.y = nz;
@@ -1179,8 +1180,8 @@ export function initBars(ctx) {
   barBtn.onclick = startBarNight;
   document.querySelector(".menu-buttons").append(barBtn);
 
-  const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure });
-  const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot });
+  const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
+  const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
   T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad);
