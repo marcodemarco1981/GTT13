@@ -10,13 +10,13 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=40";
+import { initBars } from "./bars3d.js?v=45";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
-import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=15";
-import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
+import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=18";
+import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=5";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Profilo grafico: automatico in base alla GPU, forzabile con ?q=high|medium|low.
@@ -253,14 +253,26 @@ const groundTex = proceduralTexture(128, (ctx, s) => {
   }
 }, M.W / 85, M.H / 85);
 // Texture d'asfalto fine, locale e ripetibile, senza asset remoti.
-const asphaltTexture = proceduralTexture(128, (ctx, s) => {
+const asphaltTexture = proceduralTexture(256, (ctx, s) => {
   let seed = 42;
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-    const c = 102 + ((seed >>> 24) % 30);
-    ctx.fillStyle = `rgb(${c},${c + 2},${c + 5})`; ctx.fillRect(x, y, 1, 1);
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) / 16777216; };
+  for (let y = 0; y < s; y += 2) for (let x = 0; x < s; x += 2) {
+    const c = 100 + ((rnd() * 34) | 0), t = rnd() < 0.04 ? 22 : 0;
+    ctx.fillStyle = `rgb(${c + t},${c + t + 2},${c + t + 5})`; ctx.fillRect(x, y, 2, 2);
   }
-  for (let i = 0; i < 26; i++) { ctx.fillStyle = "rgba(30,32,36,0.16)"; ctx.fillRect((i * 41) % s, (i * 67) % s, 2, 2); }
+  // macchie: toppe di asfalto più scuro/chiaro, olio, usura
+  for (let i = 0; i < 9; i++) {
+    const x = rnd() * s, y = rnd() * s, w = 20 + rnd() * 46, h = 12 + rnd() * 34, d = rnd() < 0.6;
+    ctx.fillStyle = d ? "rgba(32,34,38,0.2)" : "rgba(160,162,166,0.12)"; ctx.fillRect(x, y, w, h);
+  }
+  for (let i = 0; i < 4; i++) { const g = ctx.createRadialGradient(rnd() * s, rnd() * s, 1, rnd() * s, rnd() * s, 26); g.addColorStop(0, "rgba(18,18,22,0.28)"); g.addColorStop(1, "rgba(18,18,22,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, s, s); }
+  // crepe sottili a spezzata
+  ctx.strokeStyle = "rgba(24,26,30,0.55)"; ctx.lineWidth = 1;
+  for (let i = 0; i < 7; i++) {
+    let x = rnd() * s, y = rnd() * s, a = rnd() * 6.28; ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 9; k++) { a += (rnd() - 0.5) * 1.3; x += Math.cos(a) * (5 + rnd() * 9); y += Math.sin(a) * (5 + rnd() * 9); ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
 });
 const asphaltBump = bumpTexture(128, (ctx, s) => {
   let seed = 77;
@@ -334,6 +346,12 @@ const WET_ROAD_REFLECTION = `
     totalEmissiveRadiance += refl * gainRefl * strengthRefl;
   }
 `;
+const canalMat = mat("#4d8ea3", { roughness: 0.12, metalness: 0.3, envMapIntensity: 1.3 }), canalBankMat = mat("#8d8a82", { roughness: 0.95 });
+const WATERWAYS = (M.waterways || []).map(([name, kind, flat]) => {
+  const pts = []; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < flat.length; i += 2) { pts.push(new THREE.Vector2(flat[i], flat[i + 1])); x0 = Math.min(x0, flat[i]); x1 = Math.max(x1, flat[i]); y0 = Math.min(y0, flat[i + 1]); y1 = Math.max(y1, flat[i + 1]); }
+  return { name, kind, pts, w: kind === "river" ? 40 : /cormor/i.test(name) ? 24 : /ledra|palma|udine/i.test(name) ? 12 : 9, minX: x0, maxX: x1, minY: y0, maxY: y1 };
+});
 const roadMat = mat("#6f757c", { map: asphaltTexture, roughness: 0.8, metalness: 0.04, bumpMap: asphaltBump, bumpScale: 0.5, envMapIntensity: 0.55 });
 roadMat.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, roadUniforms);
@@ -363,7 +381,7 @@ const sidewalkMat = mat("#ffffff", { map: pavingTexture([188, 181, 169], "#948d8
 const porfidoRoadMat = mat("#ffffff", { map: pavingTexture([128, 103, 96], "#5c4d49", 8, 4, [1, 1]), roughness: 0.82, envMapIntensity: 0.45, side: THREE.DoubleSide });
 const porfidoMat = mat("#ffffff", { map: pavingTexture([152, 128, 116], "#76655c", 8, 4, [1 / 24, 1 / 24]), roughness: 0.9, envMapIntensity: 0.35 });
 const roofMats = ["#b05a42", "#c07455", "#a9654a", "#8d5a4d"].map(c => mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 }));
-const walls = ["#dcc9a9", "#ead9bc", "#cbb69a", "#e4c7ad", "#d5b9a0", "#e9dcc6", "#e3ab83", "#d38f74", "#e6cf8f", "#bccab4", "#b4c1cc", "#dcb3ae"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.6 }));
+const walls = ["#dcc9a9", "#ead9bc", "#cbb69a", "#e4c7ad", "#d5b9a0", "#e9dcc6", "#e3ab83", "#d38f74", "#e6cf8f", "#bccab4", "#b4c1cc", "#dcb3ae", "#d9a58a", "#c9d4b0", "#e8c9a0", "#b9a590", "#f0e1c8", "#c7ae95", "#a9b8a0", "#e0b8b0", "#d8c070"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.6 }));
 const glass = mat("#3f6176", { metalness: 0.55, roughness: 0.1, envMapIntensity: 1.25 });
 // Vetri degli edifici separati da quelli dei veicoli: di notte si accendono.
 const winGlass = mat("#2f4a5c", { metalness: 0.5, roughness: 0.08, envMapIntensity: 1.4, emissive: "#ffb066", emissiveIntensity: 0 });
@@ -379,6 +397,7 @@ const lightWindow = (x, z, y) => { const h = ((Math.round(x) * 73856093) ^ (Math
 const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map(c => mat(c, { roughness: 0.75 }));
 const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
 const slateRoof = mat("#5d5f63", { map: roofTex, bumpMap: roofBump, bumpScale: 0.45 }), flatRoofMat = mat("#6b6e70", { roughness: 0.95 });
+const trimDark = mat("#7a6a58", { roughness: 0.85 }), trimWarm = mat("#c9a87a", { roughness: 0.85 }), flowerMats = ["#d83a4a", "#e86aa0", "#e8c23a", "#f4f0e8"].map(c => mat(c, { roughness: 0.8 })), plantGreen = mat("#3f7a3a", { roughness: 0.9 }), solarMat = mat("#1e2f4a", { metalness: 0.5, roughness: 0.25 }), whiteApp = mat("#e6e8e8", { roughness: 0.6 }), parapetMat = mat("#c5c7c4", { roughness: 0.8 });
 const trimMat = mat("#e9dcc5", { roughness: 0.8 }), doorMat = mat("#4e605d"), metalMat = mat("#3a454c", { metalness: 0.6, roughness: 0.45 }), stoneMat = mat("#b8ad9c");
 const lampMat = mat("#fff0bf", { emissive: "#ffe7a0", emissiveIntensity: 1.5 });
 const SIGN_HEX = ["#ffe29a", "#9fe4ff", "#ffab8a", "#ff8fe0", "#8fffe0"];
@@ -524,9 +543,11 @@ const archGeometry=(()=>{
   g.translate(0,0,-0.5);return g;
 })();
 const leafMat3=mat("#6f8f43",{flatShading:true}),cypressMat=mat("#35573c",{flatShading:true});
+const leafMat4=mat("#86a042",{flatShading:true}),leafMat5=mat("#3d6a47",{flatShading:true}),leafMat6=mat("#9a8a3c",{flatShading:true});
+const LEAVES=[leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6];
 // Le chiome ondeggiano piano nel vento (più forte con la pioggia); solo vertici in alto.
 const swayU={uSwayT:{value:0},uSwayK:{value:1}};
-for(const m of [leafMat,leafMat2,leafMat3,cypressMat]){
+for(const m of [leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6,cypressMat]){
   m.onBeforeCompile=(sh)=>{
     sh.uniforms.uSwayT=swayU.uSwayT; sh.uniforms.uSwayK=swayU.uSwayK;
     sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nuniform float uSwayT; uniform float uSwayK;")
@@ -596,7 +617,7 @@ const neonPools = [];
 const noReflectMeshes = [];
 const parkedMoving = new Set(), parkedSmoking = new Set(); let parkedDirty = true; // auto in sosta spostate o fumanti
 const roadDetails = [], ROAD_DETAIL_MAX = window.TAXI_TOUCH ? 500 : 1400; // x, z, yaw, tipo (0 tombino, 1 caditoia)
-const PARKED_COLORS = ["#b8483c", "#3e6fa3", "#d9d6cf", "#5c656d", "#c9a23c", "#3f7a5a", "#8a4f7a", "#e8e2d4", "#2f3b4a", "#9a5a3c"];
+const PARKED_COLORS = ["#b8483c", "#3e6fa3", "#d9d6cf", "#5c656d", "#c9a23c", "#3f7a5a", "#8a4f7a", "#e8e2d4", "#2f3b4a", "#9a5a3c", "#6a7a8a", "#a8a49a", "#1f2226", "#7a2a34", "#d8c8a0"];
 const PARKED_MAX = window.TAXI_TOUCH ? 80 : 260;
 // Auto un po' più piccole del reale: le strade risultano più larghe.
 const CAR_SCALE = 0.8;
@@ -950,6 +971,12 @@ function buildCity(x, z) {
   const nearby = kind => ((window.FURNITURE || {})[kind] || []).filter(([fx,fz]) => Math.abs(fx-x)<localRadius && Math.abs(fz-z)<localRadius);
   const realLamps = nearby("lamp");
   addFurniture(nearby, covered, nearRoads);
+  // Rogge e canali (Ledra, Roggia di Udine, Cormor…): sotto strade e marciapiedi, così dove li incrociano sembrano tombati.
+  for (const wy of WATERWAYS) {
+    if (wy.maxX < x-localRadius || wy.minX > x+localRadius || wy.maxY < z-localRadius || wy.minY > z+localRadius) continue;
+    ribbon(wy.pts, wy.w + 3.2, canalBankMat, 0.01);
+    ribbon(wy.pts, wy.w, canalMat, 0.03);
+  }
   for (let ri = 0; ri < M.roads.length; ri++) {
     const r = M.roads[ri];
     if(roundabouts.ringWays.has(r) || r.lvl>0) continue;
@@ -1073,6 +1100,11 @@ function buildCity(x, z) {
     if (modern) { const flatTop = polygon(b.flat, 1.2, roofM); flatTop.position.y = h; rise = 1.8; } else rise = addRoof(b, pts, h, roofM);
     const bw=Math.max(8,b.x1-b.x0), bd=Math.max(8,b.y1-b.y0);
     if(bw>24&&bd>22&&M.pointInPoly(b.cx,b.cy,b.flat)) box(city,stoneMat,b.cx+(seed%5-2)*1.6,h+rise*0.75+2,b.cy+(seed%3-1)*1.6,3,6,3);
+    if(modern && bw>20 && bd>20) { // impianti e pannelli solari sul tetto piano
+      const rx=b.cx+(seed%7-3)*2.2, rz=b.cy+(seed%5-2)*2.2;
+      if(M.pointInPoly(rx,rz,b.flat)) { box(city,metalMat,rx,h+3,rz,7,3.6,5); box(city,whiteApp,rx+5,h+2.4,rz+2,3.4,2.4,3.4); }
+      if(seed%3===1 && M.pointInPoly(rx-9,rz,b.flat)) { const sp=box(city,solarMat,rx-9,h+2.4,rz,8,0.5,5); sp.rotation.z=0.4; }
+    }
     // Finestre su tutte le facciate, con ritmo regolare e arretrate rispetto agli spigoli.
     for(let i=0;i<b.flat.length-2;i+=2) {
       const ax=b.flat[i],az=b.flat[i+1],bx=b.flat[i+2],bz=b.flat[i+3];
@@ -1128,6 +1160,12 @@ function buildCity(x, z) {
           }
         }
       }
+      if(!modern && !shed && !inner && seed%3===0 && len>12) { // cantonali a bugnato agli spigoli
+        for(const [qx,qz] of [[ax,az],[bx,bz]]){ const qd=box(city,trimMat,qx,h*0.5,qz,2.2,h,2.2); qd.castShadow=false; }
+      }
+      if(modern && len>14) { // parapetto sul bordo del tetto piano
+        const par=box(city,parapetMat,(ax+bx)/2,h+1.4,(az+bz)/2,len,1.6,0.9); par.rotation.y=yaw; par.castShadow=false;
+      }
       const balconyKind=(b.kind==='apartments'||b.kind==='residential'||b.kind==='commercial'||b.kind==='retail');
       for(let s=5,ci=0;s<len-4;s+=winStep,ci++) for(let y=inner?23:(modern?8:7),ri=0;y<h-3;y+=rowStep,ri++) {
         const wx=ax+dx*s/len,wz=az+dz*s/len;
@@ -1135,6 +1173,16 @@ function buildCity(x, z) {
         win.rotation.y=yaw; win.castShadow=false;
         if(!modern){const sill=box(city,trimMat,wx,y-2.2,wz,4,0.6,1.6);
         sill.rotation.y=yaw;sill.castShadow=false;}
+        // Varianti per edificio: architravi, cornici a contrasto, fioriere, condizionatori.
+        const vr=(seed>>2)%6;
+        if(!modern && !shed) {
+          if(vr===0||vr===3){ const lin=box(city,vr===0?trimMat:trimWarm,wx,y+2.5,wz,4.6,0.8,1.3); lin.rotation.y=yaw; lin.castShadow=false; }
+          if(vr===1||vr===4){ for(const sd of [-1,1]){ const fr=box(city,trimDark,wx+dx/len*sd*1.95,y,wz+dz/len*sd*1.95,0.5,4.6,1.1); fr.rotation.y=yaw; fr.castShadow=false; } }
+          if(vr===2 && (ci+ri)%2===0 && len>14){ const fb=box(city,plantGreen,wx,y-2.7,wz,3.6,0.9,1.3); fb.rotation.y=yaw; fb.castShadow=false; const fl=box(city,flowerMats[(ci+ri+seed)%flowerMats.length],wx,y-2.2,wz,3.2,0.5,1.4); fl.rotation.y=yaw; fl.castShadow=false; }
+        } else if(modern) {
+          if((seed%3===0) && (ci*3+ri)%5===1){ const ac=box(city,whiteApp,wx+dx/len*3.6,y-1.4,wz+dz/len*3.6,1.8,1.2,1.3); ac.rotation.y=yaw; ac.castShadow=false; }
+          if(seed%2===0){ const mu=box(city,metalMat,wx,y+3.2,wz,ww+0.6,0.4,1.0); mu.rotation.y=yaw; mu.castShadow=false; }
+        }
         if(seed%4!==0 && len>12 && !modern && !shed) for(const side of [-1,1]) {
           const shutter=box(city,shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.9);
           shutter.rotation.y=yaw; shutter.castShadow=false;
@@ -1150,7 +1198,7 @@ function buildCity(x, z) {
   }
   for(const [tx,tz] of PLATANI) {
     if(Math.abs(tx-x)>localRadius || Math.abs(tz-z)>localRadius) continue;
-    const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=s%2?leafMat2:leafMat, k=1.3;
+    const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=LEAVES[(hash>>3)%LEAVES.length], k=1.3;
     box(city,trunkMat,tx,9*k,tz,3.2*k,18*k,3.2*k);
     const part=(geometry,material,ox,py,oz,sx,sy,sz)=>{
       const m=new THREE.Mesh(geometry,material);
@@ -1175,14 +1223,14 @@ function buildCity(x, z) {
       plant(cypressGeometry,cypressMat,0,20,0,1,1+s*0.06,1);
     } else if(type<6) { // platano: chioma larga a più volumi
       box(city,trunkMat,tx,7*k,tz,3*k,14*k,3*k);
-      const leaf=s%2?leafMat2:leafMat;
+      const leaf=LEAVES[(hash>>3)%LEAVES.length];
       plant(crownGeometry,leaf,0,19,0,1.15,0.9,1.15);
       plant(crownGeometry,leafMat3,5.5,16,2,0.72,0.62,0.72);
       plant(crownGeometry,leaf,-5,17,-3,0.7,0.66,0.7);
       plant(crownGeometry,leafMat2,0,25,1.5,0.68,0.6,0.68);
     } else { // tiglio
       box(city,trunkMat,tx,6*k,tz,2.4*k,12*k,2.4*k);
-      plant(crownGeometry,s%2?leafMat:leafMat3,0,17,0,0.9,1.15+s*0.04,0.9);
+      plant(crownGeometry,LEAVES[(hash>>4)%LEAVES.length],0,17,0,0.9,1.15+s*0.04,0.9);
       plant(crownGeometry,leafMat2,0.8,25,0.6,0.55,0.62,0.55);
     }
   }
@@ -1330,8 +1378,7 @@ function car(color, taxi = false, type = "sedan") {
   bakeCar(body);
   group.scale.setScalar(CAR_SCALE);
   scene.add(group);
-  // L'autobus resta quello costruito qui: il kit non ne ha uno.
-  if(type!=="bus") {
+  { // bus, camion e mezzi di soccorso vengono dai modelli Rgsdev; se non caricano restano le forme costruite qui
     const kind=taxi?"taxi":color==="#eef2f5"?"police":type;
     dressCar(group,kind,kind==="police"?null:color,body,carCount++);
   }
@@ -1341,6 +1388,7 @@ let carCount=0;
 let lastVf=0;
 const susp={pitch:0,pv:0,roll:0,rv:0,aLong:0,omega:0,lastAngle:null};
 // Segni delle gomme sull'asfalto (gli stessi della simulazione).
+const fxAcc={d:0,b:0,u:0};
 const skidGeo=new THREE.PlaneGeometry(1,1); skidGeo.rotateX(-Math.PI/2);
 const skidMesh=new THREE.InstancedMesh(skidGeo,new THREE.MeshBasicMaterial({color:"#07080a",transparent:true,opacity:0.5,depthWrite:false}),420);
 skidMesh.count=0; skidMesh.frustumCulled=false; skidMesh.renderOrder=1;
@@ -1396,8 +1444,9 @@ function updateTrafficCars() {
     let entry=trafficMeshes.get(c);
     if(!entry) {
       const roll=Math.random();
-      const type=roll<0.36?"sedan":roll<0.66?"city":roll<0.9?"van":c.road.w>=21?"bus":"city";
-      const color=type==="bus"?"#e0872f":type==="van"&&roll<0.8?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
+      const wide=c.road.w>=21;
+      const type=roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.6?"pickup":roll<0.64?"sports":roll<0.74?"van":roll<0.79&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
+      const color=type==="van"&&roll<0.7?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
       const key=type+color;
       entry={key,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
       trafficMeshes.set(c,entry);
@@ -1858,56 +1907,86 @@ function crashParked(i, pc, nx, ny, approach, cx, cy) {
   for (let k = 0; k < 4; k++) fx.emitSmoke(cx, 3, cy, { size: 5, grow: 3, life: 1.1, up: 8, spread: 14, color: "#b8b3aa", opacity: 0.5 });
 }
 // Piccioni nelle piazze: becchettano per terra, se arriva il taxi o una persona di corsa si alzano in volo e poi tornano.
-const pigeons={list:[],ready:false,body:null,wing:null};
+const pigeons={list:[],ready:false,parts:null};
 function initPigeons(){
-  const sites=(M.locs||[]).filter(l=>/piazza|giardin|duomo|castello|liberta|libertà|mercato/i.test(l.name||""));
+  const sites=(M.locs||[]).filter(l=>/piazza|giardin|duomo|castello|liberta|libertà|mercato|stazione/i.test(l.name||""));
   if(!sites.length) return;
-  const N=Math.min(60,sites.length*9);
-  pigeons.body=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),mat("#8a8f98",{roughness:0.9}),N);
-  pigeons.wing=new THREE.InstancedMesh(sharedBox,mat("#6d727b",{roughness:0.9}),N*2);
-  for(const m of [pigeons.body,pigeons.wing]){m.frustumCulled=false;m.count=0;scene.add(m);}
+  const N=Math.min(70,sites.length*9);
+  const sph=new THREE.SphereGeometry(1,10,8), bx=sharedBox;
+  const mk=(geo,color,count,extra={})=>{const m=new THREE.InstancedMesh(geo,mat(color,{roughness:0.8,...extra}),count);m.frustumCulled=false;m.count=0;scene.add(m);return m;};
+  pigeons.parts={
+    body:mk(sph,"#7b8490",N), head:mk(sph,"#6c7480",N), beak:mk(bx,"#c4b7a6",N), tail:mk(bx,"#4a5059",N), rump:mk(bx,"#e9e9e6",N),
+    neckG:mk(sph,"#3d9a78",N,{metalness:0.45,roughness:0.35}), neckP:mk(sph,"#8a4a9a",N,{metalness:0.45,roughness:0.35}),
+    leg:mk(bx,"#c9566a",N*2), eye:mk(sph,"#e8821a",N*2,{roughness:0.4}), wing:mk(bx,"#8e97a3",N*2), bar:mk(bx,"#444b55",N*2),
+  };
   for(let i=0;i<N;i++){
     const c=sites[i%sites.length], a=Math.random()*6.283, r=12+Math.random()*40;
     let hx=c.x+Math.cos(a)*r, hz=c.y+Math.sin(a)*r;
     for(let k=0;k<8 && (M.isOnRoad(hx,hz,4)||M.collideBuildings(hx,hz,3));k++){ const a2=Math.random()*6.283, r2=8+Math.random()*60; hx=c.x+Math.cos(a2)*r2; hz=c.y+Math.sin(a2)*r2; }
     if(M.isOnRoad(hx,hz,4)||M.collideBuildings(hx,hz,3)) continue;
-    pigeons.list.push({hx,hz,x:hx,z:hz,y:0.9,yaw:Math.random()*6.283,state:"peck",t:Math.random()*3,vx:0,vz:0,vy:0,ph:Math.random()*6});
+    pigeons.list.push({hx,hz,x:hx,z:hz,y:0.0,yaw:Math.random()*6.283,state:"peck",t:Math.random()*3,vx:0,vz:0,vy:0,ph:Math.random()*6,k:0.95+Math.random()*0.2});
   }
   pigeons.ready=true;
 }
-const _pg=new THREE.Object3D();
+const _m=new THREE.Matrix4(),_b=new THREE.Matrix4(),_l=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_p=new THREE.Vector3(),_s=new THREE.Vector3();
+function put(mesh,i,px,py,pz,sx,sy,sz,rx=0,ry=0,rz=0){ _e.set(rx,ry,rz); _q.setFromEuler(_e); _l.compose(_p.set(px,py,pz),_q,_s.set(sx,sy,sz)); _m.multiplyMatrices(_b,_l); mesh.setMatrixAt(i,_m); }
 function updatePigeons(dt,t){
   if(!pigeons.ready) return;
-  const px=G.player.x, pz=G.player.y, cx=camera.position.x, cz=camera.position.z, fast=!onFootNow()&&Math.abs(G.player.speed||0)>30;
+  const fp=onFootNow()&&bars3d&&bars3d.foot&&!bars3d.foot.inside?bars3d.foot:null, px=fp?fp.x:G.player.x, pz=fp?fp.y:G.player.y, cx=camera.position.x, cz=camera.position.z, fast=!onFootNow()&&Math.abs(G.player.speed||0)>30;
   let n=0;
   for(const b of pigeons.list){
-    if(Math.abs(b.x-cx)>520||Math.abs(b.z-cz)>520) { b.state="peck"; b.x=b.hx; b.z=b.hz; b.y=0.9; continue; }
+    if(Math.abs(b.x-cx)>520||Math.abs(b.z-cz)>520) { b.state="peck"; b.x=b.hx; b.z=b.hz; b.y=0; continue; }
     const d=Math.hypot(b.x-px,b.z-pz);
     if(b.state==="peck"||b.state==="walk"){
       if(d<(fast?55:22)){ const a=Math.atan2(b.z-pz,b.x-px)+(Math.random()-0.5)*1.2; b.state="fly"; b.t=4+Math.random()*3; b.vx=Math.cos(a)*30; b.vz=Math.sin(a)*30; b.vy=22+Math.random()*10; b.yaw=a; }
       else { b.t-=dt; if(b.t<=0){ if(b.state==="peck"&&Math.random()<0.4){b.state="walk";b.yaw=Math.random()*6.283;b.t=0.6+Math.random();} else {b.state="peck";b.t=1+Math.random()*3;} }
              if(b.state==="walk"){ b.x+=Math.cos(b.yaw)*4*dt; b.z+=Math.sin(b.yaw)*4*dt; } }
     } else if(b.state==="fly"){
-      b.t-=dt; b.x+=b.vx*dt; b.z+=b.vz*dt; b.y=Math.max(b.y+b.vy*dt,0.9); b.vy-=(b.y>24?18:4)*dt; if(b.vy<-3) b.vy=-3;
+      b.t-=dt; b.x+=b.vx*dt; b.z+=b.vz*dt; b.y=Math.max(b.y+b.vy*dt,0); b.vy-=(b.y>24?18:4)*dt; if(b.vy<-3) b.vy=-3;
       if(b.t<=0){ b.state="back"; }
     } else { // back: tornano a casa e atterrano
       const dx=b.hx-b.x, dz=b.hz-b.z, dd=Math.hypot(dx,dz);
       if(d<28) { b.state="fly"; b.t=2; b.vx=(b.x-px)/(d||1)*28; b.vz=(b.z-pz)/(d||1)*28; b.vy=14; continue; }
-      b.yaw=Math.atan2(dz,dx); b.x+=dx/(dd||1)*26*dt; b.z+=dz/(dd||1)*26*dt; b.y=Math.max(0.9,b.y-(dd<70?14:3)*dt);
-      if(dd<3){b.state="peck";b.y=0.9;b.t=2;}
+      b.yaw=Math.atan2(dz,dx); b.x+=dx/(dd||1)*26*dt; b.z+=dz/(dd||1)*26*dt; b.y=Math.max(0,b.y-(dd<70?14:3)*dt);
+      if(dd<3){b.state="peck";b.y=0;b.t=2;}
     }
-    const air=b.y>1.2, gy=Terrain.heightAt(b.x,b.z);
-    _pg.position.set(b.x,b.y+gy,b.z); _pg.rotation.set(0,-b.yaw,0);
-    _pg.scale.set(1.7,1.0,0.9); _pg.updateMatrix(); pigeons.body.setMatrixAt(n,_pg.matrix);
-    const flap=air?Math.sin(t*28+b.ph)*0.9:0.15+(b.state==="peck"?Math.max(0,Math.sin(t*9+b.ph))*0.15:0);
-    for(let w=0;w<2;w++){
-      _pg.position.set(b.x,b.y+gy+0.9,b.z); _pg.rotation.set(0,-b.yaw,(w?1:-1)*flap);
-      _pg.translateZ((w?1:-1)*1.2); _pg.scale.set(1.3,0.12,1.7); _pg.updateMatrix(); pigeons.wing.setMatrixAt(n*2+w,_pg.matrix);
+    const air=b.y>0.6, gy=Terrain.heightAt(b.x,b.z);
+    const P=pigeons.parts, k=b.k;
+    const peckA=(!air&&b.state==="peck")?Math.max(0,Math.sin(t*6+b.ph)):0;
+    const walkBob=(!air&&b.state==="walk")?Math.sin(t*11+b.ph)*0.12:0;
+    const pitch=air?Math.max(-0.5,Math.min(0.55,b.vy*0.03)):-0.45*peckA;
+    _e.set(0,-b.yaw,pitch,"YZX"); _q.setFromEuler(_e);
+    _b.compose(_p.set(b.x,b.y+gy+0.02,b.z),_q,_s.set(k,k,k));
+    const lift=air?0.42:0.34;           // quota del corpo (le zampe arrivano a terra)
+    put(P.body,n,0,lift+0.12,0,0.5,0.32,0.32);
+    put(P.neckG,n,0.34,lift+0.28,0,0.2,0.17,0.19);
+    put(P.neckP,n,0.3,lift+0.14,0,0.2,0.14,0.2);
+    const hx=0.58+peckA*0.15+walkBob*0.3, hy=lift+0.44-peckA*0.12;
+    put(P.head,n,hx,hy,0,0.19,0.18,0.17);
+    put(P.beak,n,hx+0.15,hy-0.04,0,0.075,0.03,0.035,0,0,-0.12);
+    put(P.tail,n,-0.62,lift+0.05,0,0.3,0.03,0.16,0,0,0.12);
+    put(P.rump,n,-0.4,lift+0.2,0,0.12,0.03,0.2);
+    for(let sd=0;sd<2;sd++){
+      const side=sd?1:-1;
+      put(P.eye,n*2+sd,hx+0.08,hy+0.05,side*0.1,0.04,0.04,0.04);
+      if(air) put(P.leg,n*2+sd,-0.1,lift-0.1,side*0.1,0.001,0.001,0.001); // zampe raccolte in volo
+      else put(P.leg,n*2+sd,0.04+(b.state==="walk"?Math.sin(t*11+b.ph+sd*3.14)*0.12:0),(lift-0.1)*0.5,side*0.1,0.03,lift-0.1,0.03);
+      // ali: in volo battono, a terra restano chiuse lungo il corpo
+      if(air){
+        const flap=0.25+Math.sin(t*26+b.ph)*0.95, span=0.95, a=-side*flap, dd=side*span*0.5;
+        const wx=0.05, wy=lift+0.3, wz=side*0.28;
+        put(P.wing,n*2+sd,wx,wy-dd*Math.sin(a),wz+dd*Math.cos(a),0.42,0.03,span,a,0,0);
+        const dd2=side*span*0.82;
+        put(P.bar,n*2+sd,wx-0.14,wy-dd2*Math.sin(a),wz+dd2*Math.cos(a),0.16,0.034,span*0.3,a,0,0);
+      } else { // ali chiuse ai fianchi
+        put(P.wing,n*2+sd,-0.08,lift+0.17,side*0.3,0.42,0.2,0.04,0,0,0.05);
+        put(P.bar,n*2+sd,-0.2,lift+0.19,side*0.33,0.13,0.06,0.03,0,0,0.05);
+      }
     }
     n++;
   }
-  pigeons.body.count=n; pigeons.wing.count=n*2;
-  pigeons.body.instanceMatrix.needsUpdate=pigeons.wing.instanceMatrix.needsUpdate=true;
+  const P=pigeons.parts;
+  for(const key in P){ const m=P[key]; m.count=key==="leg"||key==="eye"||key==="wing"||key==="bar"?n*2:n; m.instanceMatrix.needsUpdate=true; }
 }
 const onFootNow=()=>!!G.onFoot;
 // Biciclette: modellate in metri (ruota 0,34 m, ciclista alto 1,75 m) e poi scalate come le persone (PERSON_K).
@@ -2150,13 +2229,35 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 },
     uGrain: { value: 0.03 }, uVignette: { value: 0.4 }, uAberr: { value: 0.0012 }, uNight: { value: 0 }, uRain: { value: 0 },
-    uDrops: { value: 0 }, uWipe: { value: -1 }, uWipeRate: { value: 6 }, uAspect: { value: 1.6 }, uFlash: { value: 0 },
+    uDrops: { value: 0 }, uWipe: { value: -1 }, uWipeRate: { value: 6 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, uFxaa: { value: 1 },
   },
   vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uGrain, uVignette, uAberr, uNight, uRain;
-    uniform float uDrops, uWipe, uWipeRate, uAspect, uFlash;
+    uniform float uDrops, uWipe, uWipeRate, uAspect, uFlash, uFxaa;
+    uniform vec2 uTexel;
     varying vec2 vUv;
+    float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+    // FXAA leggero: sfuma solo i bordi ad alto contrasto lungo la loro direzione.
+    vec3 fxaa(vec2 uv){
+      vec3 rgbM = texture2D(tDiffuse, uv).rgb;
+      if (uFxaa < 0.5) return rgbM;
+      vec3 rgbNW = texture2D(tDiffuse, uv + vec2(-1.0, -1.0) * uTexel).rgb;
+      vec3 rgbNE = texture2D(tDiffuse, uv + vec2(1.0, -1.0) * uTexel).rgb;
+      vec3 rgbSW = texture2D(tDiffuse, uv + vec2(-1.0, 1.0) * uTexel).rgb;
+      vec3 rgbSE = texture2D(tDiffuse, uv + vec2(1.0, 1.0) * uTexel).rgb;
+      float lM = luma(rgbM), lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE);
+      float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      if (lMax - lMin < max(0.04, lMax * 0.12)) return rgbM;
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+      float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+      float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+      dir = clamp(dir * rcp, vec2(-6.0), vec2(6.0)) * uTexel;
+      vec3 a = 0.5 * (texture2D(tDiffuse, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tDiffuse, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+      vec3 b = a * 0.5 + 0.25 * (texture2D(tDiffuse, uv + dir * -0.5).rgb + texture2D(tDiffuse, uv + dir * 0.5).rgb);
+      float lB = luma(b);
+      return (lB < lMin || lB > lMax) ? a : b;
+    }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float dropHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     void main(){
@@ -2173,7 +2274,7 @@ const GradeShader = {
         }
         col = acc / 5.0;
       } else {
-        col = texture2D(tDiffuse, vUv).rgb;
+        col = fxaa(vUv);
       }
       // Aberrazione cromatica leggera ai bordi.
       float edge = smoothstep(0.04, 0.3, r2);
@@ -2237,6 +2338,10 @@ const GradeShader = {
       col = mix(vec3(l), col, 1.1 - 0.04 * uNight + 0.16 * uRain);
       col = mix(col, vec3(l), 0.12 * uRain);
       col = (col - 0.5) * (1.0 + 0.1 * uRain) + 0.5;
+      // Curva a S leggera e toni separati: luci calde, ombre fredde (meno di notte e con la pioggia).
+      float lc = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(col, col * col * (3.0 - 2.0 * min(col, vec3(1.0))), 0.22);
+      col += (vec3(0.018, 0.010, -0.012) * smoothstep(0.35, 1.0, lc) + vec3(-0.012, 0.0, 0.020) * (1.0 - smoothstep(0.0, 0.35, lc))) * (1.0 - 0.5 * uNight) * (1.0 - 0.6 * uRain);
       col *= mix(mix(vec3(1.025, 1.0, 0.975), vec3(0.97, 0.995, 1.05), uNight), vec3(0.95, 1.0, 1.07), uRain * 0.6);
       // Lampo: schiarisce tutta la scena, più al centro.
       col += vec3(0.62, 0.72, 0.96) * uFlash * (0.35 + 0.45 * (1.0 - smoothstep(0.0, 0.5, r2)));
@@ -2298,6 +2403,7 @@ function initPost() {
     composer.addPass(bloomPass);
     gradePass = new ShaderPass(GradeShader);
     gradePass.uniforms.uGrain.value = Q.grain;
+    gradePass.uniforms.uTexel.value.set(1 / Math.max(1, innerWidth * Q.pixelRatio), 1 / Math.max(1, innerHeight * Q.pixelRatio));
     composer.addPass(gradePass);
     composer.addPass(new OutputPass());
     if (gradeOverlay) gradeOverlay.style.display = "none";
@@ -2960,7 +3066,7 @@ function resize() {
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   fitPixelRatio(); renderer.setPixelRatio(Q.pixelRatio); renderer.setSize(innerWidth,innerHeight);
-  if (composer) { composer.setPixelRatio(Q.pixelRatio); composer.setSize(innerWidth, innerHeight); }
+  if (composer) { composer.setPixelRatio(Q.pixelRatio); composer.setSize(innerWidth, innerHeight); if (gradePass) gradePass.uniforms.uTexel.value.set(1 / Math.max(1, innerWidth * Q.pixelRatio), 1 / Math.max(1, innerHeight * Q.pixelRatio)); }
   resizeReflection();
   splashMat.uniforms.uScale.value = innerHeight * Q.pixelRatio * 0.9;
 }
@@ -3038,6 +3144,15 @@ renderer.setAnimationLoop(()=>{
     }
     if(dmgT>0.8 && Math.random()<dt*2) fx.emitSparks(p.x+Math.cos(p.angle)*9,4+(p.lift||0),p.y+Math.sin(p.angle)*9,4,0,0,30);
   }
+  // Fumo dalle gomme (derapata, frenata forte) e polvere fuori strada; scintille quando parte la spinta in uscita di derapata.
+  if(!onFoot && G.state==="playing") {
+    const ca=Math.cos(p.angle), sa=Math.sin(p.angle), y0=1.4+(p.lift||0);
+    const emit=(key,rate,fn)=>{ fxAcc[key]+=dt*rate; while(fxAcc[key]>1){ fxAcc[key]-=1; fn(); } };
+    if(p.fxDrift) emit("d",46,()=>{ const sd=Math.random()<0.5?-1:1; fx.emitSmoke(p.x-ca*7-sa*sd*4,y0,p.y-sa*7+ca*sd*4,{size:2.8,grow:3.4,life:0.9,up:5,spread:9,color:"#d9d9dc",opacity:0.5}); });
+    if(p.fxBrake) emit("b",26,()=>{ const sd=Math.random()<0.5?-1:1; fx.emitSmoke(p.x+ca*6-sa*sd*4,y0,p.y+sa*6+ca*sd*4,{size:2.4,grow:3,life:0.8,up:4,spread:7,color:"#e2e2e4",opacity:0.42}); });
+    if(p.fxDust) emit("u",22,()=>{ const sd=Math.random()<0.5?-1:1; fx.emitSmoke(p.x-ca*7-sa*sd*4,y0,p.y-sa*7+ca*sd*4,{size:2.6,grow:3.6,life:1.0,up:6,spread:10,color:"#a69172",opacity:0.4}); });
+    if(p.boostT>0.45) fx.emitSparks(p.x-ca*9,3+(p.lift||0),p.y-sa*9,3,-ca,-sa,40);
+  }
   updateSkids();
   taxi.userData.brakeMat.emissiveIntensity=T._debug.input?.down?2:0.25;
   const rivals=G.rivals.filter(r=>!r.hidden);
@@ -3070,13 +3185,13 @@ renderer.setAnimationLoop(()=>{
     const lookIn=p.steer*0.2*Math.min(1,p.speed/70);
     cameraYaw=snap?p.angle:cameraYaw+Math.atan2(Math.sin(yawDelta+lookIn),Math.cos(yawDelta+lookIn))*(1-Math.exp(-4.2*dt));
     const forward=new THREE.Vector3(Math.cos(cameraYaw),0,Math.sin(cameraYaw));
-    const focusGoal=new THREE.Vector3(p.x,5+bl,p.y).addScaledVector(forward,cameraMode===0?23:cameraMode===1?15:0);
+    const focusGoal=new THREE.Vector3(p.x,5+bl,p.y).addScaledVector(forward,cameraMode===0?13:cameraMode===1?10:0);
     if(snap) cameraFocus.copy(focusGoal);
     else cameraFocus.lerp(focusGoal,1-Math.exp(-12*dt));
     if(cameraMode===1) {
-      cameraGoal.set(p.x,14+bl+Math.min(p.speed/120,2),p.y).addScaledVector(forward,-30-Math.min(p.speed*0.02,5));
+      cameraGoal.set(p.x,9+bl+Math.min(p.speed/120,1.5),p.y).addScaledVector(forward,-16-Math.min(p.speed*0.02,3));
     } else if(chase) {
-      cameraGoal.set(p.x,30+bl+Math.min(p.speed/60,5),p.y).addScaledVector(forward,-64-Math.min(p.speed*0.025,8));
+      cameraGoal.set(p.x,15+bl+Math.min(p.speed/60,3),p.y).addScaledVector(forward,-30-Math.min(p.speed*0.025,5));
     } else cameraGoal.set(p.x+170,260+bl,p.y-210);
     // Sotto un sovrappasso la camera resta sotto la soletta.
     if(cameraMode!==2 && levels.tunnelAt(p.x,p.y)) cameraGoal.y=Math.min(cameraGoal.y,13.5+bl);
@@ -3102,7 +3217,7 @@ renderer.setAnimationLoop(()=>{
     // Scossa negli urti.
     const jolt=Math.min(6,G.camera.shake||0);
     if(jolt>0.2 && G.state==="playing") { camera.position.x+=(Math.random()-0.5)*jolt*0.5; camera.position.y+=(Math.random()-0.5)*jolt*0.35; camera.position.z+=(Math.random()-0.5)*jolt*0.5; }
-    camera.fov=chase?58+Math.min(p.speed/65,5):55;
+    camera.fov=(chase?58+Math.min(p.speed/65,5):55)+(p.boostT||0)*6;
     camera.updateProjectionMatrix();
     // Quota del terreno sotto il taxi: la camera sale e scende con il colle.
     cameraLift=Terrain.heightAt(p.x,p.y);

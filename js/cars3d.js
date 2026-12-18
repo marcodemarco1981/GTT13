@@ -5,6 +5,7 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
@@ -104,6 +105,15 @@ function paintable(material, geometry, length) {
 const shadowed = m => { m.castShadow = true; m.receiveShadow = true; return m; };
 const tinted = new Map();
 function put({ group, kind, color, hide, variant }) {
+  if (EXTRA[kind]) {
+    const geo = extraGeometry(kind, color);
+    if (!geo) return;
+    hide.visible = false;
+    const m = shadowed(new THREE.Mesh(geo, carMaterial));
+    const holder = new THREE.Group(); holder.rotation.y = Math.PI / 2 * (EXTRA[kind].flip ? -1 : 1); holder.position.y = -0.5; holder.add(m);
+    group.add(holder);
+    return;
+  }
   const names = KINDS[kind];
   if (!names) return;
   const name = names[variant % names.length], car = cars.get(name);
@@ -138,9 +148,74 @@ export function dressCar(group, kind, color, hide, variant = 0) {
 export function parkedGeometry(name) {
   return cars.has(name) ? cars.get(name).low.clone().rotateY(Math.PI / 2) : null;
 }
+// Veicoli aggiuntivi (Rgsdev, CC0): pezzi con colori per vertice fusi in un'unica mesh, un solo draw call a veicolo.
+// len = lunghezza di gioco (unità, come le auto del kit); flip = muso verso -z nel modello originale.
+const EXTRA = {
+  bus: { file: "bus", len: 40 }, truck: { file: "truck", len: 27 }, ambulance: { file: "ambulance", len: 24 }, fire: { file: "firetruck", len: 34 },
+  suv: { file: "suv", len: 21, paint: true }, hatch: { file: "hatchback", len: 19, paint: true }, pickup: { file: "pickup", len: 21, paint: true },
+  sports: { file: "sports", len: 20, paint: true }, sedan2: { file: "sedan", len: 21, paint: true }, van2: { file: "van", len: 24, paint: true },
+};
+const extras = new Map(), extraPaint = new Map();
+async function loadExtra(kind, base) {
+  const def = EXTRA[kind], gltf = await loader.loadAsync(base + def.file + ".glb");
+  gltf.scene.updateMatrixWorld(true);
+  const geos = [], tally = new Map();
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, body = /^body/i.test(o.material.name || "") && !/black|white/i.test(o.material.name);
+    const col = new Float32Array(n * 3), flag = new Float32Array(n);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; flag[i] = body ? 1 : 0; }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(flag, 1));
+    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "body"].includes(k)) g.deleteAttribute(k);
+    geos.push(g.index ? g.toNonIndexed() : g);
+  });
+  let geo = mergeGeometries(geos);
+  // Ombreggiatura morbida sulle superfici curve, spigoli netti oltre ~50°: niente effetto "scatola".
+  geo = toCreasedNormals(geo, 0.9);
+  geo.computeBoundingBox();
+  const box = geo.boundingBox, k = def.len / (box.max.z - box.min.z);
+  geo.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2).scale(k, k, k);
+  geo.computeBoundingBox();
+  // Dettagli aggiunti: fari, fanali, targhe e specchietti (il muso è verso +z).
+  const bb = geo.boundingBox, W = bb.max.x - bb.min.x, H = bb.max.y, zf = bb.max.z, zr = bb.min.z, L = zf - zr, add = [];
+  const part = (w, h, d, x, y, z, rgb, body = 0) => {
+    let g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    g.translate(x, y, z);
+    for (const key of Object.keys(g.attributes)) if (!["position", "normal"].includes(key)) g.deleteAttribute(key);
+    const n = g.getAttribute("position").count, col = new Float32Array(n * 3), fl = new Float32Array(n);
+    for (let i = 0; i < n; i++) { col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2]; fl[i] = body; }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(fl, 1));
+    add.push(g);
+  };
+  const big = kind === "bus" || kind === "truck" || kind === "fire", ly = H * (big ? 0.2 : 0.33);
+  for (const sx of [-1, 1]) {
+    part(W * 0.17, H * 0.09, 0.5, sx * W * 0.3, ly, zf - 0.1, [1.5, 1.4, 1.1]);       // faro
+    part(W * 0.15, H * 0.08, 0.5, sx * W * 0.32, ly + 0.1, zr + 0.1, [1.2, 0.08, 0.08]); // fanale
+    part(0.5, 0.45, 0.65, sx * (W / 2 + 0.2), H * (big ? 0.6 : 0.58), zf - L * (big ? 0.12 : 0.3), [0.12, 0.13, 0.15]); // specchietto
+  }
+  part(W * 0.26, H * 0.075, 0.35, 0, H * 0.2, zf - 0.05, [0.92, 0.92, 0.86]);
+  part(W * 0.26, H * 0.075, 0.35, 0, H * 0.2, zr + 0.05, [0.92, 0.92, 0.86]);
+  const merged = mergeGeometries([geo, ...add]);
+  extras.set(kind, merged);
+}
+function extraGeometry(kind, color) {
+  const geo = extras.get(kind);
+  if (!geo || !color || !EXTRA[kind].paint) return geo;
+  const key = kind + color;
+  if (!extraPaint.has(key)) {
+    const g = geo.clone(), c = g.getAttribute("color"), f = g.getAttribute("body"), t = new THREE.Color(color);
+    for (let i = 0; i < c.count; i++) if (f.getX(i) > 0.5) { const hi = Math.max(c.getX(i), c.getY(i), c.getZ(i), 0.35); c.setXYZ(i, t.r * hi * 1.15, t.g * hi * 1.15, t.b * hi * 1.15); }
+    extraPaint.set(key, g);
+  }
+  return extraPaint.get(key);
+}
 export const carsReady = (async () => {
   const base = new URL("../assets/models/reali/", import.meta.url).href;
-  const results = await Promise.allSettled([...new Set(Object.values(KINDS).flat())].map(n => load(n, base)));
+  const xbase = new URL("../assets/models/vehicles/", import.meta.url).href;
+  const [results] = await Promise.all([
+    Promise.allSettled([...new Set(Object.values(KINDS).flat())].map(n => load(n, base))),
+    Promise.allSettled(Object.keys(EXTRA).map(k => loadExtra(k, xbase))).then(r => { for (const x of r) if (x.status === "rejected") console.warn("Veicolo non caricato:", x.reason); }),
+  ]);
   for (const r of results) if (r.status === "rejected") console.warn("Auto non caricata:", r.reason);
   pending.splice(0).forEach(put);
 })();

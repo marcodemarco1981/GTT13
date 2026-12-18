@@ -5,9 +5,10 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { dressPerson, PERSON_K } from "./models3d.js?v=15";
+import { dressPerson, PERSON_K } from "./models3d.js?v=18";
 import { initCrowd } from "./crowd3d.js?v=9";
 import { initStation } from "./station3d.js?v=1";
+import { initGrigliata } from "./grigliata3d.js?v=2";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -1090,6 +1091,7 @@ export function initBars(ctx) {
     errands.update(dt, t, foot);
     updateBrawl(dt);
     station.update(dt, G.onFoot && !foot.inside);
+    grigliata.update(dt, G.onFoot && !foot.inside);
     if (!G.onFoot) {
       if (foot.on || foot.inside) cleanupFoot();
       return;
@@ -1320,6 +1322,7 @@ export function initBars(ctx) {
   }
 
   const station = initStation({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
+  const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
@@ -1328,7 +1331,7 @@ export function initBars(ctx) {
   T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a);
 
   return {
-    crowd, errands, station, BARS, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    crowd, errands, station, grigliata, BARS, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }

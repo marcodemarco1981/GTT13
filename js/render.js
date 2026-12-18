@@ -138,6 +138,17 @@
       x.fill();
       x.strokeStyle = "rgba(50,74,40,0.5)"; x.lineWidth = 1.5; x.stroke();
     }
+    // rogge e canali
+    x.strokeStyle = P.water; x.lineCap = "round"; x.lineJoin = "round";
+    for (const [name, kind, flat] of M.waterways || []) {
+      let inside = false;
+      for (let i = 0; i < flat.length; i += 2) { if (flat[i] >= x0 - 30 && flat[i] <= x1 + 30 && flat[i + 1] >= y0 - 30 && flat[i + 1] <= y1 + 30) { inside = true; break; } }
+      if (!inside) continue;
+      x.lineWidth = /cormor/i.test(name) ? 18 : /ledra|palma|udine/i.test(name) ? 9 : 6;
+      x.beginPath(); x.moveTo(flat[0], flat[1]);
+      for (let i = 2; i < flat.length; i += 2) x.lineTo(flat[i], flat[i + 1]);
+      x.stroke();
+    }
     // acque
     x.fillStyle = P.water; x.strokeStyle = P.waterLight; x.lineWidth = 2;
     for (const flat of M.waters) {
@@ -265,6 +276,13 @@
       x.beginPath(); x.moveTo(flat[0] * sx, flat[1] * sy);
       for (let i = 2; i < flat.length; i += 2) x.lineTo(flat[i] * sx, flat[i + 1] * sy);
       x.closePath(); x.fillStyle = "#1d374a"; x.fill();
+    }
+    x.strokeStyle = "#1d374a"; x.lineCap = "round"; x.lineJoin = "round";
+    for (const [name, kind, flat] of M.waterways || []) {
+      x.lineWidth = Math.max(1.5, (/cormor/i.test(name) ? 18 : /ledra|palma|udine/i.test(name) ? 9 : 6) * sx);
+      x.beginPath(); x.moveTo(flat[0] * sx, flat[1] * sy);
+      for (let i = 2; i < flat.length; i += 2) x.lineTo(flat[i] * sx, flat[i + 1] * sy);
+      x.stroke();
     }
     // ZTL
     x.beginPath(); x.moveTo(M.ztl[0][0] * sx, M.ztl[0][1] * sy);

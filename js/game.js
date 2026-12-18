@@ -753,6 +753,7 @@
       call.kind === "stops" ? 7 : call.story ? hooks.story.delivered(call) : 0;
     const friend = call.dest && /^Casa di Marco/.test(call.dest.name); // l'amico Marco offre il caffè
     if (friend) bonus += 2;
+    if (call.driftStyle && run.collisions === call.collisionStart) bonus += Math.min(2, Math.round(call.driftStyle * 5) / 10); // stile di guida: derapate pulite
     call.bonus = bonus;
 
     const total = Math.round((ride + tip + bonus) * 100) / 100;
@@ -915,7 +916,10 @@
     const offroad = !nr || nr.dist > roadW * 0.5 + 5;
     p.streetName = nr && nr.name ? nr.name : (offroad ? "Fuori strada" : "");
     // Un po' di assistenza in curva evita di entrare negli incroci a piena velocità.
-    const maxS = maxSpeed * (offroad ? PHYS.offMax : 1) * (hb ? 1 : 1 - 0.25 * Math.abs(p.steer));
+    // Derapata "facile": una sterzata decisa a velocità sostenuta (o un colpetto di freno in curva) fa scivolare il taxi in modo controllabile.
+    const softDrift = !hb && !offroad && vf > 85 && G.tipsy <= 0.02 && (Math.abs(p.steer) > 0.82 || (brk && Math.abs(p.steer) > 0.45 && vf > 75));
+    p.slideAmt = (p.slideAmt || 0) + ((softDrift ? 1 : 0) - (p.slideAmt || 0)) * (1 - Math.exp(-dt * (softDrift ? 9 : 5)));
+    const maxS = maxSpeed * (offroad ? PHYS.offMax : 1) * (hb ? 1 : 1 - (0.25 - 0.13 * p.slideAmt) * Math.abs(p.steer));
     if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * dt;
     if (brk) {
       if (input.reverse && !thr) vf -= PHYS.reverseAccel * dt;
@@ -943,13 +947,16 @@
       vs *= Math.exp(-4.5 * dt);
     }
     // sterzo
+    const angle0 = p.angle;
     const steerTarget = (input.left ? -1 : 0) + (input.right ? 1 : 0);
     // Un tocco corregge poco, tenendo premuto lo sterzo arriva in fondo; il rilascio è rapido.
     p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (!steerTarget ? 16 : steerTarget * p.steer < 0 ? 10 : 4.2)));
 
     const sf = clamp(Math.abs(vf) / 55, 0, 1) * (1 - PHYS.turnFall * clamp(Math.abs(vf) / maxSpeed, 0, 1));
     const dir = vf >= 0 ? 1 : -1;
-    if (Math.abs(vf) > 4) p.angle += p.steer * PHYS.turnRate * turnMul * (hb ? 1.3 : 1) * sf * dir * dt;
+    // Sterzo progressivo (piccoli aggiustamenti precisi sul dritto) e meno nervoso a velocità alta.
+    const steerEff = Math.sign(p.steer) * Math.pow(Math.abs(p.steer), 1.25) * (1 - 0.22 * clamp((Math.abs(vf) - 55) / 80, 0, 1));
+    if (Math.abs(vf) > 4) p.angle += steerEff * PHYS.turnRate * turnMul * (hb ? 1.3 : 1 + 0.14 * p.slideAmt) * sf * dir * dt;
     if (dm > 0.15 && Math.abs(vf) > 30) p.angle += (p.pull || 0) * (dm - 0.1) * 0.35 * clamp(vf / 90, -1, 1) * dt;
     // Dopo un bicchiere al bar il taxi ondeggia e perde aderenza: guidare
     // "brilli" non conviene, meglio fare due passi e smaltire.
@@ -965,8 +972,19 @@
       if (Math.abs(off) > Math.PI / 2) off -= Math.sign(off) * Math.PI;
       if (Math.abs(off) < 0.4) p.angle += off * Math.min(1, dt * 2.2);
     }
+    // Recupero dal testacoda: se il muso si gira troppo rispetto alla direzione di marcia, si raddrizza dolcemente.
+    if (assist && !hb && vf > 25) {
+      const beta = Math.atan2(vs, vf), ab = Math.abs(beta);
+      if (ab > 0.7) p.angle += beta * (1 - Math.exp(-dt * (2 + 4 * clamp((ab - 0.7) / 0.7, 0, 1)))) * 0.9;
+    }
+    // Inerzia laterale: quando il muso ruota e le gomme perdono aderenza, la traiettoria non lo segue subito (è questo che produce la scivolata).
+    if (vf > 30) {
+      const kSlip = hb ? 0.55 : p.slideAmt;
+      if (kSlip > 0.02) { const dTh = Math.atan2(Math.sin(p.angle - angle0), Math.cos(p.angle - angle0)); vs -= vf * Math.sin(dTh) * kSlip; }
+    }
     // aderenza laterale
     let grip = hb ? PHYS.gripHand : (offroad ? PHYS.gripOff : PHYS.grip);
+    if (!hb) grip *= 1 - 0.82 * p.slideAmt;
     grip *= gripMul;
     if (G.tipsy > 0.02) grip *= 1 - 0.3 * Math.min(1, G.tipsy);
     vs *= Math.exp(-grip * dt);
@@ -1022,7 +1040,23 @@
     // valori derivati + tracce di derapata
     const spd = Math.hypot(p.vx, p.vy);
     p.speed = spd; p.vf = vf; p.vs = vs;
-    const drifting = (hb && spd > 75) || Math.abs(vs) > 90;
+    p.ctlDrift = p.slideAmt > 0.5 && spd > 60 && Math.abs(vs) > 9;
+    if (p.ctlDrift) p.driftT = (p.driftT || 0) + dt;
+    else if (p.driftT) {
+      // Uscita di curva scattante: più la derapata è stata lunga e pulita, più spinta e più stile.
+      if (p.driftT > 0.45 && !p.crashCd && G.state === "playing") {
+        const boost = Math.min(16, 5 + p.driftT * 5);
+        vf = Math.min(vf + boost, maxSpeed * 1.06);
+        p.vx = Math.cos(p.angle) * vf - Math.sin(p.angle) * vs; p.vy = Math.sin(p.angle) * vf + Math.cos(p.angle) * vs;
+        p.boostT = 0.6; audio.pickupBlip?.();
+        addPop(p.x, p.y - 22, "DERAPATA!", "#ffd447", 11, 1.0);
+        if (call && call.phase === "carrying") call.driftStyle = (call.driftStyle || 0) + Math.min(1.5, p.driftT);
+      }
+      p.driftT = 0;
+    }
+    p.boostT = Math.max(0, (p.boostT || 0) - dt);
+    const drifting = (hb && spd > 75) || Math.abs(vs) > 90 || (p.ctlDrift && Math.abs(vs) > 14);
+    p.fxDrift = drifting && spd > 50; p.fxBrake = brk && vf > 60 && (p.brakeP || 0) > 0.8; p.fxDust = offroad && spd > 28;
     const marking = drifting || (brk && vf > 55 && (p.brakeP || 0) > 0.9) || (Math.abs(p.steer) > 0.93 && spd > 98);
     if (marking && spd > 40) {
       const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
@@ -1399,7 +1433,7 @@
       }
     } else if (call.phase === "carrying") {
       call.rideTime = (call.rideTime || 0) + dt;
-      if (p.drifting || p.speed > 150) call.roughTime = (call.roughTime || 0) + dt;
+      if ((p.drifting && !p.ctlDrift) || p.speed > 150) call.roughTime = (call.roughTime || 0) + dt;
       // tassametro: sale con la distanza percorsa con il passeggero a bordo
       call.travel += p.speed * dt;
       call.meter = (call.travel / 1000) * RATE_PER_1000;

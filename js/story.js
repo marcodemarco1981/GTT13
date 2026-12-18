@@ -35,6 +35,24 @@
     { name: "Signora Ines", call: "mio marito è ricoverato e gli porto il pigiama.", aboard: "Senza scossoni, che ho anche il brodo nella borsa.", win: "Il brodo è salvo. Grazie di cuore." },
     { name: "Signora Delfina", call: "mi fa male l'anca, non riesco a camminare.", aboard: "Piano, piano. L'anca sente ogni buca.", win: "Mi ha trattata come una regina." },
   ];
+  // Missioni goliardiche: cliente brillo di notte, prosecco per Mattia, grigliata da Marco.
+  const ENOTECA = "Eurospar Udine Est", MATTIA_AT = "Laipacco", MARCO_AT = "Casa di Marco";
+  const DRUNKS = [
+    { name: "Gigi", call: "Taaassista! Ho bevuto tre spritz, due bianchi e un coso verde che non so cos'era. Mi porta a casa?", aboard: "Sono sobrio, eh! Sobrio come un bambino. Un bambino di un bar." },
+    { name: "Franca", call: "Ho perso una scarpa e il fidanzato, nell'ordine. Mi venga a prendere, presto!", aboard: "Lei ha una faccia onesta. Anzi due. Ne vedo due." },
+    { name: "Toni", call: "Il mio amico dorme nel cassonetto ma io sono lucidissimo. Mi carica?", aboard: "Non faccia curve, che la strada gira." },
+    { name: "Beppino", call: "Sono uscito per un aperitivo e sono le tre. Qualcuno mi ha fregato il tempo!", aboard: "Mi voglio bene, sa? Anche alla sua macchina." },
+  ];
+  const DRUNK_CHAT = [
+    "Lo sa che ho baciato un lampione? Mi ha ascoltato più della mia ex.",
+    "Se canto lei mi accompagna, vero? Che tanto stono pure da sobrio.",
+    "Il Ledra a quest'ora sembra Venezia. Mi porta in gondola?",
+    "Ho fame! Hanno aperto le salsicce? Mi basta anche una cosa che muove la coda.",
+    "Mi sa che ho dimenticato il portafoglio. O la dignità. Una delle due.",
+    "Ma lei è vero o è un taxi che ho bevuto?",
+    "BRRAAP! Scusi, era il terzo spritz che saluta.",
+  ];
+  const CRACKS = ["Clink! Una bottiglia di prosecco è andata. Mattia piangerà.", "Splash! Il prosecco ha deciso di fare il bagno nel sedile.", "Crack! Una bollicina in meno nel mondo."];
   let done = 0;
   try { done = Math.max(0, Number(localStorage.getItem(KEY)) || 0); } catch (e) { /* salvataggio non disponibile */ }
 
@@ -69,9 +87,43 @@
     return { pickup, dest };
   }
 
+  function offerGrigliata(run) {
+    const pickup = loc(MATTIA_AT), dest = T._debug.M.locs.find((l) => l.name.indexOf(MARCO_AT) === 0);
+    if (!pickup || !dest) { run.sideState = 2; return null; }
+    clear();
+    job = { side: "grigliata", run, bottles: run.bottles || 0, seen: run.collisions, cd: 0 };
+    show("Grigliata da Marco", "Mattia: passa a prendermi a " + MATTIA_AT + ", si va da Marco: grigliata! " + (job.bottles ? "Porto il prosecco." : "Porto un cartone di bianco, vabbè."));
+    return { pickup, dest };
+  }
+  function offerProsecco(run) {
+    if (run.sideDone || run.fares < (run.sideAt ?? 3)) return null;
+    const pickup = loc(ENOTECA), dest = loc(MATTIA_AT);
+    if (!pickup || !dest) return null;
+    run.sideDone = true;
+    clear();
+    job = { side: "prosecco", run, bottles: 6, seen: run.collisions, cd: 0 };
+    show("Prosecco per Mattia", "Mattia: passa dall'Eurospar a prendere sei bottiglie di prosecco, che stasera si sbraca! Portamele a Laipacco e non rompere niente.");
+    return { pickup, dest };
+  }
+  function offerDrunk(run) {
+    if (!run.shift || !run.shift.night || run.fares < (run.drunkAt ?? 2)) return null;
+    const M = T._debug.M, bars = ["Piazza San Cristoforo", "Via Mercatovecchio", "Piazza XX Settembre", "Piazza Primo Maggio", "Teatro Nuovo", "Piazza Matteotti"]
+      .map(loc).filter(Boolean);
+    if (!bars.length) return null;
+    const pickup = bars[(Math.random() * bars.length) | 0], dest = T._debug.chooseDestLoc(pickup);
+    if (!dest) return null;
+    const who = DRUNKS[(run.drunkSerial = (run.drunkSerial ?? (Math.random() * DRUNKS.length) | 0) + 1) % DRUNKS.length];
+    run.drunkAt = run.fares + 4;
+    clear();
+    job = { drunk: who, run, nausea: 0, time: 0, chat: 9, seen: run.collisions, changed: false, req: null, reqDone: false };
+    show(who.name + " · cliente brillo", who.name + ": " + who.call);
+    return { pickup, dest, M };
+  }
+
   function next(run) {
     if (run.practice) return null;
-    if (done >= CHAPTERS.length || run.fares < (run.storyAt ?? 1)) return nonna(run);
+    if (run.sideState === 1) { const g = offerGrigliata(run); run.sideState = 2; if (g) return g; }
+    if (done >= CHAPTERS.length || run.fares < (run.storyAt ?? 1)) return offerProsecco(run) || offerDrunk(run) || nonna(run);
     const ch = CHAPTERS[done], pickup = loc(ch.from), dest = loc(ch.to);
     if (!pickup || !dest) return null;
     clear();
@@ -87,6 +139,17 @@
     if (job.nonna) {
       show(job.nonna.name, job.nonna.name + ": " + job.nonna.aboard);
       job.on = true; job.rough = 0; job.collisions = job.seen = G.run.collisions;
+      return;
+    }
+    if (job.side) {
+      job.on = true; job.seen = G.run.collisions;
+      show(job.side === "prosecco" ? "Bottiglie caricate" : "Mattia a bordo",
+        job.side === "prosecco" ? "Cassa di prosecco a bordo: sei bottiglie. Dolcezza in curva e frenate!" : "Mattia: " + (job.bottles ? "Ho il prosecco, guida piano che stasera brindo!" : "Andiamo, che il cartone si scalda."));
+      return;
+    }
+    if (job.drunk) {
+      job.on = true; job.seen = G.run.collisions;
+      show(job.drunk.name, job.drunk.name + ": " + job.drunk.aboard);
       return;
     }
     const ch = job.ch;
@@ -136,6 +199,33 @@
       clear();
       return gentle ? 16 : 8;
     }
+    if (job.side === "prosecco") {
+      const b = job.bottles, G = T._debug.G;
+      G.run.bottles = b; G.run.sideState = 1;
+      T.changeRep(b >= 5 ? 4 : b ? 1 : -2);
+      show(b ? "Prosecco consegnato" : "Cassa vuota",
+        b === 6 ? "Mattia: Sei su sei! Sei un mito. Stasera grigliata da Marco, vieni anche tu!"
+        : b ? "Mattia: Ne mancano " + (6 - b) + "… hai fatto il bagno nel prosecco? Vabbè, stasera si beve lo stesso."
+        : "Mattia: Mi porti una cassa di vetri rotti? Grazie, eh. Almeno il cartone c'è.");
+      clear();
+      return Math.round(b * 2.5 * 10) / 10;
+    }
+    if (job.side === "grigliata") {
+      const b = job.bottles, G = T._debug.G;
+      G.grigliata = G.run;
+      T.changeRep(5);
+      show("Grigliata da Marco", "Marco: Ecco il tassista! Salsiccia? Il prosecco è " + (b ? "già in fresco" : "finito prima di cominciare") + ". Scendi, che si mangia!");
+      clear();
+      return 4 + Math.round(b * 1.5 * 10) / 10;
+    }
+    if (job.drunk) {
+      const j = job, base = j.vomit ? 0 : 5 + (j.relief ? 3 : 0) + (j.nausea < 30 ? 3 : 0);
+      T.changeRep(j.vomit ? -2 : 4);
+      show(j.drunk.name + (j.vomit ? " · sedili da lavare" : " · arrivato"),
+        j.drunk.name + ": " + (j.vomit ? "Mi spiace per prima… sono stato benissimo! Tenga, per la pulizia." : j.relief ? "Lei è un santo. Un santo con il tassametro. Mancia da ubriaco!" : "Ho il portafoglio! No, era il biglietto del parcheggio. Mancia da sbronzo!"));
+      clear();
+      return base;
+    }
     const ch = job.ch;
     done++;
     try { localStorage.setItem(KEY, String(done)); } catch (e) { /* salvataggio non disponibile */ }
@@ -145,12 +235,70 @@
     return ch.reward;
   }
 
+  function breakBottles(n) {
+    if (!job.bottles) return;
+    job.bottles = Math.max(0, job.bottles - n); job.cd = 1.6;
+    show("Bottiglie", CRACKS[(Math.random() * CRACKS.length) | 0]);
+  }
+
+  function vomit() {
+    const run = T._debug.G.run;
+    job.vomit = true; job.nausea = 0; job.req = null;
+    run.fines = Math.round((run.fines + 6) * 100) / 100;
+    T.changeRep(-2);
+    show("🤮 Blaaargh!", job.drunk.name + ": Scusi… blaaargh. Mi son vomitato anche l'anima. Pulizia sedili: 6 €.");
+  }
+
+  function drunkTick(dt, G, p, call) {
+    const j = job; j.time += dt; j.chat -= dt;
+    const harsh = p.drifting || (p.brakeP > 0.9 && p.speed > 55);
+    if (G.run.collisions > j.seen) { j.seen = G.run.collisions; j.nausea += 45; }
+    j.nausea = harsh ? j.nausea + dt * 34 : Math.max(0, j.nausea - dt * 3);
+    if (j.nausea >= 100) vomit();
+    if (j.chat <= 0 && !j.req) { j.chat = 11 + Math.random() * 6; show(j.drunk.name, j.drunk.name + ": " + DRUNK_CHAT[(Math.random() * DRUNK_CHAT.length) | 0]); }
+    // A metà corsa cambia idea sulla destinazione.
+    if (!j.changed && j.time > 16 && call.phase === "carrying") {
+      j.changed = true;
+      const M = T._debug.M, c = M.locs.filter((l) => l.id !== call.dest.id && Math.hypot(l.x - p.x, l.y - p.y) > 700 && Math.hypot(l.x - p.x, l.y - p.y) < 2600)
+        .sort(() => Math.random() - 0.5).slice(0, 6).find((l) => M.routeTo(p.x, p.y, l.node));
+      if (c) {
+        call.dest = c; call.stops = [c]; call.leg = 0; G.routeT = 0; T._debug.recomputeRoute();
+        show(j.drunk.name + " cambia idea", j.drunk.name + ": Aspetti! Non a casa, mi porti a " + c.name + ", che lì mi aspetta un amico. O un cane. Boh.");
+      }
+    }
+    // Richiesta di sosta d'urgenza.
+    if (!j.reqDone && j.time > 34 && !j.req && call.phase === "carrying") {
+      j.req = { t: 12, still: 0 }; j.reqDone = true;
+      show("Fermati!", j.drunk.name + ": Si fermi subito! Devo scaricare l'acqua o la scarico qui dentro!");
+    }
+    if (j.req) {
+      j.req.t -= dt;
+      j.req.still = p.speed < 7 ? j.req.still + dt : 0;
+      if (j.req.still > 1.4) {
+        j.relief = true; j.req = null; T.changeRep(2);
+        show("Sollievo", j.drunk.name + ": Ahhh… che sollievo! Lei è un angelo con l'indicatore di direzione.");
+      } else if (j.req.t <= 0) vomit();
+    }
+    chip.textContent = j.drunk.name + " · stomaco " + (j.nausea > 66 ? "verde 🤢" : j.nausea > 33 ? "ballerino" : "tranquillo") + (j.req ? " · FERMATI! " + Math.ceil(j.req.t) + " s" : "");
+    chip.classList.toggle("hidden", G.state !== "playing" || G.onFoot);
+  }
+
   function tick(dt) {
     const G = T._debug.G, p = G.player, call = G.call;
     if (cardTimer > 0 && (cardTimer -= dt) <= 0) card.classList.add("hidden");
     if (!job) return;
     if (G.run !== job.run || !call || call.phase === "lost" || call.phase === "delivered") { clear(); return; }
     if (!job.on) return;
+    if (job.side) {
+      job.cd -= dt;
+      const hard = p.brakeP > 0.9 && p.speed > 55;
+      if (G.run.collisions > job.seen) { job.seen = G.run.collisions; breakBottles(2); }
+      else if (job.cd <= 0 && job.bottles && (p.drifting || hard)) breakBottles(1);
+      chip.textContent = (job.side === "prosecco" ? "Prosecco" : "Grigliata") + " · 🍾 " + job.bottles + (job.side === "prosecco" ? "/6" : "") + (job.bottles ? " · piano!" : " · tutto rotto");
+      chip.classList.toggle("hidden", G.state !== "playing" || G.onFoot);
+      return;
+    }
+    if (job.drunk) { drunkTick(dt, G, p, call); return; }
     if (job.nonna) {
       // Guida dolce: niente derapate, poca velocità e nessun urto.
       if (p.drifting || p.speed > 92) job.rough += dt;

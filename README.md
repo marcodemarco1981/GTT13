@@ -496,3 +496,43 @@ python3 tools/osm/bake_map.py
 - **Via Roma**: ~75 negozi di quartiere sulle facciate dei due lati (macelleria halal, alimentari bengalesi e nordafricani, kebab, phone center e money transfer, pasticceria, spezie, barbiere, ristorante pakistano, internet point, gioielli…), con insegna colorata, vetrina, tendina e cassette di merce. Di notte le vetrine si accendono.
 - **Stazione**: quando passi a piedi vicino a chi bazzica la zona, si fa avanti con una battuta (spacciatori e prostitute, solo a parole, ogni 40 s per persona). Si rifiuta proseguendo.
 - Rissa del Manhattan: la battuta ora è «Cosa cazzo guardi, tassista?».
+
+- Camera più vicina al taxi: inseguimento 64→42 di distanza e 30→21 di altezza; ravvicinata 30→22 e 14→11 (punto di mira più vicino).
+
+- Camera ancora più vicina: inseguimento 30 di distanza e 15 di altezza; ravvicinata 16 e 9.
+
+## Grafica
+- Grading: curva a S leggera e toni separati (luci calde, ombre fredde; meno di notte e con la pioggia).
+- Antialiasing: FXAA leggero nel passaggio di post-processing (solo i bordi a forte contrasto), oltre all'MSAA già presente; attivo dove il post-processing è attivo (high/medium).
+- Asfalto: texture 256 con toppe, macchie d'olio e crepe.
+- Edifici: 9 colori d'intonaco in più (21 in tutto). Alberi: 3 verdi in più (anche autunnale), scelti per albero e con il dondolio del vento. Auto parcheggiate: 5 colori in più.
+
+## Edifici più vari, Ledra e rogge, piccioni nuovi
+- **Edifici**: per ogni edificio una variante di finestre (architravi chiari o caldi, cornici scure, fioriere con fiori); cantonali a bugnato agli spigoli di alcuni edifici tradizionali; parapetto sul tetto piano, impianti e pannelli solari sui moderni, condizionatori e frangisole sulle facciate moderne.
+- **Rogge e canali** (nuovo `waterways` in `mapdata.js`, da `fetch_osm.py`/`bake_map.py`): Canale Ledra (e rami di Castions e Santa Maria), Roggia di Udine, Roggia di Palma, Milleacque, Passons, Torrente Cormor. Disegnati in 3D come nastri d'acqua con sponda in pietra sotto strade e marciapiedi (dove le incrociano sembrano tombati) e sulle mappe 2D come linee blu.
+- **Piccioni**: modello nuovo, in scala reale (circa 30 cm): corpo, testa con occhio arancio, becco, collo cangiante verde-viola, coda con groppone bianco, zampe rosa che camminano, ali chiuse a terra e battenti in volo; ora si alzano anche quando ti avvicini a piedi.
+
+## Nuovi veicoli nel traffico
+- 11 veicoli low-poly di **Rgsdev** (CC0, [OpenGameArt](https://opengameart.org/content/free-low-poly-vehicles-pack)), convertiti da FBX a GLB e messi in `assets/models/vehicles/`: autobus, camion, ambulanza, camion dei pompieri, furgone, SUV, utilitaria, pickup, berlina, sportiva e taxi (questi ultimi due non ancora usati).
+- Caricati in `cars3d.js` come un'unica mesh a colori per vertice (un draw call a veicolo); SUV, utilitaria, pickup e sportiva vengono ridipinti con i colori del traffico. Nel traffico: bus e camion solo sulle strade larghe, ambulanza e pompieri rari. Se un modello non carica restano le forme costruite a mano.
+- Non usati: Street Pack di Quaternius (lampioni e semafori in OBJ) e il pacchetto di Daniel Quevedo, per ora.
+
+- Veicoli Rgsdev: tengono le normali del modello (ombreggiatura morbida, non più a facce piatte).
+
+- Veicoli Rgsdev affinati al caricamento: normali "a spigolo" (morbide sulle curve, nette oltre ~50°), fari, fanali rossi, targhe e specchietti aggiunti.
+
+- Guida: sterzo progressivo e meno nervoso ad alta velocità; derapata facile (sterzata decisa o colpetto di freno in curva) con spinta e "DERAPATA!" in uscita e piccolo bonus mancia se pulita; recupero dal testacoda (con AIUTO STERZO); fumo gomme in derapata/frenata, polvere fuori strada, scintille e FOV più largo nella spinta.
+
+- Menu: pannello vetro con bordo neon, pulsanti in tinta con la locandina (rosa/ambra), GIOCA grande con bagliore, animazioni di ingresso e hover (disattivate con "riduci movimento"), solo CSS, menu sempre muto.
+
+- Locandina del menu sostituita con la versione HQ 1536x1680 (JPG ricompresso, ~1,3 MB).
+
+- Menu: locandina più grande con zoom lento e parallasse del mouse (spenta su touch e con "riduci movimento"), pannello sovrapposto; su telefono in orizzontale locandina intera a sinistra e pannello compatto a destra.
+
+- Menu stile schermata iniziale: illustrazione a tutto schermo (icons/menu-bg.jpg) con zoom lento e parallasse, logo (icons/menu-logo.png) in alto a sinistra, voci grandi a sinistra con barra rosa-ambra sulla selezionata, navigazione con frecce su/giù e Invio, comandi audio/2D in basso a destra. La vecchia locandina icons/cover.jpg non è più usata.
+
+- Menu di pausa con la stessa grafica del menu principale: logo, voci grandi a sinistra con barra rosa-ambra, frecce su/giù + Invio, selettori Meteo/Qualità compatti, sfondo di gioco sfocato.
+
+- Turni, Officina, Come si gioca e Fine turno con la grafica del menu: pannelli vetro scuro con bordo rosa, titoli in stile Impact, carte e pulsanti arrotondati, fondo con la locandina sfocata.
+
+- Missioni goliardiche (js/story.js, js/grigliata3d.js): **cliente brillo** nei turni notturni (stomaco: derapate/frenate/urti lo fanno vomitare, −€6 e −reputazione; a metà corsa cambia destinazione; chiede una sosta d'urgenza; mancia da sbronzo se va tutto bene); **Prosecco per Mattia** (Eurospar Udine Est → Laipacco, 6 bottiglie che si rompono con urti, derapate e frenate brusche, €2,5 a bottiglia); **Grigliata da Marco** (Mattia a Laipacco → Casa di Marco; la scena si anima con griglia, fumo, tavolo, invitati e battute a piedi). Il prosecco è offerto una volta per turno dopo la 3ª corsa; la grigliata segue subito dopo.

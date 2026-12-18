@@ -416,7 +416,7 @@
   }
 
   window.GameMap = {
-    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters,
+    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters, waterways: D.waterways || [],
     ztl: D.ztl, gates: D.gates, locs,
     nodeX, nodeY, N,
     nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,

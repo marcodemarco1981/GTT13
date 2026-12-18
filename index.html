@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <title>TAXI UDINE — Turni in città</title>
-  <link rel="stylesheet" href="css/style.css?v=8d-18">
+  <link rel="stylesheet" href="css/style.css?v=8d-31">
   <script type="importmap">
     { "imports": { "three": "./js/vendor/three/three.module.js" } }
   </script>
@@ -94,6 +94,7 @@
       <section id="screen-menu" class="screen">
         <div class="menu-wrap">
           <h1 class="sr-only">GTT · Tassista a Udine</h1>
+          <img class="menu-logo" src="icons/menu-logo.png" alt="GTT · Tassista a Udine" draggable="false">
           <div class="menu-buttons">
             <button id="btn-play" class="btn btn-primary">GIOCA</button>
             <button id="btn-shifts" class="btn">TURNI</button>
@@ -103,6 +104,7 @@
           <div id="menu-save" class="menu-save"></div>
           <div class="menu-foot">
             <button id="btn-mute" class="btn btn-small" aria-pressed="false">AUDIO: ON</button>
+            <span class="menu-hint">↑ ↓ naviga · Invio seleziona</span>
             <span class="credits">Mappa: © OpenStreetMap contributors (ODbL) · pixel art e audio generati dal gioco</span>
           </div>
         </div>
@@ -179,6 +181,7 @@
       <!-- PAUSA -->
       <section id="screen-pause" class="screen hidden">
         <div class="overlay-card small-card">
+          <img class="menu-logo pause-logo" src="icons/menu-logo.png" alt="GTT · Tassista a Udine" draggable="false">
           <h2>PAUSA</h2>
           <div class="menu-buttons">
             <button id="pause-resume" class="btn btn-primary">RIPRENDI</button>
@@ -224,19 +227,43 @@
     </div>
   </div>
 
-  <script src="js/mapdata.js?v=10"></script>
+  <script src="js/mapdata.js?v=11"></script>
   <script src="js/audio.js?v=11"></script>
   <script src="js/furniture.js?v=4"></script>
   <script src="js/levels.js?v=4"></script>
   <script src="js/rail.js?v=5"></script>
   <script src="js/heights.js?v=5"></script>
   <script src="js/terrain.js?v=2"></script>
-  <script src="js/map.js?v=4"></script>
-  <script src="js/render.js?v=7"></script>
-  <script src="js/game.js?v=34"></script>
-  <script src="js/story.js?v=3"></script>
+  <script src="js/map.js?v=5"></script>
+  <script src="js/render.js?v=8"></script>
+  <script src="js/game.js?v=38"></script>
+  <script src="js/story.js?v=4"></script>
   <script src="js/main.js?v=5"></script>
   <script src="js/touch.js?v=4"></script>
-  <script src="js/view-switch.js?v=87"></script>
+  <script src="js/view-switch.js?v=103"></script>
+  <script>
+  // Parallasse leggera della locandina del menu (solo con mouse, non su touch né con "riduci movimento")
+  (function () {
+    var m = document.getElementById("screen-menu");
+    if (!m) return;
+    var still = matchMedia("(prefers-reduced-motion: reduce)").matches || matchMedia("(pointer: coarse)").matches;
+    // Navigazione da tastiera: frecce su/giù tra le voci, Invio attiva la voce selezionata
+    window.addEventListener("keydown", function (e) {
+      var pz = document.getElementById("screen-pause"), cur = pz && !pz.classList.contains("hidden") ? pz : m;
+      if (cur.classList.contains("hidden") || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      var items = Array.prototype.slice.call(cur.querySelectorAll(".menu-buttons .btn")).filter(function (b) { return b.offsetParent; });
+      if (!items.length) return;
+      var i = items.indexOf(document.activeElement);
+      if (i < 0) i = e.key === "ArrowDown" ? -1 : 0;
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    window.addEventListener("mousemove", function (e) {
+      if (still) return;
+      var x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5;
+      m.style.setProperty("--px", (-x * 16).toFixed(1) + "px"); m.style.setProperty("--py", (-y * 10).toFixed(1) + "px");
+    }, { passive: true });
+  })();
+  </script>
 </body>
 </html>
