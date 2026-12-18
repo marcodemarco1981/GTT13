@@ -7,8 +7,11 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=3";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
-import { initBars } from "./bars3d.js?v=14";
-import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=8";
+import { initRail } from "./rail3d.js?v=1";
+import { initLevels } from "./levels3d.js?v=2";
+import { initSerata } from "./serata3d.js?v=2";
+import { initBars } from "./bars3d.js?v=20";
+import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=9";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -67,15 +70,22 @@ scene.fog = new THREE.FogExp2("#c9d9e4", 0.0009);
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.6, 1800);
 let chase = true, cameraYaw = 0, cameraReady = false;
 const cameraGoal = new THREE.Vector3(), cameraFocus = new THREE.Vector3();
+let cameraLift = 0;
 const cameraRay = new THREE.Raycaster(), occluders = [];
 const viewButton = document.createElement("button");
 viewButton.className = "view-camera";
-viewButton.textContent = "C · CAMERA INSEGUIMENTO";
 document.getElementById("app").append(viewButton);
-function toggleCamera() {
-  chase = !chase; cameraReady = false;
-  viewButton.textContent = chase ? "C · CAMERA INSEGUIMENTO" : "C · CAMERA PANORAMICA";
+// Tre visuali: inseguimento, ravvicinata (dietro il taxi) e panoramica. La scelta resta salvata.
+const CAMERA_NAMES = ["INSEGUIMENTO", "RAVVICINATA", "PANORAMICA"];
+let cameraMode = 0;
+function setCamera(mode, remember) {
+  cameraMode = mode; chase = mode < 2; cameraReady = false;
+  document.documentElement.classList.toggle("cam-near", mode === 1);
+  viewButton.textContent = "C · CAMERA " + CAMERA_NAMES[mode];
+  if (remember) try { localStorage.setItem("taxiUdineCamera", mode); } catch {}
 }
+setCamera(Number(localStorage.getItem("taxiUdineCamera")) === 1 ? 1 : 0);
+function toggleCamera() { setCamera((cameraMode + 1) % 3, true); }
 viewButton.onclick = toggleCamera;
 addEventListener("keydown", e => {
   if (e.code === "KeyC" && !e.repeat && !/INPUT|TEXTAREA/.test(e.target.tagName)) toggleCamera();
@@ -92,6 +102,81 @@ scene.add(sun, sun.target);
 // Riempimento freddo senza ombre: stacca le facciate in ombra e rende meno "piatta" la città.
 const fill = new THREE.DirectionalLight("#9db8d8", 0.32);
 scene.add(fill, fill.target);
+// ---- Rilievo del terreno (colle del Castello) ----
+// Ogni vertice viene sollevato nello shader con la stessa funzione usata dalla fisica,
+// così strade, edifici, auto e persone seguono il colle senza toccare il resto del codice.
+const Terrain = window.Terrain;
+{
+  const decl = Terrain.glsl() + "\nfloat tDh = 0.0;\n";
+  const WORLDPOS = "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\n worldPosition.y += tDh;\n#endif";
+  const patchTerrain = (material, shader) => {
+    const v = shader.vertexShader;
+    if (material.isPointsMaterial || material.isLineBasicMaterial || material.isSpriteMaterial || !v.includes("#include <project_vertex>") || v.includes("hillH(")) return;
+    const tilt = v.includes("#include <normal_vertex>") ? `
+#ifndef FLAT_SHADED
+  { vec2 q = tp.xz; vec2 g = vec2(hillH(q + vec2(4.0, 0.0)) - hillH(q - vec2(4.0, 0.0)), hillH(q + vec2(0.0, 4.0)) - hillH(q - vec2(0.0, 4.0))) / 8.0;
+    vec3 wn = transpose(mat3(viewMatrix)) * vNormal; wn += vec3(-wn.y * g.x, 0.0, -wn.y * g.y); vNormal = normalize(mat3(viewMatrix) * wn); }
+#endif` : "";
+    let out = v.replace("#include <project_vertex>", `#include <project_vertex>
+{ vec4 tp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  tp = instanceMatrix * tp;
+#endif
+  tp = modelMatrix * tp;
+  tDh = hillH(tp.xz);
+  mvPosition.xyz += mat3(viewMatrix) * vec3(0.0, tDh, 0.0);
+  gl_Position = projectionMatrix * mvPosition;${tilt}
+}`);
+    if (out.includes("#include <worldpos_vertex>")) out = out.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n" + WORLDPOS);
+    shader.vertexShader = decl + out;
+  };
+  const defaultCompile = function (shader) { patchTerrain(this, shader); };
+  Object.defineProperty(THREE.Material.prototype, "onBeforeCompile", {
+    configurable: true,
+    get() { return this._terrainCompile || defaultCompile; },
+    set(fn) {
+      const wrapped = function (shader, renderer) { fn.call(this, shader, renderer); patchTerrain(this, shader); };
+      wrapped.toString = () => fn.toString() + "/*rilievo*/";
+      this._terrainCompile = wrapped;
+    },
+  });
+  // Un oggetto sollevato dal colle non va scartato dal controllo di visibilità.
+  const proto = THREE.Frustum.prototype, testSphere = proto.intersectsSphere, lifted = new THREE.Sphere();
+  proto.intersectsSphere = function (s) {
+    const h = Terrain.maxNear(s.center.x, s.center.z, s.radius);
+    if (h <= 0) return testSphere.call(this, s);
+    lifted.center.set(s.center.x, s.center.y + h / 2, s.center.z); lifted.radius = s.radius + h / 2;
+    return testSphere.call(this, lifted);
+  };
+}
+// Divide i triangoli lunghi vicino al colle, perché seguano la curva del terreno.
+function tessellate(geo, maxEdge, near) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  const names = ["position", "normal", "uv"].filter((n) => g.getAttribute(n));
+  const vert = (i) => { const v = []; for (const n of names) { const a = g.getAttribute(n); for (let c = 0; c < a.itemSize; c++) v.push(a.array[i * a.itemSize + c]); } return v; };
+  const mid = (a, b) => a.map((x, i) => (x + b[i]) / 2);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const out = [];
+  const split = (a, b, c, d) => {
+    const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a), m = Math.max(ab, bc, ca);
+    if (d > 12 || m <= maxEdge || !near(a, b, c)) { out.push(a, b, c); return; }
+    if (m === ab) { const n = mid(a, b); split(a, n, c, d + 1); split(n, b, c, d + 1); }
+    else if (m === bc) { const n = mid(b, c); split(a, b, n, d + 1); split(a, n, c, d + 1); }
+    else { const n = mid(c, a); split(a, b, n, d + 1); split(n, b, c, d + 1); }
+  };
+  for (let i = 0; i < g.getAttribute("position").count; i += 3) split(vert(i), vert(i + 1), vert(i + 2), 0);
+  const result = new THREE.BufferGeometry();
+  let at = 0;
+  for (const n of names) {
+    const size = g.getAttribute(n).itemSize, arr = new Float32Array(out.length * size);
+    out.forEach((v, i) => { for (let c = 0; c < size; c++) arr[i * size + c] = v[at + c]; });
+    at += size;
+    result.setAttribute(n, new THREE.BufferAttribute(arr, size));
+  }
+  g.dispose();
+  return result;
+}
+const nearHill = (a, b, c) => Terrain.overlaps(Math.min(a[0], b[0], c[0]), Math.min(a[2], b[2], c[2]), Math.max(a[0], b[0], c[0]), Math.max(a[2], b[2], c[2]));
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, envMapIntensity: 0.7, ...extra });
 // Texture procedurali locali (nessun asset remoto): intonaco, coppi, terreno.
 function proceduralTexture(size, draw, repX = 1, repY = 1) {
@@ -394,17 +479,38 @@ const archGeometry=(()=>{
   g.translate(0,0,-0.5);return g;
 })();
 const leafMat3=mat("#6f8f43",{flatShading:true}),cypressMat=mat("#35573c",{flatShading:true});
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(M.W, M.H), groundMat);
+const groundGeometry = (() => {
+  // Griglia fitta (24 px) intorno al colle e larga altrove.
+  const axis = (size, c, r) => {
+    const lo = Math.max(0, c - r - 24), hi = Math.min(size, c + r + 24), a = [];
+    for (let v = 0; v < lo; v += 240) a.push(v);
+    for (let v = lo; v < hi; v += 24) a.push(v);
+    for (let v = hi; v < size; v += 240) a.push(v);
+    a.push(size); return a;
+  };
+  const hill = Terrain.HILLS[0], xs = axis(M.W, hill.x, hill.rOut), ys = axis(M.H, hill.y, hill.rOut);
+  const geo = new THREE.PlaneGeometry(M.W, M.H, xs.length - 1, ys.length - 1);
+  const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
+  for (let iy = 0, i = 0; iy < ys.length; iy++) for (let ix = 0; ix < xs.length; ix++, i++) {
+    pos.setXYZ(i, xs[ix] - M.W / 2, M.H / 2 - ys[iy], 0);
+    uv.setXY(i, xs[ix] / M.W, 1 - ys[iy] / M.H);
+  }
+  return geo;
+})();
+const ground = new THREE.Mesh(groundGeometry, groundMat);
 ground.rotation.x = -Math.PI / 2; ground.position.set(M.W / 2, -0.6, M.H / 2);
 ground.receiveShadow = true; scene.add(ground);
 // Vignettatura leggera per un look da gioco di guida.
 const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-overlay";document.getElementById("app").append(gradeOverlay);
 {
   const sh = new THREE.Shape(M.ztl.map(([x, y]) => new THREE.Vector2(x, -y)));
-  const centre = new THREE.Mesh(new THREE.ShapeGeometry(sh), porfidoMat);
+  // Il porfido del centro è un'unica forma: va suddiviso dove sale il colle (x locale = x, z = -y locale).
+  const centre = new THREE.Mesh(tessellate(new THREE.ShapeGeometry(sh), 16, (a, b, c) => Terrain.overlaps(Math.min(a[0], b[0], c[0]), -Math.max(a[1], b[1], c[1]), Math.max(a[0], b[0], c[0]), -Math.min(a[1], b[1], c[1]))), porfidoMat);
   centre.rotation.x = -Math.PI / 2; centre.position.y = -0.38; centre.receiveShadow = true; scene.add(centre);
 }
 const city = new THREE.Group(); scene.add(city);
+const levels = initLevels({ THREE, scene });
+const rail = initRail({ THREE, scene });
 const SHARED_GEOMETRIES = () => [sharedBox, crownGeometry, cypressGeometry, archGeometry];
 // Dati degli elementi di densità urbana ricostruiti insieme alla città.
 const lampPools = [], parkedCars = [];
@@ -414,6 +520,8 @@ const neonPools = [];
 const noReflectMeshes = [];
 const PARKED_COLORS = ["#b8483c", "#3e6fa3", "#d9d6cf", "#5c656d", "#c9a23c", "#3f7a5a", "#8a4f7a", "#e8e2d4", "#2f3b4a", "#9a5a3c"];
 const PARKED_MAX = window.TAXI_TOUCH ? 80 : 260;
+// Auto un po' più piccole del reale: le strade risultano più larghe.
+const CAR_SCALE = 0.8;
 const liberta=createLiberta(M);
 scene.add(liberta.group);
 const landmarks=createLandmarks(M);
@@ -487,7 +595,7 @@ function polygon(flat, height, material) {
     : new THREE.ShapeGeometry(shape);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.castShadow = !!height; mesh.receiveShadow = true;
+  mesh.castShadow = !!height; mesh.receiveShadow = true; mesh.userData.flat = !height;
   city.add(mesh); return mesh;
 }
 function ribbon(points, width, material, y) {
@@ -513,7 +621,7 @@ function ribbon(points, width, material, y) {
   const uv=[];
   for(let i=0;i<vertices.length;i+=3) uv.push(vertices[i]/24,vertices[i+2]/24);
   geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
-  const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; city.add(mesh);
+  const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; mesh.userData.flat = true; city.add(mesh);
 }
 const markMat = mat("#e6dfc7", { side: THREE.DoubleSide });
 roadMat.side = curbMat.side = THREE.DoubleSide;
@@ -748,7 +856,7 @@ function buildCity(x, z) {
   centerX = x; centerY = z;
   lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0;
   occluders.length=0;
-  occluders.push(...liberta.group.children,...landmarks.group.children);
+  occluders.push(...liberta.group.children,...landmarks.group.children,...levels.occluders);
   for(const [,flat] of M.parks) {
     if(!flat.some((v,i)=>i%2===0 && Math.abs(v-x)<localRadius && Math.abs(flat[i+1]-z)<localRadius)) continue;
     polygon(flat,0,grassMat).position.y=-0.2;
@@ -764,7 +872,7 @@ function buildCity(x, z) {
   addFurniture(nearby, covered, nearRoads);
   for (let ri = 0; ri < M.roads.length; ri++) {
     const r = M.roads[ri];
-    if(roundabouts.ringWays.has(r)) continue;
+    if(roundabouts.ringWays.has(r) || r.lvl>0) continue;
     if (r.maxX < x-localRadius || r.minX > x+localRadius || r.maxY < z-localRadius || r.minY > z+localRadius) continue;
     const walking = r.cls === "pedestrian" || r.cls === "living_street";
     if (!walking) ribbon(r.pts, r.w + 15, sidewalkMat, 0.05);
@@ -828,7 +936,7 @@ function buildCity(x, z) {
               const mx=a.x+dx*s/len, mz=a.y+dz*s/len;
               if(Math.hypot(mx-liberta.plaza.x,mz-liberta.plaza.y)<150 || covered(mx,mz,r,8)) continue;
               const off=r.w/2-4.9;
-              parkedCars.push({x:mx+nx*off*side,z:mz+nz*off*side,yaw:yaw+(side>0?0:Math.PI),color:(h>>>3)%PARKED_COLORS.length,s:0.92+((h>>>11)%16)/100});
+              parkedCars.push({x:mx+nx*off*side,z:mz+nz*off*side,yaw:yaw+(side>0?0:Math.PI),color:(h>>>3)%PARKED_COLORS.length,s:(0.92+((h>>>11)%16)/100)*CAR_SCALE});
               if(parkedCars.length>=PARKED_MAX) break;
             }
             if(parkedCars.length>=PARKED_MAX) break;
@@ -990,7 +1098,9 @@ function buildCity(x, z) {
   for(const meshes of surfaces.values()) {
     const copies=meshes.map(mesh=>{
       const geo=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
-      return geo.applyMatrix4(mesh.matrixWorld);
+      geo.applyMatrix4(mesh.matrixWorld);
+      if(!mesh.userData.flat) return geo;
+      const fine=tessellate(geo,16,nearHill); geo.dispose(); return fine;
     });
     const merged=new THREE.BufferGeometry();
     for(const attribute of ["position","normal","uv"]) {
@@ -1100,6 +1210,7 @@ function car(color, taxi = false, type = "sedan") {
     }
   }
   bakeCar(body);
+  group.scale.setScalar(CAR_SCALE);
   scene.add(group);
   // L'autobus resta quello costruito qui: il kit non ne ha uno.
   if(type!=="bus") {
@@ -1109,6 +1220,32 @@ function car(color, taxi = false, type = "sedan") {
   return group;
 }
 let carCount=0;
+let lastVf=0;
+// Segni delle gomme sull'asfalto (gli stessi della simulazione).
+const skidGeo=new THREE.PlaneGeometry(1,1); skidGeo.rotateX(-Math.PI/2);
+const skidMesh=new THREE.InstancedMesh(skidGeo,new THREE.MeshBasicMaterial({color:"#07080a",transparent:true,opacity:0.5,depthWrite:false}),420);
+skidMesh.count=0; skidMesh.frustumCulled=false; skidMesh.renderOrder=1;
+const skidDummy=new THREE.Object3D();
+let skidAdded=false;
+function updateSkids() {
+  if(!skidAdded) { scene.add(skidMesh); skidAdded=true; }
+  const n=Math.min(G.skids.length,420);
+  for(let i=0;i<n;i++) {
+    const k=G.skids[i];
+    skidDummy.position.set((k.x1+k.x2)/2,0.66,(k.y1+k.y2)/2);
+    skidDummy.rotation.set(0,-Math.atan2(k.y2-k.y1,k.x2-k.x1),0);
+    skidDummy.scale.set(Math.hypot(k.x2-k.x1,k.y2-k.y1)+0.4,1,1.1);
+    skidDummy.updateMatrix(); skidMesh.setMatrixAt(i,skidDummy.matrix);
+  }
+  skidMesh.count=n; skidMesh.instanceMatrix.needsUpdate=true;
+}
+let fugitiveCar=null;
+function updateFugitive() {
+  const q=G.fugitive;
+  if(!q) { if(fugitiveCar) fugitiveCar.visible=false; return; }
+  if(!fugitiveCar) fugitiveCar=car("#15161a");
+  fugitiveCar.visible=true; fugitiveCar.position.set(q.x,0.5,q.y); fugitiveCar.rotation.y=-q.angle;
+}
 const rivalCars=[];
 const TRAFFIC_COLORS=["#c9534c","#4a7cc4","#43935f","#d3cec2","#d48a3a","#8468a8","#a8524b","#4a9a96","#c6b355"];
 // Ogni auto della simulazione tiene il proprio modello finché esiste; i modelli liberi si riusano.
@@ -1145,7 +1282,7 @@ function updateTrafficCars() {
       entry={key,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
       trafficMeshes.set(c,entry);
     }
-    entry.mesh.visible=true; entry.mesh.position.set(c.x,0.5,c.y); entry.mesh.rotation.y=-c.angle;
+    entry.mesh.visible=true; entry.mesh.position.set(c.x,0.5+(c.lift||0),c.y); entry.mesh.rotation.y=-c.angle;
   }
 }
 // Taxi 3D originale, ispirato a un SUV compatto bianco (Nissan X-Trail 2025).
@@ -1312,6 +1449,7 @@ function buildTaxi() {
   return group;
 }
 const taxi=buildTaxi();
+taxi.scale.setScalar(CAR_SCALE);
 // Ombra di contatto morbida sotto il taxi.
 const blobTex=proceduralTexture(64,(ctx,s)=>{
   const g=ctx.createRadialGradient(s/2,s/2,4,s/2,s/2,s/2);
@@ -1494,7 +1632,7 @@ function updateArrows(poly,p) {
     const d=Math.hypot(p.x-a.x-dx*t,p.y-a.y-dz*t);
     if(d<nearest){nearest=d;start=i;startT=t;}
   }
-  let next=20,count=0,travel=0;
+  let next=20,count=0,travel=0,onDeck=!!p.onBridge;
   for(let i=start;i<poly.length && count<80 && travel<850;i++) {
     const a=poly[i-1],b=poly[i],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
     if(len<0.01)continue;
@@ -1502,11 +1640,14 @@ function updateArrows(poly,p) {
     const available=len-offset;
     while(next<=available && count<80 && travel+next<850) {
       const t=(offset+next)/len;
-      arrowTransform.position.set(a.x+dx*t,1.1,a.y+dz*t);
+      const ax=a.x+dx*t,az=a.y+dz*t,dk=Terrain.deckAt(ax,az);
+      if(onDeck){if(!dk)onDeck=false;}else if(dk&&dk.h<2.5)onDeck=true;
+      const lift=onDeck&&dk?dk.h:0;
+      arrowTransform.position.set(ax,1.1+lift,az);
       arrowTransform.rotation.set(0,-Math.atan2(dz,dx),0);
       arrowTransform.scale.set(0.62,1,0.62);arrowTransform.updateMatrix();
       arrowBorders.setMatrixAt(count,arrowTransform.matrix);
-      arrowTransform.position.y=1.2;arrowTransform.scale.set(0.5,1,0.5);arrowTransform.updateMatrix();
+      arrowTransform.position.y=1.2+lift;arrowTransform.scale.set(0.5,1,0.5);arrowTransform.updateMatrix();
       arrows.setMatrixAt(count++,arrowTransform.matrix);
       next+=38;
     }
@@ -1565,12 +1706,13 @@ function startPlazaVisit() {
   G.camera.x=p.x;G.camera.y=p.y;
   practiceIndex=practicePoints.reduce((best,q,i)=>Math.hypot(q.x-p.x,q.y-p.y)<Math.hypot(practicePoints[best].x-p.x,practicePoints[best].y-p.y)?i:best,0);
   G.route=null;
-  if(chase){toggleCamera();plazaCamera=true;}
+  if(chase){setCamera(2);plazaCamera=true;}
   cameraReady=false;
 }
 plazaButton.onclick=startPlazaVisit;
 document.querySelector(".menu-buttons").append(plazaButton);
 // Modalità a piedi + locali di Udine (Osteria Senza Nome, Bar Torriani, Love Street Food).
+let serata;
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
   occluders, parkedCars,
@@ -1579,6 +1721,7 @@ const bars3d = initBars({
   startPractice,
   resetCamera: () => { cameraReady = false; },
 });
+serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
 const GradeShader = {
   uniforms: {
@@ -1738,6 +1881,31 @@ function disposePost() {
   if (composer) composer.dispose();
   composer = null; renderPass = null; bloomPass = null; gradePass = null;
   if (gradeOverlay) gradeOverlay.style.display = "";
+}
+// Da ubriachi si vede doppio e la scena ondeggia.
+const ghost=document.createElement("canvas");
+ghost.className="drunk-ghost";
+renderer.domElement.after(ghost);
+const ghostCtx=ghost.getContext("2d");
+let drunk=false;
+function updateDrunkView() {
+  const level=(G.state==="playing"||G.state==="paused")?Math.min(1,G.tipsy||0):0;
+  if(level<=0.06) {
+    if(drunk) { drunk=false; ghost.style.display="none"; renderer.domElement.style.transform=""; }
+    return;
+  }
+  drunk=true;
+  // La copia va fatta subito dopo il render, finché il disegno è ancora disponibile.
+  const src=renderer.domElement, w=Math.ceil(src.width/2), h=Math.ceil(src.height/2);
+  if(ghost.width!==w || ghost.height!==h) { ghost.width=w; ghost.height=h; }
+  ghostCtx.drawImage(src,0,0,w,h);
+  const t=performance.now()*0.001, k=0.35+0.65*level;
+  const dx=Math.sin(t*1.3)*34*k, dy=Math.cos(t*1.7)*12*k;
+  const roll=Math.sin(t*0.9)*2.2*k, zoom=1+0.07*k;
+  ghost.style.display="block";
+  ghost.style.opacity=String(0.3+0.2*level);
+  src.style.transform=`scale(${zoom}) rotate(${roll}deg)`;
+  ghost.style.transform=`translate(${dx}px,${dy}px) scale(${zoom+0.02*Math.sin(t*2.1)*k}) rotate(${-roll*0.6}deg)`;
 }
 function renderWorld(target) {
   if (composer) {
@@ -2360,7 +2528,9 @@ renderer.setAnimationLoop(()=>{
   timer.update();
   const dt=Math.min(0.05,Math.max(0,timer.getDelta()));
   bars3d.frame(dt);
-  if(plazaCamera && !G.run?.visit) { plazaCamera=false; if(!chase) toggleCamera(); }
+  serata.update(dt);
+  rail.update(dt,G.player.x,G.player.y);
+  if(plazaCamera && !G.run?.visit) { plazaCamera=false; if(!chase) setCamera(Number(localStorage.getItem("taxiUdineCamera")) === 1 ? 1 : 0); }
   const onFoot=G.onFoot && G.state!=="menu";
   const inside=!!bars3d.inside();
   const p=G.player, x=G.camera.x, z=G.camera.y;
@@ -2384,7 +2554,7 @@ renderer.setAnimationLoop(()=>{
   }
   // Ricostruisce la zona solo se ci si allontana molto: evita ricariche continue durante la guida.
   if(Math.hypot(x-centerX,z-centerY)>(MOBILE?420:700)) buildCity(x,z);
-  taxi.position.set(p.x,0.35,p.y); taxi.rotation.y=-p.angle;
+  taxi.position.set(p.x,0.35+(p.lift||0),p.y); taxi.rotation.y=-p.angle;
   taxi.userData.paint.color.set(T.taxiColor());
   if(taxi.userData.tint) taxi.userData.tint.set(T.taxiColor());
   const moving=!onFoot && (G.state==="playing" || G.state==="menu");
@@ -2394,7 +2564,13 @@ renderer.setAnimationLoop(()=>{
     wheel.rotation.z=-taxi.userData.roll;
   });
   const taxiBody=taxi.userData.body;
-  taxiBody.rotation.x=THREE.MathUtils.lerp(taxiBody.rotation.x,-p.steer*Math.min(p.speed/320,1)*0.045,1-Math.exp(-8*dt));
+  taxiBody.rotation.x=THREE.MathUtils.lerp(taxiBody.rotation.x,-p.steer*Math.min(p.speed/110,1)*0.075,1-Math.exp(-6*dt));
+  // Il muso si alza in accelerazione e affonda in frenata.
+  if(dt>0 && G.state==="playing") {
+    const push=THREE.MathUtils.clamp(((p.vf||0)-lastVf)/dt*0.00022,-0.07,0.035); lastVf=p.vf||0;
+    taxiBody.rotation.z=THREE.MathUtils.lerp(taxiBody.rotation.z,push,1-Math.exp(-7*dt));
+  }
+  updateSkids();
   taxi.userData.brakeMat.emissiveIntensity=T._debug.input?.down?2:0.25;
   const rivals=G.rivals.filter(r=>!r.hidden);
   while(gateMeshes.length<G.gates.length) {
@@ -2410,41 +2586,56 @@ renderer.setAnimationLoop(()=>{
   updatePoliceCar();
   // I rivali hanno la stessa livrea blu del 2D, con insegna e scacchi da taxi.
   while(rivalCars.length<rivals.length) rivalCars.push(car("#2f6fd6",true));
-  rivalCars.forEach((mesh,i)=>{const c=rivals[i];mesh.visible=!!c;if(c){mesh.position.set(c.x,0.5,c.y);mesh.rotation.y=-c.angle;}});
+  rivalCars.forEach((mesh,i)=>{const c=rivals[i];mesh.visible=!!c;if(c){Terrain.track(c,dt);mesh.position.set(c.x,0.5+(c.lift||0),c.y);mesh.rotation.y=-c.angle;}});
   while(pedPool.length<G.peds.length) pedPool.push(spawnPedFigure(G.peds[pedPool.length]?.c||"#d98b52"));
   pedPool.forEach((fig,i)=>{
     const pd=G.peds[i]; fig.visible=!!pd;
     if(pd){const step=Math.sin(G.animT*7+i*1.7);fig.position.set(pd.x,0.35+Math.abs(step)*0.7,pd.y);fig.rotation.y=-pd.angle;const down=pd.down>0;fig.userData.down=down;fig.rotation.z=0;}
   });
   if(!onFoot) {
+    camera.position.y-=cameraLift;
+    const bl=p.lift||0;
     const snap=!cameraReady || camera.position.distanceTo(taxi.position)>900;
     const yawDelta=Math.atan2(Math.sin(p.angle-cameraYaw),Math.cos(p.angle-cameraYaw));
-    cameraYaw=snap?p.angle:cameraYaw+yawDelta*(1-Math.exp(-7*dt));
+    const lookIn=p.steer*0.2*Math.min(1,p.speed/70);
+    cameraYaw=snap?p.angle:cameraYaw+Math.atan2(Math.sin(yawDelta+lookIn),Math.cos(yawDelta+lookIn))*(1-Math.exp(-4.2*dt));
     const forward=new THREE.Vector3(Math.cos(cameraYaw),0,Math.sin(cameraYaw));
-    const focusGoal=new THREE.Vector3(p.x,5,p.y).addScaledVector(forward,chase?23:0);
+    const focusGoal=new THREE.Vector3(p.x,5+bl,p.y).addScaledVector(forward,cameraMode===0?23:cameraMode===1?15:0);
     if(snap) cameraFocus.copy(focusGoal);
     else cameraFocus.lerp(focusGoal,1-Math.exp(-12*dt));
-    if(chase) {
-      cameraGoal.set(p.x,30+Math.min(p.speed/60,5),p.y).addScaledVector(forward,-64-Math.min(p.speed*0.025,8));
-    } else cameraGoal.set(p.x+170,260,p.y-210);
+    if(cameraMode===1) {
+      cameraGoal.set(p.x,14+bl+Math.min(p.speed/120,2),p.y).addScaledVector(forward,-30-Math.min(p.speed*0.02,5));
+    } else if(chase) {
+      cameraGoal.set(p.x,30+bl+Math.min(p.speed/60,5),p.y).addScaledVector(forward,-64-Math.min(p.speed*0.025,8));
+    } else cameraGoal.set(p.x+170,260+bl,p.y-210);
+    // Sotto un sovrappasso la camera resta sotto la soletta.
+    if(cameraMode!==2 && levels.tunnelAt(p.x,p.y)) cameraGoal.y=Math.min(cameraGoal.y,13.5+bl);
     if(snap) camera.position.copy(cameraGoal);
     else camera.position.lerp(cameraGoal,1-Math.exp(-10*dt));
+    // Scossa negli urti.
+    const jolt=Math.min(6,G.camera.shake||0);
+    if(jolt>0.2 && G.state==="playing") { camera.position.x+=(Math.random()-0.5)*jolt*0.5; camera.position.y+=(Math.random()-0.5)*jolt*0.35; camera.position.z+=(Math.random()-0.5)*jolt*0.5; }
     if(chase && ++rebuildFrame % 8 === 0) {
       // Ritrae il braccio della camera quando una facciata nasconde il taxi (ogni 8 frame).
-      const origin=new THREE.Vector3(p.x,8,p.y), direction=camera.position.clone().sub(origin);
+      const origin=new THREE.Vector3(p.x,8+bl,p.y), direction=camera.position.clone().sub(origin);
       const distance=direction.length(); direction.normalize();
       cameraRay.set(origin,direction);cameraRay.far=distance+3;
       const hit=cameraRay.intersectObjects(occluders,false)[0];
       if(hit && hit.distance<distance+3) camera.position.copy(origin).addScaledVector(direction,Math.max(3,hit.distance-4));
     }
     camera.fov=chase?58+Math.min(p.speed/65,5):55;
-    camera.updateProjectionMatrix();camera.lookAt(cameraFocus); cameraReady=true;
+    camera.updateProjectionMatrix();
+    // Quota del terreno sotto il taxi: la camera sale e scende con il colle.
+    cameraLift=Terrain.heightAt(p.x,p.y);
+    camera.position.y+=cameraLift;
+    camera.lookAt(cameraFocus.x,cameraFocus.y+cameraLift,cameraFocus.z); cameraReady=true;
   } else {
     // A piedi o dentro un locale: camera in terza persona / panoramica dell'interno.
-    bars3d.updateCamera(dt);
+    bars3d.updateCamera(dt); cameraLift=0;
   }
-  sun.position.set(x-350,650,z-300); sun.target.position.set(x,0,z);
-  fill.position.set(x+300,420,z+260); fill.target.position.set(x,0,z);
+  const sunLift=Terrain.heightAt(x,z);
+  sun.position.set(x-350,650+sunLift,z-300); sun.target.position.set(x,sunLift,z);
+  fill.position.set(x+300,420+sunLift,z+260); fill.target.position.set(x,sunLift,z);
   sky.position.set(camera.position.x,0,camera.position.z);
   const night=!!G.nightTint;
   if(night!==lastNight) applyDayNight(night);
@@ -2462,8 +2653,10 @@ renderer.setAnimationLoop(()=>{
   const c=G.call, target=onFoot?null:visiting?null:practice?practicePoints[practiceIndex]:c&&(c.phase==="carrying"?c.dest:(c.phase==="pickup"||c.phase==="calling")?c.pickup:null);
   marker.visible=!!target;
   if(target){marker.position.set(target.x,1,target.y);marker.material.color.set(practice||c.phase==="carrying"?"#6fe08a":"#ffd447");}
+  updateFugitive();
   updateModels(dt);
   renderWorld(inside?bars3d.barScene:scene);
+  updateDrunkView();
   // Il contatore si aggiorna dopo il render: include tutte le pass del frame.
   if (showPerf) {
     const nowPerf = performance.now();
@@ -2476,7 +2669,7 @@ G.render3d=true;
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
 window.taxi3d={renderer,scene,camera,taxi,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
-  modelsReady, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
+  modelsReady, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},
   get quality(){return quality;}, setQuality, setAutoQuality, get qualityMode(){return qualityMode;}, get fps(){return perf.fps;},

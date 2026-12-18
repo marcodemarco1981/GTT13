@@ -1,0 +1,101 @@
+// ============================================================
+// PONTI, CAVALCAVIA E SOTTOPASSI in 3D.
+// Ponti: carreggiata sopraelevata con rampe, parapetti e pilastri.
+// Sottopassi: la strada resta a terra, coperta da un sovrappasso.
+// ============================================================
+export function initLevels({ THREE, scene, shadows = true }) {
+  const T = window.Terrain, L = window.LEVELS || { bridges: [], tunnels: [] };
+  const group = new THREE.Group(); scene.add(group);
+  const std = (color, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, envMapIntensity: 0.5 });
+  const concrete = std("#b5b0a4"), asphalt = std("#555b62", 0.8), parapet = std("#a39e93"), paint = std("#e6dfc7"), pillar = std("#9b978c"), tunnelConcrete = std("#b5b0a4");
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const lists = new Map();
+  const slot = (mat, name) => { if (!lists.has(mat)) lists.set(mat, []); return lists.get(mat); };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
+  // Parallelepipedo orientato lungo (dx, dh, dz); lat = spostamento laterale, up = spostamento verticale.
+  function piece(mat, cx, cy, cz, dx, dh, dz, length, thick, width, lat, up) {
+    vx.set(dx, dh, dz).normalize();
+    vz.set(0, 1, 0).cross(vx).multiplyScalar(-1).normalize();   // laterale, orizzontale
+    vy.crossVectors(vz, vx).normalize();
+    m4.makeBasis(vx, vy, vz); q.setFromRotationMatrix(m4);
+    vp.set(cx, cy, cz).addScaledVector(vz, lat).addScaledVector(vy, up);
+    vs.set(length, thick, width);
+    slot(mat).push(new THREE.Matrix4().compose(vp, q, vs));
+  }
+  // Campiona una polilinea ogni ~10 px, con la quota data da `heightAt(s)`.
+  function samples(pts, cum, len, heightAt, step = 10) {
+    const out = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1], sl = cum[k + 1] - cum[k], n = Math.max(1, Math.ceil(sl / step));
+      for (let i = (k ? 1 : 0); i <= n; i++) { const t = i / n; out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, h: heightAt(cum[k] + sl * t) }); }
+    }
+    return out;
+  }
+
+  // ---- ponti ----
+  const roofs = [];
+  T.BRIDGES.forEach((b) => {
+    const P = samples(b.pts, b.cum, b.len, (s) => T.deckHeight(b, s));
+    let sinceDash = 0, sincePier = 40;
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], c = P[i + 1], dx = c.x - a.x, dz = c.y - a.y, dh = c.h - a.h, run = Math.hypot(dx, dz);
+      if (run < 0.01) continue;
+      const len3 = Math.hypot(run, dh) + 0.8, cx = (a.x + c.x) / 2, cz = (a.y + c.y) / 2, h = (a.h + c.h) / 2;
+      piece(concrete, cx, h, cz, dx, dh, dz, len3, 2.4, b.w + 5, 0, -1.35);
+      piece(asphalt, cx, h, cz, dx, dh, dz, len3, 0.4, b.w, 0, 0.05);
+      for (const side of [-1, 1]) {
+        piece(parapet, cx, h, cz, dx, dh, dz, len3, 1.0, 1.1, side * (b.w / 2 + 1.7), 1.0);
+        if (h > 3) piece(parapet, cx, h, cz, dx, dh, dz, len3, 0.5, 1.4, side * (b.w / 2 + 1.7), 2.3);
+      }
+      sinceDash += run; sincePier += run;
+      if (sinceDash >= 25) { sinceDash = 0; piece(paint, cx, h, cz, dx, dh, dz, 9, 0.12, 0.65, 0, 0.3); }
+      if (h > 3.5 && sincePier >= 70) {
+        sincePier = 0;
+        for (const side of [-1, 1]) {
+          vz.set(0, 1, 0).cross(vx.set(dx, 0, dz).normalize()).multiplyScalar(-1).normalize();
+          const px = cx + vz.x * side * b.w * 0.27, pz = cz + vz.z * side * b.w * 0.27, ph = h - 2.4;
+          slot(pillar).push(new THREE.Matrix4().compose(new THREE.Vector3(px, ph / 2, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dz, dx)), new THREE.Vector3(3.4, ph, 3.4)));
+        }
+      }
+    }
+  });
+
+  // ---- sottopassi: pareti, soletta e parapetti del sovrappasso ----
+  const CLEAR = 18, tunnelLines = [];
+  L.tunnels.forEach((t) => {
+    const pts = [], cum = [0];
+    for (let i = 0; i < t.p.length; i += 2) { pts.push({ x: t.p[i], y: t.p[i + 1] }); if (i) cum.push(cum[cum.length - 1] + Math.hypot(t.p[i] - t.p[i - 2], t.p[i + 1] - t.p[i - 1])); }
+    tunnelLines.push({ pts, w: t.w });
+    const P = samples(pts, cum, cum[cum.length - 1], () => 0);
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], c = P[i + 1], dx = c.x - a.x, dz = c.y - a.y, run = Math.hypot(dx, dz);
+      if (run < 0.01) continue;
+      const cx = (a.x + c.x) / 2, cz = (a.y + c.y) / 2, len3 = run + 0.8;
+      piece(tunnelConcrete, cx, 0, cz, dx, 0, dz, len3, 3.4, t.w + 9, 0, CLEAR + 1.7);
+      for (const side of [-1, 1]) {
+        piece(tunnelConcrete, cx, 0, cz, dx, 0, dz, len3, CLEAR, 2.4, side * (t.w / 2 + 1.8), CLEAR / 2);
+        piece(parapet, cx, 0, cz, dx, 0, dz, len3, 1.6, 1.0, side * (t.w / 2 + 3.6), CLEAR + 4.2);
+      }
+    }
+  });
+
+  const occluders = [];
+  for (const [mat, items] of lists) {
+    const mesh = new THREE.InstancedMesh(box, mat, items.length);
+    items.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false;
+    mesh.castShadow = shadows; mesh.receiveShadow = true;
+    group.add(mesh);
+    if (mat === concrete) occluders.push(mesh);
+  }
+  // Il punto è sotto un sovrappasso? (la camera deve restare sotto la soletta)
+  function tunnelAt(x, y) {
+    for (const t of tunnelLines) for (let k = 0; k < t.pts.length - 1; k++) {
+      const a = t.pts[k], b = t.pts[k + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+      if (Math.hypot(x - a.x - dx * u, y - a.y - dy * u) < t.w / 2 + 2) return true;
+    }
+    return false;
+  }
+  return { group, occluders, tunnelAt, count: T.BRIDGES.length + L.tunnels.length };
+}

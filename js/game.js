@@ -38,8 +38,9 @@
 
   // ---------------- dati ----------------
   const PHYS = {
-    maxSpeed: 180, maxReverse: 65, accel: 210, brake: 820, reverseAccel: 160,
-    turnRate: 2.8, turnFall: 0.45, grip: 17, gripHand: 1.25, gripOff: 10,
+    slope: 150,
+    maxSpeed: 125, maxReverse: 48, accel: 120, brake: 820, reverseAccel: 160,
+    turnRate: 2.3, turnFall: 0.45, grip: 17, gripHand: 1.25, gripOff: 10,
     dragOn: 0.75, dragOff: 1.4, offMax: 0.68, offAccel: 0.62,
   };
   const BASE_FARE = 3.5;          // euro a tassametro appena sale il cliente
@@ -51,21 +52,21 @@
     {
       id: "mattina", name: "Turno Mattina", full: "Turno Mattina", icon: "☕",
       desc: "Centro storico e prime commissioni. Traffico calmo, un solo rivale, varchi ZTL quasi sempre verdi.",
-      time: 200, target: 35, rivals: 1, rivalSpeed: 0.38, rivalEdge: 1.4, rivalReact: 2.6, traffic: 9,
+      time: 250, target: 35, rivals: 1, rivalSpeed: 0.38, rivalEdge: 1.4, rivalReact: 2.6, traffic: 9,
       ztlDuty: 0.34, ztlPeriod: 10, fine: 4, tipTime: 75, tipMax: 5, music: "morning", night: false, start: "Piazzale Oberdan",
       hot: ["Piazza della Libertà", "Via Mercatovecchio", "Piazza Matteotti", "Piazza San Cristoforo", "Piazza Primo Maggio", "Piazza del Duomo", "Piazza XX Settembre", "Piazzale Oberdan"],
     },
     {
       id: "punta", name: "Ora di Punta", full: "Ora di Punta", icon: "🚌",
       desc: "Uffici, stazione e viale Europa Unita intasati. Due rivali e varchi ZTL più severi.",
-      time: 200, target: 45, rivals: 2, rivalSpeed: 0.40, rivalEdge: 1.4, rivalReact: 2.0, traffic: 16,
+      time: 250, target: 45, rivals: 2, rivalSpeed: 0.40, rivalEdge: 1.4, rivalReact: 2.0, traffic: 16,
       ztlDuty: 0.55, ztlPeriod: 9, fine: 5, tipTime: 72, tipMax: 6, music: "punta", night: false, start: "Piazzale Oberdan",
       hot: ["Stazione FS", "Piazzale D'Annunzio", "Piazza della Libertà", "Piazzale Oberdan", "Viale Ungheria", "Via Aquileia", "Piazza Patriarcato", "Teatro Nuovo", "Piazzale Cella"],
     },
     {
       id: "movida", name: "Venerdì Sera · Movida", full: "Venerdì Sera — Movida", icon: "🌙",
       desc: "Centro storico illuminato e ZTL quasi sempre rossa. Tre rivali scatenati tra i borghi.",
-      time: 210, target: 55, rivals: 3, rivalSpeed: 0.43, rivalEdge: 1.4, rivalReact: 1.5, traffic: 14,
+      time: 260, target: 55, rivals: 3, rivalSpeed: 0.43, rivalEdge: 1.4, rivalReact: 1.5, traffic: 14,
       ztlDuty: 0.72, ztlPeriod: 8, fine: 6, tipTime: 70, tipMax: 7, music: "movida", night: true, start: "Piazzale Oberdan",
       hot: ["Piazza San Cristoforo", "Via Mercatovecchio", "Piazza Matteotti", "Castello di Udine", "Piazza della Libertà", "Piazzale Oberdan", "Giardino Loris Fortuna", "Piazza Primo Maggio", "Via Poscolle"],
     },
@@ -234,6 +235,36 @@
       toast("🚨 Vigili urbani! Accosta e fermati.", "bad");
     }
   }
+  // Pugno a un passante (a piedi): cade, poi scappa; alla terza volta di fila arriva la multa.
+  function punch(x, y, angle) {
+    let hit = null, best = 14;
+    for (const pd of G.peds) {
+      const dx = pd.x - x, dy = pd.y - y, d = Math.hypot(dx, dy);
+      if (!(pd.down > 0) && d < best && dx * Math.cos(angle) + dy * Math.sin(angle) > d * 0.3) { best = d; hit = pd; }
+    }
+    if (!hit) return false;
+    hit.down = 3.5;
+    hit.ox = (hit.ox || 0) + Math.cos(angle) * 5; hit.oy = (hit.oy || 0) + Math.sin(angle) * 5;
+    for (const pd of G.peds) {
+      if (Math.hypot(pd.x - x, pd.y - y) > 110) continue;
+      pd.sp = rand(58, 70);
+      // Chi scappa prende la direzione che si allontana.
+      pd.dir = (pd.x - x) * Math.cos(pd.angle) + (pd.y - y) * Math.sin(pd.angle) >= 0 ? pd.dir : -pd.dir;
+    }
+    audio.thud(0.6);
+    audio.say(["Ahi!", "Ma sei matto?", "Aiuto!", "Chiamo i vigili!"][(Math.random() * 4) | 0]);
+    G.camera.shake = Math.max(G.camera.shake, 4);
+    const run = G.run;
+    if (!run || run.practice) return true;
+    changeRep(-6);
+    run.heat = (run.heat || 0) + 1;
+    if (run.heat >= 2.5) {
+      addFine(25); changeRep(-8); run.heat = 0; audio.siren(); flash("red", 420);
+      toast("🚨 I vigili ti hanno fermato: multa di " + fmtEur(25) + " per aggressione.", "bad");
+    } else toast("Hai colpito un passante: reputazione in calo.", "bad");
+    updateHUD();
+    return true;
+  }
   function updatePolice(dt) {
     const run = G.run, p = G.player, q = G.police;
     run.heat = Math.max(0, (run.heat || 0) - dt / 25);
@@ -360,6 +391,7 @@
     G.onFoot = v;
     clearInput();
     if (v) { audio.engineUpdate(0, false, false); audio.screech(0); }
+    audio.musicLevel(!v);
     if (hooks.onFootChange) hooks.onFootChange(v);
   }
 
@@ -368,6 +400,8 @@
   function ensureAudio() {
     if (!audio.ctx) { audio.init(); audio.setMuted(save.muted); }
     else audio.resume();
+    // Sui telefoni la voce si sblocca con il primo tocco.
+    if (!audio.voiceReady && window.speechSynthesis) { audio.voiceReady = true; speechSynthesis.speak(new SpeechSynthesisUtterance("")); }
     audioReady = true;
   }
 
@@ -439,6 +473,7 @@
     G.nightTint = !!shift.night;
     G.cityEvent = null;
     G.police = null;
+    hooks.story?.clear();
     G.wallCd = 0; G.hintT = 0; G.trafficSpawnT = 0; G.pedSpawnT = 0; G.routeT = 0; G.lastGateMsgAt = -10;
     G.run = {
       shift, idx, timeLeft: shift.time, elapsed: 0, income: 0, fines: 0, fares: 0, lost: 0,
@@ -546,12 +581,13 @@
   function startCall() {
     const run = G.run, s = run.shift, p = G.player;
     if (!run || run.finished) return;
-    let pick = run.nextPickup;
+    const story = hooks.story?.next(run);
+    let pick = story ? story.pickup : run.nextPickup;
     run.nextPickup = null;
     if (!pick || !M.locs.includes(pick)) pick = choosePickupLoc(null, false);
-    const dest = chooseDestLoc(pick);
+    const dest = story ? story.dest : chooseDestLoc(pick);
     if (!pick || !dest) { run.nextCallAt = run.elapsed + 1.2; return; }
-    const tipTime = s.tipTime + 6 * (save.upgrades.radar || 0);
+    const tipTime = s.tipTime * 1.35 + 6 * (save.upgrades.radar || 0);
     G.call = {
       phase: "calling", t: 0, pickup: pick, dest, base: BASE_FARE, meter: 0, travel: 0,
       tipTime, tipMax: s.tipMax, elapsed: 0, total: 0, tip: 0,
@@ -572,11 +608,13 @@
       call.tipTime += 35;
     }
     const route = M.routeTo(pick.x, pick.y, dest.node);
-    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 105 + 16);
+    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 75 + 16);
     const a = M.routeTo(p.x, p.y, pick.node);
     const straight = Math.hypot(pick.x - p.x, pick.y - p.y);
     const playerPathDist = a ? a.dist : straight;
-    spawnRivals(pick, playerPathDist, s);
+    // Le corse di una storia non hanno rivali né richieste speciali.
+    if (story) { call.story = true; call.kind = "standard"; call.stops = [dest]; call.tipTime += 40; G.rivals.length = 0; }
+    else spawnRivals(pick, playerPathDist, s);
     G.previewPickup = null;
     audio.radio();
     toast("📻 Radio Taxi: cliente in " + pick.name + "! Chi arriva primo lo carica.", "info");
@@ -637,6 +675,7 @@
     toast("Cliente a bordo! Destinazione: " + call.dest.name + " — fermati nel cerchio verde.", "good");
     call.collisionStart = run.collisions; call.rideTime = 0;
     if (call.kind !== "standard") toast(missionText(call), "info");
+    if (call.story) hooks.story.picked(call);
     for (const r of G.rivals) if (r.state === "wait" || r.state === "drive") { r.state = "giveup"; r.giveT = 0.8 + Math.random() * 0.6; }
     if ((save.upgrades.radar || 0) > 0) {
       // la prossima chiamata non riparte dallo stesso luogo dove abbiamo appena caricato il passeggero
@@ -662,7 +701,7 @@
     const ride = Math.round((call.base + call.meter) * 100) / 100;
     const bonus = call.kind === "urgent" && call.rideTime <= call.deadline ? 6 :
       call.kind === "comfort" && run.collisions === call.collisionStart && call.roughTime <= 4 + 2 * (save.upgrades.comfort || 0) ? 5 :
-      call.kind === "stops" ? 7 : 0;
+      call.kind === "stops" ? 7 : call.story ? hooks.story.delivered(call) : 0;
     call.bonus = bonus;
 
     const total = Math.round((ride + tip + bonus) * 100) / 100;
@@ -689,6 +728,19 @@
     updateHUD();
   }
 
+  addEventListener("keydown", (e) => {
+    if (e.code === "KeyR" && !e.repeat && G.state === "playing") toast("📻 " + audio.nextStation(), "info");
+  });
+  function failCall(message) {
+    const call = G.call, run = G.run;
+    if (!call || !run) return;
+    call.phase = "lost"; call.t = 0;
+    audio.lostBuzz(); toast(message, "bad");
+    G.route = null; G.guidePoint = null; G.previewPickup = null;
+    run.nextCallAt = run.elapsed + 3;
+    updateHUD();
+  }
+
   function loseToRival(r) {
     const call = G.call, run = G.run;
     r.state = "arrived";
@@ -710,6 +762,8 @@
       if (call.phase === "calling" || call.phase === "pickup") target = call.pickup;
       else if (call.phase === "carrying") target = call.dest;
     }
+    // Destinazioni fuori dalle corse (serata con gli amici).
+    if (!target && G.sideTarget) target = G.sideTarget;
     if (!target) { G.route = null; G.guidePoint = null; return; }
     const hint = G.route && G.route.targetId === target.id ? G.route.nodes : null;
     const a = M.routeTo(p.x, p.y, target.node, hint);
@@ -813,6 +867,10 @@
       else if (vf > 0) vf = Math.max(0, vf - PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
       else vf = Math.min(0, vf + PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
     }
+    // Salite e discese (colle del Castello): la gravità frena in salita e spinge in discesa.
+    // Da fermo, senza gas né freno, il taxi resta dov'è (freno di stazionamento).
+    if (window.Terrain) Terrain.track(p, dt);
+    if (window.Terrain && (thr || brk || Math.abs(vf) > 14)) { const gr = Terrain.slopeOf(p); vf -= (gr.x * fx + gr.y * fy) * PHYS.slope * dt; }
     if (!thr && !brk) vf *= Math.exp(-(offroad ? PHYS.dragOff : PHYS.dragOn) * dt);
     if (hb) vf *= Math.exp(-1.5 * dt);
     if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
@@ -826,7 +884,8 @@
     }
     // sterzo
     const steerTarget = (input.left ? -1 : 0) + (input.right ? 1 : 0);
-    p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (steerTarget ? 9 : 22)));
+    // Un tocco corregge poco, tenendo premuto lo sterzo arriva in fondo; il rilascio è rapido.
+    p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (!steerTarget ? 16 : steerTarget * p.steer < 0 ? 10 : 4.2)));
 
     const sf = clamp(Math.abs(vf) / 55, 0, 1) * (1 - PHYS.turnFall * clamp(Math.abs(vf) / maxSpeed, 0, 1));
     const dir = vf >= 0 ? 1 : -1;
@@ -839,6 +898,12 @@
       const fx0 = 1 - 0.28 * tipsy;
       p.vx *= 1 - (1 - fx0) * dt * 2; p.vy *= 1 - (1 - fx0) * dt * 2;
     }
+    // Aiuto alla guida: senza sterzare, il muso si riallinea dolcemente alla strada.
+    if (assist && !steerTarget && !hb && vf > 18 && G.tipsy <= 0.02 && nr && nr.dist < nr.w * 0.5) {
+      let off = Math.atan2(Math.sin(nr.angle - p.angle), Math.cos(nr.angle - p.angle));
+      if (Math.abs(off) > Math.PI / 2) off -= Math.sign(off) * Math.PI;
+      if (Math.abs(off) < 0.4) p.angle += off * Math.min(1, dt * 2.2);
+    }
     // aderenza laterale
     let grip = hb ? PHYS.gripHand : (offroad ? PHYS.gripOff : PHYS.grip);
     grip *= gripMul;
@@ -849,10 +914,20 @@
     p.vy = nfy * vf + nfx * vs;
     const prevX = p.x, prevY = p.y;
     p.x += p.vx * dt; p.y += p.vy * dt;
+    // Sul ponte i parapetti trattengono il taxi dentro la carreggiata.
+    if (p.onBridge && p.deck) {
+      const dk = Terrain.deckAt(p.x, p.y, p.deck.id), lim = p.deck.w / 2 - 3.5;
+      if (dk && dk.d > lim) {
+        const ox = (p.x - dk.cx) / dk.d, oy = (p.y - dk.cy) / dk.d;
+        p.x = dk.cx + ox * lim; p.y = dk.cy + oy * lim;
+        const vo = p.vx * ox + p.vy * oy;
+        if (vo > 0) { p.vx -= vo * ox * 1.2; p.vy -= vo * oy * 1.2; }
+      }
+    }
     // edifici e bordi del mondo
     // priorità alla carreggiata: dentro la sede stradale il muro non blocca (le strade del centro sono strette),
     // gli edifici respingono solo quando il taxi esce dal corridoio della strada
-    const hit = (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 4.5) : null;
+    const hit = (offroad || nr.dist > Math.min(roadW * 0.5, 10)) ? M.collideBuildings(p.x, p.y, 3.6) : null;
     if (hit) {
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
@@ -868,7 +943,7 @@
     }
     // Volumi extra della vista 3D (esterni dei locali di Udine).
     if (hooks.collideExtra) {
-      const extra = hooks.collideExtra(p.x, p.y, 4.5);
+      const extra = hooks.collideExtra(p.x, p.y, 3.6);
       if (extra) {
         p.x += extra.nx * extra.push; p.y += extra.ny * extra.push;
         const vn = p.vx * extra.nx + p.vy * extra.ny;
@@ -879,7 +954,8 @@
     const spd = Math.hypot(p.vx, p.vy);
     p.speed = spd; p.vf = vf; p.vs = vs;
     const drifting = (hb && spd > 75) || Math.abs(vs) > 90;
-    if (drifting && spd > 60) {
+    const marking = drifting || (brk && vf > 55) || (Math.abs(p.steer) > 0.93 && spd > 98);
+    if (marking && spd > 40) {
       const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
       const nrr = { x: p.x - nfx * 6 + nfy * 4, y: p.y - nfy * 6 - nfx * 4 };
       if (p.skidPrev && Math.hypot(nrl.x - p.skidPrev.lx, nrl.y - p.skidPrev.ly) < 40) {
@@ -914,6 +990,17 @@
     p.inZtl = inside;
   }
 
+  let assist = true;
+  try { assist = localStorage.getItem("taxiUdineAssist") !== "0"; } catch (e) { /* salvataggio non disponibile */ }
+  const assistButton = document.createElement("button");
+  assistButton.type = "button"; assistButton.className = "btn";
+  const assistLabel = () => { assistButton.textContent = "AIUTO STERZO: " + (assist ? "SÌ" : "NO"); };
+  assistButton.onclick = () => {
+    assist = !assist; assistLabel();
+    try { localStorage.setItem("taxiUdineAssist", assist ? "1" : "0"); } catch (e) { /* salvataggio non disponibile */ }
+  };
+  assistLabel();
+  document.querySelector("#screen-pause .menu-buttons")?.append(assistButton);
   function honk() {
     audio.horn();
     const p = G.player;
@@ -946,7 +1033,7 @@
       const lane = r.w * 0.24;
       G.traffic.push({
         road: r, s: sPos, dir, lane, lat: lane, x: base.x, y: base.y, angle: base.angle,
-        baseSpeed: rand(50, 90) * (1 - (s.traffic - 9) * 0.006), speed: 0, color: (Math.random() * 9) | 0,
+        baseSpeed: rand(36, 64) * (1 - (s.traffic - 9) * 0.006), speed: 0, color: (Math.random() * 9) | 0,
         yield: 0, scale: 1, dead: false,
       });
       return true;
@@ -978,13 +1065,14 @@
       if (c.dead) { G.traffic.splice(i, 1); continue; }
       const pos = pointAtRoad(c.road, c.s, c.dir, c.lat);
       c.x = pos.x; c.y = pos.y; c.angle = pos.angle; c.speed = sp;
+      c.lift = Terrain.roadLift(c.road, c.x, c.y);
       const dx = c.x - p.x, dy = c.y - p.y;
       const distP = Math.hypot(dx, dy);
       if (distP > 2700) { G.traffic.splice(i, 1); continue; }
-      if (G.state === "playing" && !G.onFoot && distP < 15) {
+      if (G.state === "playing" && !G.onFoot && distP < 12 && Math.abs(c.lift - (p.lift || 0)) < 7) {
         // spinta: il taxi del giocatore viene respinto dal veicolo
         const d = distP || 1, nx = -dx / d, ny = -dy / d;
-        const overlap = 15 - distP;
+        const overlap = 12 - distP;
         p.x += nx * overlap * 0.65; p.y += ny * overlap * 0.65;
         c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
         c.yield = Math.max(c.yield, 1.3);
@@ -998,6 +1086,7 @@
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + c.x) / 2, (p.y + c.y) / 2, 9, "#ffcf6a");
           addPop(p.x, p.y - 20, "Incidente! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
+          audio.crash(); audio.horn(); audio.say(["Ma dove guardi!", "Sveglia!", "Orcocan!"][(Math.random() * 3) | 0]);
           toast("Collisione con un'auto: multa di " + fmtEur(COLLISION_FINE), "bad");
           infraction(4);
         }
@@ -1040,8 +1129,8 @@
       const arrived = driveAlongRoute(r, dt, r.speed);
       // collisione con il taxi del giocatore
       const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
-      if (d < 15.5 && d > 0.001) {
-        const nx = dx / d, ny = dy / d, overlap = 15.5 - d;
+      if (d < 12.5 && d > 0.001) {
+        const nx = dx / d, ny = dy / d, overlap = 12.5 - d;
         r.x += nx * overlap * 0.75; r.y += ny * overlap * 0.75;
         p.x -= nx * overlap * 0.25; p.y -= ny * overlap * 0.25;
         const rel = Math.hypot(p.vx - Math.cos(r.angle) * r.speed, p.vy - Math.sin(r.angle) * r.speed);
@@ -1107,7 +1196,7 @@
       } else { const back = Math.exp(-0.8 * dt); pd.ox *= back; pd.oy *= back; }
       pd.x = pos.x + pd.ox; pd.y = pos.y + pd.oy; pd.angle = pos.angle;
       if (driving && !(pd.down > 0) && p.speed > 45 && Math.hypot(pd.x - p.x, pd.y - p.y) < 10 && G.run && !G.run.practice) {
-        pd.down = 3; addFine(6); audio.thud(1); G.camera.shake = Math.max(G.camera.shake, 6);
+        pd.down = 3; addFine(6); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
         p.vx *= 0.3; p.vy *= 0.3;
         addPop(p.x, p.y - 20, "Pedone! -" + fmtEur(6), "#ff6b5e", 11, 1.5);
         toast("Hai urtato un pedone: multa di " + fmtEur(6) + " e reputazione in calo.", "bad");
@@ -1152,15 +1241,15 @@
       call.travel += p.speed * dt;
       call.meter = (call.travel / 1000) * RATE_PER_1000;
       const d = Math.hypot(call.dest.x - p.x, call.dest.y - p.y);
-      if (d < 50 && p.speed < 85) { deliver(); return; }
-      if (d < 85 && p.speed >= 85) {
+      if (!call.moving && d < 50 && p.speed < 85) { deliver(); return; }
+      if (!call.moving && d < 85 && p.speed >= 85) {
         if (run.elapsed - (call.slowMsgAt || -9) > 1.6) {
           call.slowMsgAt = run.elapsed;
           addPop(p.x, p.y - 22, "Fermati nel cerchio!", "#6fe08a", 9, 1.1);
         }
       }
       // indirizzo sbagliato: sosta vicino a un altro luogo di Udine
-      if (p.speed < 20) run.stopT += dt; else run.stopT = 0;
+      if (p.speed < 20 && !call.moving) run.stopT += dt; else run.stopT = 0;
       if (run.stopT > 1.1 && run.wrongCd <= 0 && d > 320) {
         for (const l of M.locs) {
           if (l.id === call.dest.id) continue;
@@ -1190,6 +1279,7 @@
         updateTraffic(dt);
         updatePeds(dt);
         updateFx(dt);
+        hooks.story?.tick(0);
         if (run.errand && !run.practice) {
           run.timeLeft -= dt;
           if (run.timeLeft <= 0) { run.timeLeft = 0; setOnFoot(false); endShift(); return; }
@@ -1199,6 +1289,9 @@
         updateHUD();
         return;
       }
+      // Al volante la sbornia passa col tempo (circa un minuto e mezzo dal massimo).
+      if (G.tipsy > 0) G.tipsy = Math.max(0, G.tipsy - dt / 90);
+      hooks.story?.tick(dt);
       updateGateColors(s, G.animT);
       if (!run.practice) run.timeLeft -= dt;
       run.elapsed += dt;
@@ -1357,7 +1450,7 @@
     u.rivalsInfo.classList.toggle("info", infoCls);
 
     // ---- velocità, via, varco ZTL ----
-    const kmh = String(Math.round(p.speed * 0.2));
+    const kmh = String(Math.round(p.speed * 0.42));
     if (u.speed.textContent !== kmh) u.speed.textContent = kmh;
     const street = p.streetName || "Udine";
     if (u.streetName.textContent !== street) u.streetName.textContent = street;
@@ -1442,7 +1535,7 @@
     const loc = M.locs.find((l) => l.name === "Piazzale Oberdan") || M.locs[0];
     const p = G.player;
     G.run = null; G.call = null; G.rivals.length = 0; G.traffic.length = 0; G.peds.length = 0; G.skids.length = 0; G.pops.length = 0; G.particles.length = 0;
-    G.route = null; G.guidePoint = null; G.previewPickup = null; G.police = null;
+    G.route = null; G.guidePoint = null; G.previewPickup = null; G.police = null; hooks.story?.clear();
     Object.assign(p, makePlayer());
     p.x = loc.x; p.y = loc.y;
     const nr = M.nearestRoad(p.x, p.y);
@@ -1501,7 +1594,7 @@
   }
 
   window.TaxiGame = {
-    hooks, init, startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    hooks, init, punch, failCall, completeCall: deliver, say: (text) => audio.say(text), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
     setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },

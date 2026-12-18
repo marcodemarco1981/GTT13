@@ -86,12 +86,17 @@ export function updateModels(dt) {
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
     const speed = moved < 12 ? moved / dt : 0;
     f.speed += (speed - f.speed) * Math.min(1, dt * 10);
-    const want = f.group.userData.down ? "Death" : f.speed > 50 ? "Run" : f.speed > 3 ? "Walk" : "Idle";
+    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 50 ? "Run" : f.speed > 3 ? "Walk" : "Idle";
+    // Il pugno: gesto rapido in avanti con un affondo del corpo.
+    const punch = f.group.userData.punch || 0;
+    if (punch > 0) f.group.userData.punch = punch - dt;
+    f.holder.position.x += ((punch > 0 ? Math.sin(Math.min(1, punch / 0.45) * Math.PI) * 3 : 0) - f.holder.position.x);
     if (want !== f.current && f.actions[want]) {
       f.actions[want].reset().fadeIn(0.18).play();
       f.actions[f.current].fadeOut(0.18);
       f.current = want;
     }
+    if (f.actions.Interact) f.actions.Interact.timeScale = 2.6;
     if (f.actions.Walk) f.actions.Walk.timeScale = Math.min(1.9, Math.max(0.6, f.speed / 24));
     if (f.actions.Run) f.actions.Run.timeScale = Math.min(1.5, Math.max(0.8, f.speed / 70));
     // Niente saltelli né inclinazioni da pupazzo: il passo lo fa lo scheletro.

@@ -506,6 +506,13 @@
     if (g.traffic) {
       for (const c of g.traffic) drawCarSprite(SPR.cars[c.color % SPR.cars.length], c.x, c.y, c.angle, c.scale || 1);
     }
+    // L'auto di una missione, con freccia viola.
+    if (g.fugitive) {
+      const q = g.fugitive;
+      drawCarSprite(SPR.rival, q.x, q.y, q.angle, 1);
+      const sx = (q.x - cam.x) * cam.z + VW / 2 + cam.sx, sy = (q.y - cam.y) * cam.z + VH / 2 + cam.sy;
+      ctx.fillStyle = "#b06bff"; ctx.beginPath(); ctx.moveTo(sx, sy - 16); ctx.lineTo(sx - 6, sy - 27); ctx.lineTo(sx + 6, sy - 27); ctx.closePath(); ctx.fill();
+    }
     // ---- rivali ----
     if (g.rivals) {
       for (const r of g.rivals) {
@@ -649,6 +656,7 @@
       mctx.strokeRect(Math.round(x - s / 2) + 0.5, Math.round(y - s / 2) + 0.5, s, s);
       mctx.fillStyle = "rgba(255,212,71,0.35)"; mctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
+    if (g.sideTarget) sq(g.sideTarget.x, g.sideTarget.y, "#ffd447", 7);
     if (g.call) {
       if (g.call.dest && g.call.phase === "carrying") sq(g.call.dest.x, g.call.dest.y, "#4fd873", 6);
       if (g.call.pickup && (g.call.phase === "pickup" || g.call.phase === "calling")) {

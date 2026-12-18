@@ -10,7 +10,7 @@
   const CELL = 256;
 
   // ---------------- strade ----------------
-  const roads = D.roads.map(([name, cls, w, oneway, flat], ri) => {
+  const roads = D.roads.map(([name, cls, w, oneway, flat, lvl], ri) => {
     const pts = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, len = 0;
     for (let i = 0; i < flat.length; i += 2) {
@@ -20,7 +20,7 @@
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       if (i >= 2) len += Math.hypot(x - flat[i - 2], y - flat[i - 1]);
     }
-    return { ri, name, cls, w, oneway: !!oneway, pts, minX, minY, maxX, maxY, len };
+    return { ri, name, cls, w, oneway: !!oneway, lvl: lvl || 0, pts, minX, minY, maxX, maxY, len };
   });
 
   // griglia dei segmenti stradali

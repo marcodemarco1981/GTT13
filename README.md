@@ -77,6 +77,38 @@ I rivali sono taxi blu.
 `assets/models/reali/`. Le auto hanno le ruote fisse; da lontano e in sosta se ne usa una versione
 semplificata. L'autobus è invece costruito dal codice. In `assets/scaricati/` restano gli originali.
 
+**Visuali e pugni.** `C` (su iPhone `VISTA`) alterna inseguimento, ravvicinata e panoramica. A piedi `F`
+(`PUGNO`) colpisce un passante: cala la reputazione e alla terza volta di fila arriva la multa.
+
+**Sbornia.** Si può guidare anche dopo aver bevuto: la vista è doppia e ondeggia, il taxi sbanda. Passa
+guidando in circa un minuto e mezzo al massimo, oppure camminando.
+
+**Storie di Udine.** Dalla seconda corsa di un turno la radio propone una missione a capitoli (cinque
+in tutto): urti da evitare, un'auto da seguire, un fuggitivo, una corsa contro il tempo.
+
+**Signore in ospedale.** Ogni tanto una signora anziana chiede un passaggio in ospedale: con una guida
+dolce (niente urti, derapate o troppa velocità) paga il doppio.
+
+**Autoradio e voci.** `R` (su iPhone `RADIO`) cambia stazione. Passanti e clienti parlano con la sintesi
+vocale del sistema.
+
+**Serata con gli amici.** Dopo un bicchiere in un locale la compagnia propone, a turno: la spesa al
+Despar (ricorda la lista), la pizza al Quadrifoglio, oppure riportare a casa un amico.
+
+**Guida.** Sterzo progressivo, con aiuto che riallinea il taxi alla strada quando non si sterza
+(si spegne dal menu di pausa).
+
+**Colle del Castello.** Il rilievo è in `js/terrain.js`: il 3D solleva strade, edifici, auto e persone di circa 20 m
+intorno al castello; in salita il taxi rallenta, in discesa accelera. Per aggiungere altre alture basta una riga in `HILLS`.
+
+**Ponti e sottopassi.** `tools/osm/bake_levels.py` ricava da OpenStreetMap 13 ponti/cavalcavia e 7 sottopassi
+(`js/levels.js`). Sui ponti la carreggiata sale con rampe, parapetti e pilastri e il taxi viaggia in quota; i
+sottopassi sono coperti da un sovrappasso e la camera resta sotto la soletta. Dal taxi sul ponte non si scende.
+
+**Ferrovia.** `tools/osm/bake_rail.py` estrae i binari dalle tessere OSM (`js/rail.js`). Dove la linea passa sopra un
+sottopasso i binari salgono su un rilevato fino alla soletta; un treno percorre la linea principale.
+Il navigatore usa anche i sottopassi, e le frecce del percorso salgono sui ponti.
+
 **Arredo urbano.** Lampioni, panchine, cestini, fontane, semafori, fermate, dissuasori, rastrelliere e
 monumenti stanno dove li segnala OpenStreetMap (`python3 tools/osm/bake_furniture.py` li rigenera).
 

@@ -32,6 +32,24 @@
       lead: [76, 0, 0, 72, 0, 0, 69, 0, 74, 0, 0, 71, 0, 0, 67, 0, 77, 0, 0, 72, 0, 0, 69, 0, 76, 0, 0, 71, 0, 0, 68, 0],
       drums: "normal",
     },
+    castello: {
+      bpm: 132,
+      bass: [48, 0, 55, 55, 48, 0, 55, 55, 43, 0, 55, 55, 43, 0, 55, 55, 41, 0, 53, 53, 43, 0, 55, 55, 48, 0, 55, 55, 48, 0, 43, 0],
+      lead: [72, 76, 79, 0, 76, 0, 79, 0, 74, 77, 79, 0, 77, 0, 74, 0, 77, 81, 84, 0, 79, 83, 86, 0, 84, 0, 79, 0, 72, 0, 0, 0],
+      drums: "light",
+    },
+    elettro: {
+      bpm: 124,
+      bass: [36, 0, 36, 48, 36, 0, 36, 48, 39, 0, 39, 51, 39, 0, 39, 51, 34, 0, 34, 46, 34, 0, 34, 46, 41, 0, 41, 53, 43, 0, 43, 55],
+      lead: [72, 0, 75, 0, 0, 79, 0, 75, 72, 0, 75, 0, 0, 82, 0, 79, 70, 0, 74, 0, 0, 77, 0, 74, 77, 0, 80, 0, 79, 0, 0, 0],
+      drums: "normal",
+    },
+    rock: {
+      bpm: 140,
+      bass: [40, 40, 40, 40, 40, 40, 43, 45, 40, 40, 40, 40, 40, 40, 47, 45, 45, 45, 45, 45, 45, 45, 48, 50, 43, 43, 43, 43, 47, 47, 47, 47],
+      lead: [64, 0, 67, 64, 0, 69, 0, 71, 64, 0, 67, 64, 0, 74, 71, 0, 69, 0, 72, 69, 0, 74, 0, 76, 67, 0, 71, 0, 74, 0, 71, 0],
+      drums: "normal",
+    },
     stadio: {
       bpm: 128,
       bass: [48, 48, 55, 48, 48, 55, 48, 55, 41, 41, 48, 41, 41, 48, 41, 48, 43, 43, 50, 43, 43, 50, 43, 50, 48, 48, 55, 48, 55, 48, 55, 48],
@@ -134,7 +152,12 @@
       if (!this.ready) return;
       const t = this.ctx.currentTime;
       const e = this.engine;
-      const f = 44 + speedFrac * 128 + (throttle ? 7 : 0);
+      // Cinque marce: il motore sale di giri e ricala a ogni cambiata.
+      const gears = [0, 0.16, 0.33, 0.52, 0.73, 1.3];
+      let gear = 0;
+      while (gear < 4 && speedFrac > gears[gear + 1]) gear++;
+      const rpm = Math.max(0, (speedFrac - gears[gear]) / (gears[gear + 1] - gears[gear]));
+      const f = 46 + rpm * 74 + gear * 11 + (throttle ? 7 : 0);
       e.o1.frequency.setTargetAtTime(f, t, 0.06);
       e.o2.frequency.setTargetAtTime(f * 0.5, t, 0.06);
       e.filter.frequency.setTargetAtTime(320 + speedFrac * 900 + (throttle ? 180 : 0), t, 0.08);
@@ -290,7 +313,39 @@
     }
 
     // ---------- musica ----------
+    // Autoradio: cambia stazione (null = musica del turno, "" = spenta).
+    nextStation() {
+      const list = [[null, "Radio Taxi"], ["castello", "Radio Castello · liscio"], ["rock", "Rock Nord-Est"], ["elettro", "Radio Movida"], ["", "Radio spenta"]];
+      this.station = ((this.station || 0) + 1) % list.length;
+      this._station = list[this.station][0];
+      const base = this.baseTheme; this.musicTheme = null;
+      this.startMusic(base);
+      return list[this.station][1];
+    }
+    // Fuori dall'auto la radio si sente da lontano.
+    musicLevel(inside) {
+      if (this.ready) this.musicGain.gain.setTargetAtTime(inside ? 0.5 : 0.14, this.ctx.currentTime, 0.2);
+    }
+    // Voci dei passanti e dei clienti, con la sintesi vocale del sistema.
+    say(text) {
+      const synth = window.speechSynthesis;
+      if (this.muted || !this.ready || !synth || synth.speaking) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "it-IT"; u.rate = 1.1; u.pitch = 0.75 + Math.random() * 0.55; u.volume = 0.8;
+      const voice = synth.getVoices().find((v) => v.lang.startsWith("it"));
+      if (voice) u.voice = voice;
+      synth.speak(u);
+    }
+    crash() {
+      this._noise(0.22, 0.16, "bandpass", 2600, 1.2);
+      this._noise(0.34, 0.1, "highpass", 3800, 0.7, 0.05);
+      this._tone("square", 140, 60, 0.18, 0.1);
+    }
     startMusic(themeName) {
+      if (!themeName) return;
+      this.baseTheme = themeName;
+      if (themeName !== "menu" && this._station != null) themeName = this._station;
+      if (themeName === "") { this.musicTheme = null; return; }
       if (!THEMES[themeName]) themeName = "morning";
       if (this.musicTheme === themeName) return;
       this.musicTheme = themeName;

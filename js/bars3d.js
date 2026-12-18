@@ -5,7 +5,7 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=4";
-import { dressPerson } from "./models3d.js?v=8";
+import { dressPerson } from "./models3d.js?v=9";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -607,7 +607,7 @@ export function initBars(ctx) {
   const app = document.getElementById("app");
   const footHint = document.createElement("div");
   footHint.className = "foot-hint hidden";
-  footHint.innerHTML = "<span><b>WASD / Frecce</b> cammina</span><span><b>Shift</b> corri</span><span><b>Trascina</b> guarda intorno</span><span><b>E</b> parla / entra / torna al taxi</span><span><b>P</b> pausa</span>";
+  footHint.innerHTML = "<span><b>WASD / Frecce</b> cammina</span><span><b>Shift</b> corri</span><span><b>Trascina</b> guarda intorno</span><span><b>F</b> pugno</span><span><b>E</b> parla / entra / torna al taxi</span><span><b>P</b> pausa</span>";
   app.append(footHint);
 
   const promptEl = document.createElement("div");
@@ -688,7 +688,7 @@ export function initBars(ctx) {
     barUiEls.boozeFill.style.width = pct + "%";
     barUiEls.boozeFill.className = "bar-booze-fill" + (foot.booze > 0.45 ? " high" : foot.booze > 0.06 ? " mid" : "");
     if (foot.booze <= 0.06) barUiEls.boozeHint.textContent = "Sobrio: puoi tornare al taxi.";
-    else barUiEls.boozeHint.textContent = "Brillo: fai due passi fuori dal locale prima di guidare (~" + Math.max(1, Math.round(foot.booze * 83)) + " m a piedi).";
+    else barUiEls.boozeHint.textContent = "Brillo: puoi guidare, ma vedrai doppio. Per smaltire cammina (~" + Math.max(1, Math.round(foot.booze * 83)) + " m a piedi).";
     let visited = 0;
     barUiEls.collection.replaceChildren();
     for (const b of BARS) {
@@ -718,6 +718,7 @@ export function initBars(ctx) {
       foot.booze = Math.min(1.25, foot.booze + item.alc);
       foot.soberTold = false;
       G.tipsy = Math.min(1, foot.booze);
+      T.hooks.onDrink?.(bar, item);
     }
     barSave.visited[bar.id] = true;
     barSave.orders[bar.id] = (barSave.orders[bar.id] || 0) + 1;
@@ -787,7 +788,7 @@ export function initBars(ctx) {
       html = '<span class="key-badge">E</span><span>Parla con <b>' + target.npc.name + "</b></span>";
     } else if (foot.booze > 0.06) {
       key = "taxi:no"; cls += " warn";
-      html = '<span class="key-badge">E</span><span>Torna al taxi <em>· sei brillo: fai due passi per smaltire</em></span>';
+      html = '<span class="key-badge">E</span><span>Torna al taxi <em>· sei brillo: vedrai doppio</em></span>';
     } else {
       key = "taxi:ok";
       html = '<span class="key-badge">E</span><span>Torna al taxi</span>';
@@ -815,6 +816,7 @@ export function initBars(ctx) {
     if (G.onFoot || G.state !== "playing" || !G.run) return false;
     const p = G.player;
     if (Math.abs(p.speed || 0) > 16) { showToast("Ferma il taxi per scendere (E).", "bad"); return false; }
+    if (p.onBridge && (p.lift || 0) > 2) { showToast("Non puoi scendere sul ponte: aspetta di essere a terra.", "bad"); return false; }
     const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
     const candidates = [
       [p.x - sa * 15, p.y + ca * 15],
@@ -832,9 +834,9 @@ export function initBars(ctx) {
       if (bh) { nx += bh.nx * bh.push; nz += bh.ny * bh.push; pushed = true; }
       if (!pushed) break;
     }
-    foot.x = nx; foot.y = nz; foot.angle = p.angle; foot.booze = 0; foot.walked = 0; foot.phase = 0;
+    // La sbornia resta: chi scende brillo è ancora brillo.
+    foot.x = nx; foot.y = nz; foot.angle = p.angle; foot.booze = G.tipsy > 0.06 ? G.tipsy : 0; foot.walked = 0; foot.phase = 0;
     foot.inside = null; foot.soberTold = false;
-    G.tipsy = 0;
     T.setOnFoot(true);
     foot.on = true;
     for (const k in keys) keys[k] = false;
@@ -856,12 +858,9 @@ export function initBars(ctx) {
     if (G.state !== "playing" || foot.inside || !foot.on) return false;
     const p = G.player, d = Math.hypot(foot.x - p.x, foot.y - p.y);
     if (d >= 24) return false;
-    if (foot.booze > 0.06) {
-      showToast("Sei ancora brillo (" + Math.round(foot.booze * 100) + "%): cammina per smaltire prima di guidare.", "bad");
-      promptKey = "";
-      return false;
-    }
-    foot.booze = 0; G.tipsy = 0;
+    const booze = foot.booze > 0.06 ? Math.min(1, foot.booze) : 0;
+    G.tipsy = booze;
+    if (booze) showToast("Guidi da brillo (" + Math.round(booze * 100) + "%): vedi doppio, vai piano!", "bad");
     G.camera.x = p.x; G.camera.y = p.y;
     if (ctx.resetCamera) ctx.resetCamera();
     T.setOnFoot(false);
@@ -938,7 +937,6 @@ export function initBars(ctx) {
     errands.abort();
     orbit = 0;
     foot.on = false; foot.booze = 0; foot.walked = 0; foot.phase = 0; foot.soberTold = false;
-    G.tipsy = 0;
     for (const k in keys) keys[k] = false;
     hidePrompt();
     barUi.classList.add("hidden");
@@ -953,6 +951,14 @@ export function initBars(ctx) {
     return footInteract();
   }
 
+  let punchReady = 0;
+  function footPunch() {
+    if (G.state !== "playing" || !G.onFoot || foot.inside || errands.dialogOpen() || foot.anim < punchReady) return false;
+    punchReady = foot.anim + 0.45;
+    playerFig.userData.punch = 0.45;
+    return T.punch(foot.x, foot.y, foot.angle);
+  }
+
   addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) return;
@@ -960,6 +966,7 @@ export function initBars(ctx) {
       if (G.state !== "playing") return;
       e.preventDefault(); interactKey(); return;
     }
+    if (e.code === "KeyF") { footPunch(); return; }
     if (!G.onFoot || foot.inside || G.state !== "playing") return;
     if (footKeys[e.code]) { keys[e.code] = true; e.preventDefault(); }
   });
@@ -1035,9 +1042,11 @@ export function initBars(ctx) {
     }
     footCamPos.lerp(footCamGoal, 1 - Math.exp(-9 * dt));
     camera.position.copy(footCamPos);
+    const hillLift = window.Terrain ? Terrain.heightAt(foot.x, foot.y) : 0;
+    camera.position.y += hillLift;
     camera.fov = 55; camera.updateProjectionMatrix();
     const swell = tipsy > 0.02 ? Math.sin(t * 1.9) * 0.9 * tipsy : 0;
-    camera.lookAt(foot.x + fx * 9 - fz * sway * 1.3, 10.6 + swell, foot.y + fz * 9 + fx * sway * 1.3);
+    camera.lookAt(foot.x + fx * 9 - fz * sway * 1.3, 10.6 + swell + hillLift, foot.y + fz * 9 + fx * sway * 1.3);
     // Se un muro costringe la camera addosso al giocatore, meglio "in soggettiva" che con la testa davanti all'obiettivo.
     const camDist = Math.hypot(camera.position.x - foot.x, camera.position.z - foot.y);
     const showFig = camDist > 9.5;
@@ -1092,11 +1101,11 @@ export function initBars(ctx) {
           const dx = nx - ox, dz = nz - oz, d = Math.hypot(dx, dz);
           if (d < rad && d > 0.001) { nx = ox + dx / d * rad; nz = oz + dz / d * rad; }
         };
-        for (const c of G.traffic) solid(c.x, c.y, 10);
-        for (const c of G.rivals) if (!c.hidden) solid(c.x, c.y, 10);
-        for (const c of ctx.parkedCars) solid(c.x, c.z, 9);
+        for (const c of G.traffic) solid(c.x, c.y, 8);
+        for (const c of G.rivals) if (!c.hidden) solid(c.x, c.y, 8);
+        for (const c of ctx.parkedCars) solid(c.x, c.z, 7.5);
         for (const c of G.peds) solid(c.x, c.y, 4.5);
-        solid(G.player.x, G.player.y, 9);
+        solid(G.player.x, G.player.y, 7.5);
         moved = Math.hypot(nx - foot.x, nz - foot.y);
         foot.x = nx; foot.y = nz;
         if (moved > 0.0001) {
@@ -1106,7 +1115,7 @@ export function initBars(ctx) {
             foot.booze = Math.max(0, foot.booze - moved * 0.004);
             if (foot.booze <= 0.06 && !foot.soberTold) {
               foot.soberTold = true;
-              showToast(foot.booze > 0 ? "Quasi sobrio: puoi tornare al taxi." : "Sobrio di nuovo: puoi tornare al taxi.", "good");
+              showToast(foot.booze > 0 ? "Quasi sobrio." : "Sobrio di nuovo.", "good");
             }
           }
         }
@@ -1159,7 +1168,7 @@ export function initBars(ctx) {
   T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad);
 
   return {
-    errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, startBarNight,
+    errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }
