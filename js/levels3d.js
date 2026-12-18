@@ -9,8 +9,10 @@ export function initLevels({ THREE, scene, shadows = true }) {
   const std = (color, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, envMapIntensity: 0.5 });
   const concrete = std("#b5b0a4"), asphalt = std("#555b62", 0.8), parapet = std("#a39e93"), paint = std("#e6dfc7"), pillar = std("#9b978c"), tunnelConcrete = std("#b5b0a4");
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const lists = new Map();
-  const slot = (mat, name) => { if (!lists.has(mat)) lists.set(mat, []); return lists.get(mat); };
+  const structures = [];   // una voce per ponte/sottopasso: così la visibilità scarta quelle lontane
+  let lists = new Map();
+  const begin = () => { lists = new Map(); structures.push(lists); };
+  const slot = (mat) => { if (!lists.has(mat)) lists.set(mat, []); return lists.get(mat); };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
   // Parallelepipedo orientato lungo (dx, dh, dz); lat = spostamento laterale, up = spostamento verticale.
   function piece(mat, cx, cy, cz, dx, dh, dz, length, thick, width, lat, up) {
@@ -35,6 +37,7 @@ export function initLevels({ THREE, scene, shadows = true }) {
   // ---- ponti ----
   const roofs = [];
   T.BRIDGES.forEach((b) => {
+    begin();
     const P = samples(b.pts, b.cum, b.len, (s) => T.deckHeight(b, s));
     let sinceDash = 0, sincePier = 40;
     for (let i = 0; i < P.length - 1; i++) {
@@ -63,6 +66,7 @@ export function initLevels({ THREE, scene, shadows = true }) {
   // ---- sottopassi: pareti, soletta e parapetti del sovrappasso ----
   const CLEAR = 18, tunnelLines = [];
   L.tunnels.forEach((t) => {
+    begin();
     const pts = [], cum = [0];
     for (let i = 0; i < t.p.length; i += 2) { pts.push({ x: t.p[i], y: t.p[i + 1] }); if (i) cum.push(cum[cum.length - 1] + Math.hypot(t.p[i] - t.p[i - 2], t.p[i + 1] - t.p[i - 1])); }
     tunnelLines.push({ pts, w: t.w });
@@ -80,10 +84,10 @@ export function initLevels({ THREE, scene, shadows = true }) {
   });
 
   const occluders = [];
-  for (const [mat, items] of lists) {
+  for (const struct of structures) for (const [mat, items] of struct) {
     const mesh = new THREE.InstancedMesh(box, mat, items.length);
     items.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false;
+    mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
     mesh.castShadow = shadows; mesh.receiveShadow = true;
     group.add(mesh);
     if (mat === concrete) occluders.push(mesh);

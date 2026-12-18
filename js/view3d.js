@@ -7,9 +7,9 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=3";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
-import { initRail } from "./rail3d.js?v=1";
-import { initLevels } from "./levels3d.js?v=2";
-import { initSerata } from "./serata3d.js?v=2";
+import { initRail } from "./rail3d.js?v=4";
+import { initLevels } from "./levels3d.js?v=3";
+import { initSerata } from "./serata3d.js?v=3";
 import { initBars } from "./bars3d.js?v=20";
 import { dressPerson, updateModels, modelsReady } from "./models3d.js?v=9";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
@@ -366,6 +366,13 @@ const rubber = mat("#24272b", { roughness: 0.95 });
 const chrome = mat("#dae1df", { metalness: 0.9, roughness: 0.2, envMapIntensity: 1.3 });
 const grassMat = mat("#7a9b5e", { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 });
 const trunkMat = mat("#77604a"), leafMat = mat("#4d7447", { flatShading: true }), leafMat2 = mat("#5f8a50", { flatShading: true });
+const winDim = mat("#2f4a5c", { metalness: 0.5, roughness: 0.08, envMapIntensity: 1.4, emissive: "#ffb066", emissiveIntensity: 0 });
+const winOff = mat("#26384a", { metalness: 0.5, roughness: 0.1, envMapIntensity: 1.4 });
+// Di sera una parte delle finestre è accesa, una parte soffusa, il resto spento.
+const lightWindow = (x, z, y) => { const h = ((Math.round(x) * 73856093) ^ (Math.round(z) * 19349663) ^ (Math.round(y) * 83492791)) >>> 0; const k = h % 10; return k < 4 ? winGlass : k < 6 ? winDim : winOff; };
+const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map(c => mat(c, { roughness: 0.75 }));
+const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
+const slateRoof = mat("#5d5f63", { map: roofTex, bumpMap: roofBump, bumpScale: 0.45 }), flatRoofMat = mat("#6b6e70", { roughness: 0.95 });
 const trimMat = mat("#e9dcc5", { roughness: 0.8 }), doorMat = mat("#4e605d"), metalMat = mat("#3a454c", { metalness: 0.6, roughness: 0.45 }), stoneMat = mat("#b8ad9c");
 const lampMat = mat("#fff0bf", { emissive: "#ffe7a0", emissiveIntensity: 1.5 });
 const SIGN_HEX = ["#ffe29a", "#9fe4ff", "#ffab8a", "#ff8fe0", "#8fffe0"];
@@ -509,8 +516,29 @@ const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-o
   centre.rotation.x = -Math.PI / 2; centre.position.y = -0.38; centre.receiveShadow = true; scene.add(centre);
 }
 const city = new THREE.Group(); scene.add(city);
+// Platani del parco di Piazza Primo Maggio: filari lungo il perimetro, rientrati dalla strada.
+const PLATANI = (() => {
+  const out = [], cx0 = 9700, cy0 = 6050;
+  for (const [, flat] of M.parks) {
+    const n = flat.length / 2;
+    let cx = 0, cy = 0; for (let i = 0; i < n; i++) { cx += flat[i * 2] / n; cy += flat[i * 2 + 1] / n; }
+    if (Math.hypot(cx - cx0, cy - cy0) > 330) continue;
+    for (let i = 0; i < n - 1; i++) {
+      const ax = flat[i * 2], ay = flat[i * 2 + 1], bx = flat[i * 2 + 2], by = flat[i * 2 + 3], len = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.floor(len / 34));
+      for (let k = 0; k < steps; k++) {
+        const t = (k + 0.5) / steps, px = ax + (bx - ax) * t, py = ay + (by - ay) * t, ux = cx - px, uy = cy - py, ul = Math.hypot(ux, uy) || 1;
+        const qx = px + ux / ul * 11, qy = py + uy / ul * 11;
+        if (!M.pointInPoly(qx, qy, flat)) continue;
+        const nr = M.nearestRoad(qx, qy);
+        if (nr && nr.dist < nr.w / 2 + 4) continue;
+        out.push([Math.round(qx), Math.round(qy)]);
+      }
+    }
+  }
+  return out;
+})();
 const levels = initLevels({ THREE, scene });
-const rail = initRail({ THREE, scene });
+const rail = initRail({ THREE, scene, M });
 const SHARED_GEOMETRIES = () => [sharedBox, crownGeometry, cypressGeometry, archGeometry];
 // Dati degli elementi di densità urbana ricostruiti insieme alla città.
 const lampPools = [], parkedCars = [];
@@ -955,17 +983,25 @@ function buildCity(x, z) {
     else if (b.kind === 'apartments' || b.kind === 'commercial' || b.kind === 'retail') baseH = 34;
     else if (b.kind === 'house' || b.kind === 'residential') baseH = 18;
     else baseH = 24;
-    const h = Math.round(baseH + Math.min(36, Math.sqrt(area) * 0.24) + (seed % 4) * 5);
-    const wallMat = walls[seed % walls.length], roofM = roofMats[seed % roofMats.length];
+    // Altezza reale da OpenStreetMap (3 px per metro); dove manca, una stima dall'uso e dall'area.
+    const real = window.BUILDING_HEIGHTS && window.BUILDING_HEIGHTS[b.i];
+    const h = real > 0 ? Math.max(9, Math.round(real * 3)) : Math.round(baseH + Math.min(36, Math.sqrt(area) * 0.24) + (seed % 4) * 5);
     const pts = ringOf(b.flat);
     // Portici nel centro storico, come in Mercatovecchio.
     const inner = seed % 2 === 0 && M.pointInZTL(b.cx, b.cy) ? insetRing(pts, b.flat, 6) : null;
+    // Tre famiglie di edifici: moderni (alti o commerciali), capannoni bassi e case tradizionali.
+    const modern = !inner && ((h >= 42 && seed % 3 !== 0) || b.kind === 'commercial' && seed % 2 === 0 || b.kind === 'industrial' || b.kind === 'warehouse' || b.kind === 'office');
+    const shed = !inner && !modern && h <= 27;
+    const wallMat = modern ? modernWalls[seed % modernWalls.length] : shed ? shedWalls[seed % shedWalls.length] : walls[seed % walls.length];
+    const roofM = modern ? flatRoofMat : (seed % 7 === 0 || (shed && seed % 3 === 0)) ? slateRoof : roofMats[seed % roofMats.length];
+    const winStep = modern ? 12 : shed ? 18 : 15, rowStep = modern ? 14 : 16, ww = modern ? 5.6 : shed ? 2.4 : 3.2, wh = modern ? 5.2 : shed ? 3 : 4;
     if (inner) {
       occluders.push(polygon(inner.flat(), 15, wallMat));
       const upper = polygon(b.flat, h - 15, wallMat); upper.position.y = 15; occluders.push(upper);
       addPortico(pts, inner, wallMat);
     } else occluders.push(polygon(b.flat, h, wallMat));
-    const rise = addRoof(b, pts, h, roofM);
+    let rise;
+    if (modern) { const flatTop = polygon(b.flat, 1.2, roofM); flatTop.position.y = h; rise = 1.8; } else rise = addRoof(b, pts, h, roofM);
     const bw=Math.max(8,b.x1-b.x0), bd=Math.max(8,b.y1-b.y0);
     if(bw>24&&bd>22&&M.pointInPoly(b.cx,b.cy,b.flat)) box(city,stoneMat,b.cx+(seed%5-2)*1.6,h+rise*0.75+2,b.cy+(seed%3-1)*1.6,3,6,3);
     // Finestre su tutte le facciate, con ritmo regolare e arretrate rispetto agli spigoli.
@@ -1024,17 +1060,17 @@ function buildCity(x, z) {
         }
       }
       const balconyKind=(b.kind==='apartments'||b.kind==='residential'||b.kind==='commercial'||b.kind==='retail');
-      for(let s=5,ci=0;s<len-4;s+=15,ci++) for(let y=inner?23:7,ri=0;y<h-3;y+=16,ri++) {
+      for(let s=5,ci=0;s<len-4;s+=winStep,ci++) for(let y=inner?23:(modern?8:7),ri=0;y<h-3;y+=rowStep,ri++) {
         const wx=ax+dx*s/len,wz=az+dz*s/len;
-        const win=box(city,winGlass,wx,y,wz,3.2,4,0.6);
+        const win=box(city,lightWindow(wx,wz,y),wx,y,wz,ww,wh,0.6);
         win.rotation.y=yaw; win.castShadow=false;
-        const sill=box(city,trimMat,wx,y-2.2,wz,4,0.6,1.6);
-        sill.rotation.y=yaw;sill.castShadow=false;
-        if(seed%4!==0 && len>12) for(const side of [-1,1]) {
+        if(!modern){const sill=box(city,trimMat,wx,y-2.2,wz,4,0.6,1.6);
+        sill.rotation.y=yaw;sill.castShadow=false;}
+        if(seed%4!==0 && len>12 && !modern && !shed) for(const side of [-1,1]) {
           const shutter=box(city,shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.9);
           shutter.rotation.y=yaw; shutter.castShadow=false;
         }
-        if(balconyKind && ri>0 && (ci+ri+seed)%3===0 && len>16) {
+        if(balconyKind && !modern && !shed && ri>0 && (ci+ri+seed)%3===0 && len>16) {
           const slab=box(city,trimMat,wx,y-3.1,wz,5.2,0.45,3.0);
           slab.rotation.y=yaw; slab.castShadow=false;
           const rail=box(city,metalMat,wx,y-1.3,wz,5.2,2.0,0.22);
@@ -1042,6 +1078,19 @@ function buildCity(x, z) {
         }
       }
     }
+  }
+  for(const [tx,tz] of PLATANI) {
+    if(Math.abs(tx-x)>localRadius || Math.abs(tz-z)>localRadius) continue;
+    const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=s%2?leafMat2:leafMat, k=1.3;
+    box(city,trunkMat,tx,9*k,tz,3.2*k,18*k,3.2*k);
+    const part=(geometry,material,ox,py,oz,sx,sy,sz)=>{
+      const m=new THREE.Mesh(geometry,material);
+      m.position.set(tx+ox*k,py*k,tz+oz*k); m.scale.set(sx*k,sy*k,sz*k); m.rotation.y=(hash%31)/5; m.castShadow=true; city.add(m);
+    };
+    part(crownGeometry,leaf,0,21,0,1.2,0.95,1.2);
+    part(crownGeometry,leafMat3,6,18,2.5,0.78,0.66,0.78);
+    part(crownGeometry,leaf,-5.5,19,-3,0.76,0.7,0.76);
+    part(crownGeometry,leafMat2,0.5,28,1.5,0.72,0.62,0.72);
   }
   for(const [tx,tz,kind] of M.trees) {
     if(Math.abs(tx-x)>localRadius || Math.abs(tz-z)>localRadius) continue;
@@ -1266,6 +1315,7 @@ function updatePoliceCar() {
   policeCar.userData.lights.forEach((l,i)=>l.visible=i===blink);
 }
 function updateTrafficCars() {
+  beamN=0;
   const alive=new Set(G.traffic);
   for(const [c,entry] of trafficMeshes) if(!alive.has(c)) {
     entry.mesh.visible=false; trafficMeshes.delete(c);
@@ -1282,7 +1332,7 @@ function updateTrafficCars() {
       entry={key,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
       trafficMeshes.set(c,entry);
     }
-    entry.mesh.visible=true; entry.mesh.position.set(c.x,0.5+(c.lift||0),c.y); entry.mesh.rotation.y=-c.angle;
+    entry.mesh.visible=true; entry.mesh.position.set(c.x,0.5+(c.lift||0),c.y); entry.mesh.rotation.y=-c.angle; addBeam(c.x,c.y,c.angle,c.lift);
   }
 }
 // Taxi 3D originale, ispirato a un SUV compatto bianco (Nissan X-Trail 2025).
@@ -1449,6 +1499,20 @@ function buildTaxi() {
   return group;
 }
 const taxi=buildTaxi();
+// Fari del taxi: un faretto che illumina la strada davanti, acceso solo di notte.
+const taxiBeam=new THREE.SpotLight("#fff1cc",0,320,0.6,0.7,0);
+taxiBeam.position.set(6,5,0); taxi.add(taxiBeam); const taxiBeamTarget=new THREE.Object3D(); taxiBeamTarget.position.set(70,0,0); taxi.add(taxiBeamTarget); taxiBeam.target=taxiBeamTarget;
+// Chiazze di luce dei fari di tutte le auto in vista (decalcomanie additive sull'asfalto).
+const beamTex=proceduralTexture(64,(ctx,s)=>{const g=ctx.createRadialGradient(s*0.18,s/2,2,s*0.5,s/2,s*0.5);g.addColorStop(0,"rgba(255,244,205,0.9)");g.addColorStop(0.5,"rgba(255,226,160,0.32)");g.addColorStop(1,"rgba(255,220,150,0)");ctx.fillStyle=g;ctx.fillRect(0,0,s,s);});
+const beamGeo=new THREE.PlaneGeometry(1,1); beamGeo.rotateX(-Math.PI/2);
+const beamMesh=new THREE.InstancedMesh(beamGeo,new THREE.MeshBasicMaterial({map:beamTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.8,toneMapped:false}),90);
+beamMesh.count=0; beamMesh.frustumCulled=false; beamMesh.renderOrder=4; beamMesh.visible=false; scene.add(beamMesh);
+const beamDummy=new THREE.Object3D(); let beamN=0;
+function addBeam(x,z,angle,lift){
+  if(!beamMesh.visible||beamN>=90) return;
+  beamDummy.position.set(x+Math.cos(angle)*20,0.9+(lift||0),z+Math.sin(angle)*20); beamDummy.rotation.set(0,-angle,0); beamDummy.scale.set(40,1,19);
+  beamDummy.updateMatrix(); beamMesh.setMatrixAt(beamN++,beamDummy.matrix);
+}
 taxi.scale.setScalar(CAR_SCALE);
 // Ombra di contatto morbida sotto il taxi.
 const blobTex=proceduralTexture(64,(ctx,s)=>{
@@ -1722,6 +1786,7 @@ const bars3d = initBars({
   resetCamera: () => { cameraReady = false; },
 });
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
+{ const bars = T.hooks.collideExtra; T.hooks.collideExtra = (x, y, r) => bars(x, y, r) || rail.solid(x, y, r); }
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
 const GradeShader = {
   uniforms: {
@@ -2163,11 +2228,14 @@ function applyLook() {
   skyUniforms.uCloud.value = r;
   skyUniforms.uFlash.value = fl;
   winGlass.emissiveIntensity = P.win * (1 + 0.22 * r);
+  winDim.emissiveIntensity = P.win * 0.4 * (1 + 0.22 * r);
   lampMat.emissiveIntensity = P.lamp * (1 + 0.5 * r);
   for (const sm of signMats) sm.emissiveIntensity = P.sign * (1 + 0.38 * r);
   tailMat.emissiveIntensity = P.tail * (1 + 0.45 * r);
   poolMat.opacity = night ? 0.62 * (1 + 0.25 * r) : 0;
   lampPoolMesh.visible = night;
+  beamMesh.visible = night;
+  taxiBeam.intensity = night ? 2.6 : 0;
   neonPoolMat.opacity = night ? 0.62 * (1 + 0.22 * r) : 0;
   neonPoolMesh.visible = night;
   // Carrozzeria bagnata: vernice e vetri più lucidi, riflettono meglio l'ambiente.
@@ -2529,7 +2597,7 @@ renderer.setAnimationLoop(()=>{
   const dt=Math.min(0.05,Math.max(0,timer.getDelta()));
   bars3d.frame(dt);
   serata.update(dt);
-  rail.update(dt,G.player.x,G.player.y);
+  rail.update(dt,G.player.x,G.player.y,()=>T.audio&&T.audio.bell&&T.audio.bell());
   if(plazaCamera && !G.run?.visit) { plazaCamera=false; if(!chase) setCamera(Number(localStorage.getItem("taxiUdineCamera")) === 1 ? 1 : 0); }
   const onFoot=G.onFoot && G.state!=="menu";
   const inside=!!bars3d.inside();
@@ -2583,10 +2651,12 @@ renderer.setAnimationLoop(()=>{
       mesh.rotation.y=-gate.angle;mesh.material.color.set(gate.red?"#ff4b3e":"#4be07a");}
   });
   updateTrafficCars();
+  if(!onFoot) addBeam(p.x,p.y,p.angle,p.lift);
   updatePoliceCar();
   // I rivali hanno la stessa livrea blu del 2D, con insegna e scacchi da taxi.
   while(rivalCars.length<rivals.length) rivalCars.push(car("#2f6fd6",true));
-  rivalCars.forEach((mesh,i)=>{const c=rivals[i];mesh.visible=!!c;if(c){Terrain.track(c,dt);mesh.position.set(c.x,0.5+(c.lift||0),c.y);mesh.rotation.y=-c.angle;}});
+  rivalCars.forEach((mesh,i)=>{const c=rivals[i];mesh.visible=!!c;if(c){Terrain.track(c,dt);mesh.position.set(c.x,0.5+(c.lift||0),c.y);mesh.rotation.y=-c.angle;addBeam(c.x,c.y,c.angle,c.lift);}});
+  if(beamMesh.visible){beamMesh.count=beamN;beamMesh.instanceMatrix.needsUpdate=true;}
   while(pedPool.length<G.peds.length) pedPool.push(spawnPedFigure(G.peds[pedPool.length]?.c||"#d98b52"));
   pedPool.forEach((fig,i)=>{
     const pd=G.peds[i]; fig.visible=!!pd;
@@ -2669,7 +2739,7 @@ G.render3d=true;
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
 window.taxi3d={renderer,scene,camera,taxi,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
-  modelsReady, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
+  modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},
   get quality(){return quality;}, setQuality, setAutoQuality, get qualityMode(){return qualityMode;}, get fps(){return perf.fps;},

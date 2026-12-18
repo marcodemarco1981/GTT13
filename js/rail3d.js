@@ -2,7 +2,7 @@
 // FERROVIA (dati OpenStreetMap): binari su massicciata, rilevato dove
 // la linea scavalca una strada in sottopasso, e un treno che passa.
 // ============================================================
-export function initRail({ THREE, scene }) {
+export function initRail({ THREE, scene, M }) {
   const lines = window.RAIL || [], T = window.Terrain, L = window.LEVELS || { tunnels: [] };
   const group = new THREE.Group(); scene.add(group);
   const TOP = 21.4, HALF = 7, STEP = 8;
@@ -42,8 +42,16 @@ export function initRail({ THREE, scene }) {
   })();
   const ballast = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
   const earth = new THREE.MeshStandardMaterial({ color: "#7a7258", roughness: 1, side: THREE.DoubleSide });
-  const top = [], topUv = [], side = [];
+  const mk = (pos, uv, mat) => {
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
+  };
   for (const r of rails) {
+    const top = [], topUv = [], side = [];
     // campiona la tratta ogni STEP px
     const S = []; let acc = 0;
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -67,25 +75,62 @@ export function initRail({ THREE, scene }) {
         }
       }
     }
+    mk(top, topUv, ballast); mk(side, null, earth);
   }
-  const mk = (pos, uv, mat) => {
-    if (!pos.length) return;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals(); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; group.add(m);
-  };
-  mk(top, topUv, ballast); mk(side, null, earth);
 
-  // ---- il treno: locomotiva e tre carrozze sulla linea principale più lunga ----
+  // ---- passaggi a livello: la linea con più passaggi ospita il treno ----
   const lenOf = (pts) => pts.reduce((s, p, i) => s + (i ? Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0), 0);
-  const track = rails.filter((r) => r.main).sort((a, b) => lenOf(b.pts) - lenOf(a.pts))[0];
+  const crossRaw = [];
+  for (const c of window.RAIL_CROSSINGS || []) if (!crossRaw.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 30)) crossRaw.push(c);
+  const score = (r) => crossRaw.filter((c) => polyDist(c[0], c[1], r.pts) < 8).length;
+  const track = rails.filter((r) => r.main).sort((a, b) => score(b) - score(a) || lenOf(b.pts) - lenOf(a.pts))[0];
+  const trackLen = track ? lenOf(track.pts) : 0;
+  const along = (x, y) => {     // ascissa curvilinea del punto più vicino sulla linea del treno
+    let best = Infinity, s = 0, acc = 0;
+    for (let i = 0; i < track.pts.length - 1; i++) {
+      const a = track.pts[i], b = track.pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, l = Math.sqrt(l2);
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+      const d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+      if (d < best) { best = d; s = acc + t * l; }
+      acc += l;
+    }
+    return s;
+  };
+  const stripes = (() => {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 8; const g = c.getContext("2d");
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#f2f2ee" : "#d3261d"; g.fillRect(i * 8, 0, 8, 8); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const armMat = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.6 }), postMat = new THREE.MeshStandardMaterial({ color: "#ecebe6", roughness: 0.7 });
+  const lampOn = new THREE.MeshBasicMaterial({ color: "#ff2a1f", toneMapped: false }), lampOff = new THREE.MeshStandardMaterial({ color: "#4a1511", roughness: 0.6 });
+  const crossings = [];
+  for (const c of crossRaw) {
+    const nr = M.nearestRoad(c[0], c[1]);
+    if (!nr || nr.dist > 30) continue;
+    const ang = nr.angle, w = nr.w, rx = Math.cos(ang), ry = Math.sin(ang), lx = -ry, ly = rx;
+    const cr = { x: c[0], y: c[1], w, open: 1, lamps: [], arms: [], onTrack: !!track && polyDist(c[0], c[1], track.pts) < 10 };
+    if (cr.onTrack) cr.s = along(c[0], c[1]);
+    for (const side of [1, -1]) {
+      const bx = c[0] + rx * side * (HALF + 7) + lx * side * (w / 2 + 1.5), by = c[1] + ry * side * (HALF + 7) + ly * side * (w / 2 + 1.5);
+      const dirx = -lx * side, diry = -ly * side, len = w / 2 + 0.5;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(1.6, 7, 1.6), postMat); post.position.set(bx, 3.5, by); post.castShadow = true;
+      const pivot = new THREE.Group(); pivot.position.set(bx, 6.6, by); pivot.rotation.y = -Math.atan2(diry, dirx);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 1.1), armMat); arm.position.x = len / 2; arm.castShadow = true;
+      pivot.add(arm);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), lampOff); lamp.position.set(bx, 8.2, by);
+      const lamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), lampOff); lamp2.position.set(bx, 6.4, by);
+      group.add(post, pivot, lamp, lamp2);
+      cr.lamps.push(lamp, lamp2); cr.arms.push({ pivot, base: { x: bx, y: by }, tip: { x: bx + dirx * len, y: by + diry * len } });
+    }
+    crossings.push(cr);
+  }
+
+  // ---- il treno: locomotiva e tre carrozze ----
   const train = new THREE.Group(); train.visible = false; scene.add(train);
   const cars = [];
   if (track) {
     const colours = ["#b8362d", "#d8d6cf", "#d8d6cf", "#d8d6cf"];
-    colours.forEach((c, i) => {
+    colours.forEach((c) => {
       const car = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(76, 11, 9), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
       body.position.y = 8.5; body.castShadow = true;
@@ -96,7 +141,9 @@ export function initRail({ THREE, scene }) {
       car.add(body, stripe, windows); train.add(car); cars.push(car);
     });
   }
-  let clock = Math.random() * 60;
+  const SPEED = 110, CAR = 80;
+  let clock = Math.random() * 60, bellT = 0;
+  const state = { lo: -1e9, hi: -1e9, dir: 0, moving: false };
   const pose = (s) => {
     const pts = track.pts; let acc = 0;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -105,22 +152,76 @@ export function initRail({ THREE, scene }) {
       acc += l;
     }
   };
-  function update(dt, px, pz) {
+  function update(dt, px, pz, ring) {
     if (!track) return;
     clock += dt;
-    const total = lenOf(track.pts), run = Math.max(1, total / 110), cycle = 2 * run + 40;
-    const u = clock % cycle;
-    // andata, sosta, ritorno, sosta; 110 px/s
-    let s, dir = 1;
-    if (u < run) s = u * 110; else if (u < run + 20) s = total; else if (u < 2 * run + 20) { s = total - (u - run - 20) * 110; dir = -1; } else s = 0;
-    const head = pose(Math.max(0, Math.min(total, s)));
-    if (!head || Math.hypot(head.x - px, head.y - pz) > 1800) { train.visible = false; return; }
-    train.visible = true;
-    cars.forEach((car, i) => {
-      const p = pose(Math.max(0, Math.min(total, s - dir * i * 80))) || head;
-      const st = railState(p.x, p.y);
-      car.position.set(p.x, st.h + 0.6, p.y); car.rotation.y = -p.a;
-    });
+    const run = Math.max(1, trackLen / SPEED), cycle = 2 * run + 40, u = clock % cycle;
+    let s, dir = 1, moving = true;
+    if (u < run) s = u * SPEED; else if (u < run + 20) { s = trackLen; moving = false; } else if (u < 2 * run + 20) { s = trackLen - (u - run - 20) * SPEED; dir = -1; } else { s = 0; moving = false; }
+    s = Math.max(0, Math.min(trackLen, s));
+    const tail = s - dir * (cars.length * CAR);
+    state.lo = Math.min(s, tail); state.hi = Math.max(s, tail); state.dir = dir; state.moving = moving;
+    const head = pose(s);
+    if (!head || Math.hypot(head.x - px, head.y - pz) > 1800) train.visible = false;
+    else {
+      train.visible = true;
+      cars.forEach((car, i) => {
+        const p = pose(Math.max(0, Math.min(trackLen, s - dir * i * CAR))) || head;
+        const st = railState(p.x, p.y);
+        car.position.set(p.x, st.h + 0.6, p.y); car.rotation.y = -p.a;
+      });
+    }
+    // sbarre: si abbassano prima che il treno arrivi, e si alzano dopo il passaggio
+    let anyClosed = false;
+    for (const cr of crossings) {
+      let closed = false;
+      if (cr.onTrack) closed = dir > 0 ? (cr.s >= state.lo - CAR && cr.s <= state.hi + 340) : (cr.s <= state.hi + CAR && cr.s >= state.lo - 340);
+      if (!moving && !(cr.s >= state.lo - 8 && cr.s <= state.hi + 8)) closed = false;
+      const target = closed ? 0 : 1;
+      cr.open += Math.sign(target - cr.open) * Math.min(Math.abs(target - cr.open), dt * 0.45);
+      cr.closed = cr.open < 0.35;
+      for (const a of cr.arms) a.pivot.rotation.z = cr.open * 1.45;
+      const flashing = closed || cr.open < 0.98, phase = Math.floor(clock * 2.4) % 2;
+      cr.lamps.forEach((l, i) => { l.material = flashing && (i + phase) % 2 === 0 ? lampOn : lampOff; });
+      if (closed && Math.hypot(cr.x - px, cr.y - pz) < 650) anyClosed = true;
+    }
+    bellT -= dt;
+    if (anyClosed && bellT <= 0) { bellT = 0.9; if (ring) ring(); }
   }
-  return { group, update, railState, count: rails.length };
+  // Il treno e le sbarre abbassate sono ostacoli per il taxi.
+  function solid(x, y, rad) {
+    if (train.visible) for (const car of cars) {
+      if (car.position.y > 8) continue;
+      const dx = x - car.position.x, dz = y - car.position.z, a = -car.rotation.y, c = Math.cos(a), s = Math.sin(a);
+      const lx = dx * c + dz * s, lz = -dx * s + dz * c, hx = 38, hz = 4.8;
+      const qx = Math.max(-hx, Math.min(hx, lx)), qz = Math.max(-hz, Math.min(hz, lz));
+      const ox = lx - qx, oz = lz - qz, d = Math.hypot(ox, oz);
+      let nxl, nzl, push;
+      if (d > 0.001) { if (d >= rad) continue; nxl = ox / d; nzl = oz / d; push = rad - d; }
+      else { const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); if (px < pz) { nxl = Math.sign(lx) || 1; nzl = 0; push = px + rad; } else { nxl = 0; nzl = Math.sign(lz) || 1; push = pz + rad; } }
+      return { nx: nxl * c - nzl * s, ny: nxl * s + nzl * c, push };
+    }
+    for (const cr of crossings) {
+      if (cr.open > 0.45 || Math.hypot(cr.x - x, cr.y - y) > cr.w + 30) continue;
+      for (const arm of cr.arms) {
+        const dx = arm.tip.x - arm.base.x, dy = arm.tip.y - arm.base.y, l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - arm.base.x) * dx + (y - arm.base.y) * dy) / l2));
+        const qx = arm.base.x + dx * t, qy = arm.base.y + dy * t, d = Math.hypot(x - qx, y - qy);
+        if (d < rad + 1.5) { const n = d > 0.001 ? [(x - qx) / d, (y - qy) / d] : [0, 1]; return { nx: n[0], ny: n[1], push: rad + 1.5 - d }; }
+      }
+    }
+    return null;
+  }
+  // Il traffico si ferma davanti alle sbarre abbassate.
+  function blocked(x, y, angle) {
+    for (const cr of crossings) {
+      if (cr.open > 0.7) continue;
+      const dx = cr.x - x, dy = cr.y - y, d = Math.hypot(dx, dy);
+      if (d < 75 && d > 8 && dx * Math.cos(angle) + dy * Math.sin(angle) > 0) return true;
+    }
+    return false;
+  }
+  window.RailState = { blocked };
+  return { group, update, solid, railState, count: rails.length, crossings: crossings.length,
+    debug: { crossings, cars, state, SPEED, setClock: (v) => { clock = v; }, trackLen: () => trackLen } };
 }

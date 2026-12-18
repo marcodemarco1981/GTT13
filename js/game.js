@@ -1058,7 +1058,7 @@
       const yf = c.yield > 0;
       const targetLat = yf ? c.lane * 2.15 : c.lane;
       c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
-      const sp = c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1);
+      const sp = c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1) * (window.RailState && window.RailState.blocked(c.x, c.y, c.angle) ? 0 : 1);
       c.s += c.dir * sp * dt;
       if (c.s > c.road._total) { if (c.road.oneway) c.dead = true; else { c.s = c.road._total; c.dir = -1; } }
       else if (c.s < 0) { if (c.road.oneway) c.dead = true; else { c.s = 0; c.dir = 1; } }
@@ -1594,7 +1594,7 @@
   }
 
   window.TaxiGame = {
-    hooks, init, punch, failCall, completeCall: deliver, say: (text) => audio.say(text), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    hooks, init, punch, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
     setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },

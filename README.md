@@ -109,6 +109,15 @@ sottopassi sono coperti da un sovrappasso e la camera resta sotto la soletta. Da
 sottopasso i binari salgono su un rilevato fino alla soletta; un treno percorre la linea principale.
 Il navigatore usa anche i sottopassi, e le frecce del percorso salgono sui ponti.
 
+**Altezze degli edifici.** `tools/osm/bake_heights.py` abbina a ogni edificio l'altezza reale dei tag OSM
+(`height`, `building:levels`) in `js/heights.js`: 8956 edifici su 9610 hanno un'altezza vera, per gli altri resta la stima.
+
+**Passaggi a livello.** Sulla linea del treno (18 passaggi in mappa, 6 sulla tratta percorsa dal treno) le sbarre si abbassano
+prima che passi, con lampeggianti e campanello; il treno e le sbarre fermano il taxi e il traffico.
+
+**Facciate e notte.** Tre famiglie di edifici (tradizionali, moderni a tetto piano, capannoni), finestre accese a caso la sera,
+fari del taxi e di tutte le auto. In Piazza Primo Maggio i platani del parco sono in filari lungo il perimetro.
+
 **Arredo urbano.** Lampioni, panchine, cestini, fontane, semafori, fermate, dissuasori, rastrelliere e
 monumenti stanno dove li segnala OpenStreetMap (`python3 tools/osm/bake_furniture.py` li rigenera).
 

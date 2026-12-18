@@ -50,7 +50,7 @@
     const p = document.createElement("p"); p.textContent = text;
     card.append(b, p); card.classList.remove("hidden");
     cardTimer = 7;
-    T.say(text.replace(/^[^:]{0,24}: /, ""));
+    T.say(text.replace(/^[^:]{0,24}: /, ""), true);
   }
   const loc = (name) => T._debug.M.locs.find((l) => l.name === name);
   function clear() { job = null; T._debug.G.fugitive = null; chip.classList.add("hidden"); }

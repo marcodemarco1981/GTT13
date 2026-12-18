@@ -38,7 +38,7 @@ export function initSerata({ THREE, scene, M, G, T, foot }) {
     const p = document.createElement("p"); p.textContent = text;
     card.append(b, p); card.classList.remove("hidden");
     cardT = 7;
-    if (voice !== false) T.say(text.replace(/^[^:]{0,24}: /, ""));
+    if (voice !== false) T.say(text.replace(/^[^:]{0,24}: /, ""), true);
   }
   // Punto di sosta sulla strada davanti a un luogo, e porta sul marciapiede.
   function access(at) {

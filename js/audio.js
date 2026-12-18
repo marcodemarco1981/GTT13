@@ -165,6 +165,18 @@
       e.gain.gain.setTargetAtTime(target, t, 0.06);
     }
 
+    // Campanello dei passaggi a livello: due rintocchi.
+    bell() {
+      if (!this.ready || this.muted) return;
+      const t = this.ctx.currentTime;
+      for (const dt of [0, 0.22]) {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = "sine"; o.frequency.value = 1180;
+        g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(0.09, t + dt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.35);
+        o.connect(g); g.connect(this.master); o.start(t + dt); o.stop(t + dt + 0.4);
+      }
+    }
+
     screech(amount) {
       if (!this.ready) return;
       const t = this.ctx.currentTime;
@@ -327,9 +339,11 @@
       if (this.ready) this.musicGain.gain.setTargetAtTime(inside ? 0.5 : 0.14, this.ctx.currentTime, 0.2);
     }
     // Voci dei passanti e dei clienti, con la sintesi vocale del sistema.
-    say(text) {
+    // `force`: le battute della storia interrompono quelle di sottofondo, che altrimenti la coprirebbero.
+    say(text, force = false) {
       const synth = window.speechSynthesis;
-      if (this.muted || !this.ready || !synth || synth.speaking) return;
+      if (this.muted || !this.ready || !synth) return;
+      if (synth.speaking) { if (!force) return; synth.cancel(); }
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "it-IT"; u.rate = 1.1; u.pitch = 0.75 + Math.random() * 0.55; u.volume = 0.8;
       const voice = synth.getVoices().find((v) => v.lang.startsWith("it"));

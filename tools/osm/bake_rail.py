@@ -8,9 +8,15 @@ spec = importlib.util.spec_from_file_location("bake_map", os.path.join(HERE, "ba
 bm = importlib.util.module_from_spec(spec); spec.loader.exec_module(bm)
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "js", "rail.js")
 ways = {}
+crossings = []
 for f in sorted(glob.glob(os.path.join(HERE, "tiles", "*.osm"))):
     root = ET.parse(f).getroot()
     nodes = {n.get("id"): (float(n.get("lon")), float(n.get("lat"))) for n in root.iter("node")}
+    for n in root.iter("node"):
+        if any(t.get("k") == "railway" and t.get("v") == "level_crossing" for t in n.iter("tag")):
+            x, y = bm.px(float(n.get("lon")), float(n.get("lat")))
+            if 0 <= x <= bm.W and 0 <= y <= bm.H and (int(x), int(y)) not in [tuple(c) for c in crossings]:
+                crossings.append([int(round(x)), int(round(y))])
     for w in root.iter("way"):
         tags = {t.get("k"): t.get("v") for t in w.iter("tag")}
         if tags.get("railway") != "rail" or tags.get("service") in ("yard", "spur") or tags.get("tunnel") == "yes":
@@ -35,7 +41,8 @@ for wid, (pts, tags) in ways.items():
                       "m": 1 if tags.get("usage") == "main" or tags.get("service") is None else 0})
 total = sum(sum(math.dist((l["p"][i], l["p"][i+1]), (l["p"][i+2], l["p"][i+3])) for i in range(0, len(l["p"]) - 2, 2)) for l in lines)
 with open(OUT, "w") as f:
-    f.write("// Generato da tools/osm/bake_rail.py - ferrovia (dati OpenStreetMap, ODbL)\nwindow.RAIL = " + json.dumps(lines, separators=(",", ":")) + ";\n")
+    f.write("// Generato da tools/osm/bake_rail.py - ferrovia (dati OpenStreetMap, ODbL)\nwindow.RAIL = " + json.dumps(lines, separators=(",", ":")) + ";\nwindow.RAIL_CROSSINGS = " + json.dumps(crossings, separators=(",", ":")) + ";\n")
+print("passaggi a livello", len(crossings))
 print("tratte", len(lines), "lunghezza px", int(total), "ponti", sum(l["b"] for l in lines))
 # vicinanza ai sovrappassi/ponti stradali
 L = json.load(open(os.path.join(HERE, "..", "..", "js", "levels.js").replace("levels.js", "levels.js"))) if False else None
