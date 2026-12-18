@@ -5,8 +5,9 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { dressPerson, PERSON_K } from "./models3d.js?v=14";
+import { dressPerson, PERSON_K } from "./models3d.js?v=15";
 import { initCrowd } from "./crowd3d.js?v=9";
+import { initStation } from "./station3d.js?v=1";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -128,7 +129,7 @@ export function initBars(ctx) {
       gl.position.set(0.9, -4.7, 0.2); arms[0].rotation.z = 0.95; arms[0].add(gl);
     }
     g.userData = { legs, arms };
-    dressPerson(g, opts.model ?? figureCount++);
+    dressPerson(g, opts.model ?? figureCount++, opts.skinTone);
     return g;
   }
   let sharedBoxGeo = null;
@@ -787,6 +788,8 @@ export function initBars(ctx) {
       if (d < b.doorR && d < bestBar) { bestBar = d; nearBar = b; }
     }
     const p = G.player, dTaxi = Math.hypot(foot.x - p.x, foot.y - p.y);
+    const dTab = Math.hypot(foot.x - TAB.door.x, foot.y - TAB.door.y);
+    if (dTab < TAB.doorR && dTab < bestBar && !(dTaxi < 24 && dTaxi < dTab)) return { type: "tab" };
     if (nearBar && (!(dTaxi < 24) || bestBar / nearBar.doorR <= dTaxi / 24)) return { type: "bar", bar: nearBar };
     const person = errands.target(foot);
     if (person && !(dTaxi < 12)) return { type: "npc", npc: person };
@@ -797,7 +800,10 @@ export function initBars(ctx) {
     const target = (G.onFoot && !foot.inside && G.state === "playing") ? currentTarget() : null;
     if (!target) { if (promptKey) hidePrompt(); return; }
     let key, cls = "interact-prompt", html;
-    if (target.type === "bar") {
+    if (target.type === "tab") {
+      key = "tab";
+      html = '<span class="key-badge">E</span><span>Entra · <b>Bar Tabaccheria Manhattan</b></span>';
+    } else if (target.type === "bar") {
       key = "bar:" + target.bar.id;
       html = '<span class="key-badge">E</span><span>Entra · <b>' + target.bar.name + "</b></span>";
     } else if (target.type === "npc") {
@@ -935,9 +941,11 @@ export function initBars(ctx) {
   function footInteract() {
     if (G.state !== "playing" || !G.onFoot) return false;
     if (foot.inside) return exitBar();
+    if (tabOpen) { closeTab(); return true; }
     if (errands.dialogOpen()) { errands.close(); return true; }
     const target = currentTarget();
     if (!target) { showToast("Qui non c'è nulla: cerca una persona o un locale col segnalino luminoso.", "info"); return false; }
+    if (target.type === "tab") { if (brawlOn) { showToast("Prima finisci la rissa!", "bad"); return false; } openTab(); return true; }
     if (target.type === "bar") return enterBar(target.bar);
     if (target.type === "npc") return errands.talk(target.npc);
     return enterTaxi();
@@ -952,6 +960,7 @@ export function initBars(ctx) {
     if (playerFig.parent !== scene) scene.add(playerFig);
     playerFig.visible = false; footShadow.visible = false;
     errands.abort();
+    closeTab(); clearBrawl();
     orbit = 0;
     foot.on = false; foot.booze = 0; foot.walked = 0; foot.phase = 0; foot.soberTold = false;
     for (const k in keys) keys[k] = false;
@@ -1079,6 +1088,8 @@ export function initBars(ctx) {
     pulseMarkers(dt);
     crowd.update(dt);
     errands.update(dt, t, foot);
+    updateBrawl(dt);
+    station.update(dt, G.onFoot && !foot.inside);
     if (!G.onFoot) {
       if (foot.on || foot.inside) cleanupFoot();
       return;
@@ -1179,15 +1190,145 @@ export function initBars(ctx) {
   }
   // Il pulsante "SERATA AL BAR" non è più nel menu; la funzione resta disponibile via API (startBarNight).
 
+
+  // ============================================================
+  // BAR TABACCHERIA MANHATTAN: si entra per le sigarette ... e scatta la rissa
+  // ============================================================
+  const TAB = (() => {
+    const mlon = 111320 * Math.cos(46.068 * Math.PI / 180);
+    const at = { x: Math.round((13.2467589 - 13.196) * mlon * 3), y: Math.round((46.084 - 46.0532316) * 110540 * 3) };
+    const road = M.nearestRoad(at.x, at.y), w = road.w;
+    const dx = at.x - road.x, dy = at.y - road.y, d = Math.hypot(dx, dy) || 1;
+    const door = { x: road.x + dx / d * (w / 2 + 5), y: road.y + dy / d * (w / 2 + 5) };
+    for (let i = 0; i < 4; i++) { const h = M.collideBuildings(door.x, door.y, 3.5); if (!h) break; door.x += h.nx * h.push; door.y += h.ny * h.push; }
+    return { id: "manhattan", name: "Bar Tabaccheria Manhattan", door, doorR: 13 };
+  })();
+  {
+    const col = new THREE.Color("#4aa3ff");
+    const ring = new THREE.Mesh(new THREE.RingGeometry(6.4, 8.4, 44), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(TAB.door.x, 0.62, TAB.door.y); ring.renderOrder = 3; markerGroup.add(ring);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.8, 26, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beacon.position.set(TAB.door.x, 13.4, TAB.door.y); beacon.renderOrder = 4; markerGroup.add(beacon);
+  }
+  const tabDlg = document.createElement("div");
+  tabDlg.className = "npc-dialog panel hidden";
+  document.getElementById("app").append(tabDlg);
+  let tabOpen = false, cigs = 0;
+  const brawlers = [];
+  let brawlOn = false, brawlT = 0;
+  function closeTab() { tabOpen = false; tabDlg.classList.add("hidden"); }
+  function dlg(title, text, buttons) {
+    tabDlg.replaceChildren();
+    const b = document.createElement("b"); b.textContent = title;
+    const p = document.createElement("p"); p.textContent = text;
+    tabDlg.append(b, p);
+    for (const [label, fn] of buttons) {
+      const bt = document.createElement("button"); bt.className = "btn"; bt.textContent = label; bt.onclick = fn; tabDlg.append(bt);
+    }
+    tabDlg.classList.remove("hidden"); tabOpen = true;
+  }
+  function openTab() {
+    dlg("Bar Tabaccheria Manhattan", "Dentro è pieno di gente burbera: ti squadrano appena entri. Alla cassa il banconista aspetta.", [
+      ["Un pacchetto di sigarette (€ 5,50)", buyCigs], ["Esci", closeTab],
+    ]);
+    showToast("Entri al Manhattan: aria pesante, sguardi storti.", "info");
+  }
+  function buyCigs() {
+    const paid = T.spendCredits(5.5);
+    cigs++;
+    dlg("Bar Tabaccheria Manhattan", (paid ? "Paghi € 5,50 e " : "Il banconista segna sul conto e ") + "prendi le sigarette. Un tizio alle tue spalle borbotta: «Cosa cazzo guardi, tassista?»", []);
+    T.audio.say?.("Un pacchetto di bionde, grazie.");
+    setTimeout(startBrawl, 1500);
+  }
+  function startBrawl() {
+    closeTab();
+    if (!G.onFoot || G.state !== "playing") return;
+    clearBrawl();
+    const looks = [
+      { jacket: "#2b2d31", pants: "#1f2228", hair: "#15110e", skin: "#d4a07e", model: 9 },
+      { jacket: "#5a2f2a", pants: "#22252b", hair: "#3a2a1a", skin: "#e2b48f", model: 3 },
+      { jacket: "#34402f", pants: "#2a2a2a", hair: "#241a12", skin: "#cc9a78", model: 9 },
+      { jacket: "#3a3f4d", pants: "#1c1f25", hair: "#0f0d0b", skin: "#dba982", model: 3 },
+    ];
+    looks.forEach((lk, i) => {
+      const fig = createPersonFigure(lk);
+      const a = i * 1.57 + 0.4;
+      const b = { fig, x: TAB.door.x + Math.cos(a) * 7, y: TAB.door.y + Math.sin(a) * 7, state: "chase", t: 0, cd: 0.6 + i * 0.35 };
+      fig.scale.setScalar(PERSON_K); fig.position.set(b.x, 0.06, b.y); scene.add(fig);
+      brawlers.push(b);
+    });
+    brawlOn = true; brawlT = 28;
+    G.camera.shake = Math.max(G.camera.shake, 6);
+    T.audio.thud?.(0.8);
+    T.audio.say?.("Rissa! Rissa!");
+    showToast("RISSA! Quelli del Manhattan ti si buttano addosso: scappa o colpisci con F!", "bad");
+  }
+  function clearBrawl() { for (const b of brawlers) scene.remove(b.fig); brawlers.length = 0; brawlOn = false; }
+  function updateBrawl(dt) {
+    if (!brawlOn) return;
+    brawlT -= dt;
+    let active = 0;
+    for (const b of brawlers) {
+      const u = b.fig.userData;
+      if (b.state === "down") {
+        u.down = true; b.t -= dt;
+        if (b.t <= 0) { u.down = false; b.state = "flee"; b.t = 6; }
+        continue;
+      }
+      const dx = foot.x - b.x, dy = foot.y - b.y, d = Math.hypot(dx, dy) || 1;
+      if (b.state === "flee" || brawlT <= 0) {
+        b.t -= dt;
+        b.x -= dx / d * 24 * dt; b.y -= dy / d * 24 * dt;
+        b.fig.rotation.y = -Math.atan2(-dy, -dx);
+        if (d > 160 || b.t <= 0) { b.fig.visible = false; b.state = "gone"; }
+      } else if (b.state === "chase") {
+        active++;
+        if (d > 4.5) { b.x += dx / d * 17 * dt; b.y += dy / d * 17 * dt; }
+        b.fig.rotation.y = -Math.atan2(dy, dx);
+        b.cd -= dt;
+        if (d < 7 && b.cd <= 0) {
+          b.cd = 1.3; u.punch = 0.5;
+          setTimeout(() => {
+            if (b.state !== "chase" || !G.onFoot || foot.inside || Math.hypot(foot.x - b.x, foot.y - b.y) > 10) return;
+            T.spendCredits(2);
+            G.camera.shake = Math.max(G.camera.shake, 6);
+            T.audio.thud?.(0.9); T.flash?.("red", 260);
+            foot.x += (dx / d) * 4; foot.y += (dy / d) * 4;
+            showToast("Ti prendi un pugno! -€ 2", "bad");
+          }, 170);
+        }
+      }
+      if (b.state !== "gone") b.fig.position.set(b.x, 0.06, b.y);
+    }
+    if (active === 0 && brawlers.every(b => b.state !== "chase")) {
+      if (brawlers.every(b => b.state === "gone")) { clearBrawl(); showToast("La rissa è finita. Con le sigarette in tasca, si riparte.", "good"); }
+    }
+  }
+  function brawlPunch(x, y, angle) {
+    if (!brawlOn) return false;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    let best = null, bd = 20;
+    for (const b of brawlers) {
+      if (b.state !== "chase") continue;
+      const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
+      if (d < bd && (dx * ca + dy * sa > d * 0.05 || d < 7)) { bd = d; best = b; }
+    }
+    if (!best) return false;
+    best.state = "down"; best.t = 3.2;
+    best.x += ca * 12; best.y += sa * 12;
+    return "defense";
+  }
+
+  const station = initStation({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
   T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad);
-  T.hooks.punchExtra = (x, y, a) => crowd.punch(x, y, a);
+  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a);
 
   return {
-    crowd, errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    crowd, errands, station, BARS, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }

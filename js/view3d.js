@@ -9,12 +9,13 @@ import { createLiberta, createLandmarks } from "./landmarks3d.js?v=3";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
-import { initSerata } from "./serata3d.js?v=3";
-import { initBars } from "./bars3d.js?v=34";
+import { initSerata } from "./serata3d.js?v=5";
+import { initBars } from "./bars3d.js?v=40";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
 import { createExtras } from "./extras3d.js?v=2";
-import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=14";
+import { initPlaces } from "./places3d.js?v=4";
+import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=15";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -2096,6 +2097,7 @@ document.querySelector(".menu-buttons").append(plazaButton);
 let serata;
 const fx = initFx({ THREE, scene });
 const shops = initShops({ THREE, scene, M, G, T, camera });
+const places = initPlaces({ THREE, scene, M, G, camera });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
   occluders, parkedCars,
@@ -3120,6 +3122,7 @@ renderer.setAnimationLoop(()=>{
   updateBikes3d(performance.now()*0.001);
   updateParkedLOD();
   shops.update();
+  places.update();
   fx.update(dt);
   extras.update();
   const night=!!G.nightTint;
@@ -3155,7 +3158,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={renderer,scene,camera,taxi,parkedCars,pigeons,shops,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={renderer,scene,camera,taxi,parkedCars,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},

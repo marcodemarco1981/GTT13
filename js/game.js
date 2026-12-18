@@ -285,7 +285,11 @@
       if (along > d * 0.05 || d < 7) { best = d; hit = pd; }
     }
     let extra = false;
-    if (!hit) { extra = !!(hooks.punchExtra && hooks.punchExtra(x, y, angle)); if (!extra) return false; } // folla dei locali, commissioni
+    if (!hit) {
+      extra = hooks.punchExtra ? hooks.punchExtra(x, y, angle) : false; // folla dei locali, commissioni, rissa
+      if (!extra) return false;
+      if (extra === "defense") { audio.thud(0.7); G.camera.shake = Math.max(G.camera.shake, 4); return true; } // legittima difesa: nessuna sanzione
+    }
     if (hit) {
       hit.down = 3.5;
       hit.ox = (hit.ox || 0) + Math.cos(angle) * 5; hit.oy = (hit.oy || 0) + Math.sin(angle) * 5;
@@ -744,9 +748,11 @@
     const tipFrac = clamp(1 - call.elapsed / call.tipTime, 0, 1);
     const tip = Math.floor(call.tipMax * tipFrac * tipFactor() * 10) / 10;
     const ride = Math.round((call.base + call.meter) * 100) / 100;
-    const bonus = call.kind === "urgent" && call.rideTime <= call.deadline ? 6 :
+    let bonus = call.kind === "urgent" && call.rideTime <= call.deadline ? 6 :
       call.kind === "comfort" && run.collisions === call.collisionStart && call.roughTime <= 4 + 2 * (save.upgrades.comfort || 0) ? 5 :
       call.kind === "stops" ? 7 : call.story ? hooks.story.delivered(call) : 0;
+    const friend = call.dest && /^Casa di Marco/.test(call.dest.name); // l'amico Marco offre il caffè
+    if (friend) bonus += 2;
     call.bonus = bonus;
 
     const total = Math.round((ride + tip + bonus) * 100) / 100;
@@ -761,6 +767,8 @@
     addPop(p.x, p.y - 26, "+" + fmtEur(total), "#7dff8a", 14, 1.7);
     if (tip >= 1) addPop(call.dest.x, call.dest.y - 34, "Mancia " + fmtEur(tip), "#ffd447", 9, 1.4);
     toast("✦ Corsa conclusa: " + fmtEur(total) + " (corsa " + fmtEur(ride) + " + mancia " + fmtEur(tip) + (bonus ? " + bonus " + fmtEur(bonus) : "") + ")", "good");
+    if (call.dest && /Manhattan/.test(call.dest.name)) toast("🚬 Il tassista si ferma a prendere le sigarette dal Manhattan.", "info");
+    if (friend) { toast("Marco: «Grazie, fratello! Il caffè lo offro io!» (+" + fmtEur(2) + ")", "good"); audio.say("Grazie fratello, il caffè lo offro io!"); }
     if (call.kind && call.kind !== "standard") toast(bonus ? "Richiesta soddisfatta: bonus " + fmtEur(bonus) : "Bonus speciale mancato; corsa regolarmente pagata.", bonus ? "good" : "info");
     G.route = null; G.guidePoint = null; G.previewPickup = null; run.nextPickup = null;
     G.rivals.length = 0;

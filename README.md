@@ -476,3 +476,23 @@ python3 tools/osm/bake_map.py
 - Animazione: carica indietro, diretto con affondo e torsione del busto, ritorno; braccio destro sulle ossa (`swing` in `models3d.js`), sinistro in guardia.
 
 - Il pulsante "Serata al bar" è stato tolto dal menu (la funzione `startBarNight` resta nel codice).
+
+## Pizzeria Al Quadrifoglio (da Mario) e Casa di Marco
+- `js/places3d.js`: la **Pizzeria Al Quadrifoglio da Mario** (Via Treppo) con tenda a strisce, insegna verde con quadrifogli, lavagna del menu, insegna "APERTO", tavolini con ombrellone e totem; la **casa di Marco**, amico del tassista (Via Lauzacco 11, a sud, Baldasseria Bassa) con portico, siepe, targa col civico, campanello "MARCO" e insegna "Casa di Marco · l'amico del tassista". Di notte le luci si accendono.
+- Due nuovi luoghi di chiamata (in coda, 45 in tutto). Portare un cliente da Marco dà +2 € ("il caffè lo offro io") e una battuta; la serata con la pizza usa ora il nome "Pizzeria Al Quadrifoglio da Mario".
+
+- Correzione luoghi: **Pizzeria Al Quadrifoglio** (Via Treppo) e **Pizzeria da Mario** (Via Baldasseria Bassa 106) sono ora due locali distinti; sull'insegna di Casa di Marco non c'è più la scritta "l'amico del tassista".
+- Nuovo: **Bar Tabaccheria Manhattan** (Viale Palmanova 89): insegna blu, targa "T" dei tabacchi, distributore, tendina e tavolino. Come destinazione mostra l'avviso "il tassista si ferma a prendere le sigarette".
+
+## Manhattan: sigarette e rissa
+- A piedi, davanti al Bar Tabaccheria Manhattan (segnalino blu) con E si entra: dialogo col banconista, pacchetto di sigarette a € 5,50 (dai crediti).
+- Appena le compri, 4 tizi burberi ti si buttano addosso: ti inseguono (17 px/s, più lenti di chi corre) e ogni pugno subito costa € 2 con scossone e lampo rosso. Con F li stendi (legittima difesa: nessuna multa né calo di reputazione); dopo ~28 s o da caduti scappano. `punchExtra` può ora restituire "defense".
+
+## Stazione FS: folla e frequentatori
+- `js/station3d.js`: 26 viaggiatori che passeggiano intorno alla stazione, più piccoli gruppi fermi ai margini (tipi equivoci: spacciatori e prostitute, solo atteggiamento e abiti, niente di esplicito). Le tonalità di pelle sono molto varie e vengono estratte dalla stessa tavolozza per ogni gruppo: il ruolo dipende dal comportamento, non dall'aspetto.
+- `models3d.js`: `dressPerson(group, variant, skin)` ricolora i vertici "pelle" del modello (opzione `skinTone` di `createPersonFigure`).
+
+## Via Roma, offerte in stazione, battuta
+- **Via Roma**: ~75 negozi di quartiere sulle facciate dei due lati (macelleria halal, alimentari bengalesi e nordafricani, kebab, phone center e money transfer, pasticceria, spezie, barbiere, ristorante pakistano, internet point, gioielli…), con insegna colorata, vetrina, tendina e cassette di merce. Di notte le vetrine si accendono.
+- **Stazione**: quando passi a piedi vicino a chi bazzica la zona, si fa avanti con una battuta (spacciatori e prostitute, solo a parole, ogni 40 s per persona). Si rifiuta proseguendo.
+- Rissa del Manhattan: la battuta ora è «Cosa cazzo guardi, tassista?».

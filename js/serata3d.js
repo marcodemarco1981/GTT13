@@ -13,7 +13,7 @@ export function initSerata({ THREE, scene, M, G, T, foot }) {
   };
   const SHOPS = {
     spesa: { name: "Despar", at: world(46.06608, 13.24391), street: "Largo del Teatro" },
-    pizza: { name: "Pizzeria Quadrifoglio", at: world(46.06518, 13.24272), street: "Via Treppo" },
+    pizza: { name: "Pizzeria Al Quadrifoglio", at: world(46.06518, 13.24272), street: "Via Treppo" },
   };
   const GOODS = ["pane", "latte", "uova", "caffè", "salame", "frico", "birre", "acqua", "gubana", "carta igienica", "pasta", "montasio"];
   const PIZZAS = [["Margherita", 7], ["Diavola", 8], ["Frico e salsiccia", 10]];

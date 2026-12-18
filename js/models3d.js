@@ -31,6 +31,8 @@ function preparePerson(gltf) {
   root.traverse(o => { if (/pistol|gun|rifle|sword|knife|axe|weapon/i.test(o.name)) weapons.push(o); });
   weapons.forEach(o => o.removeFromParent());
   root.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); else if (o.isMesh) o.castShadow = true; });
+  let skinColor = null;
+  for (const o of skinned) { const m = o.material; if (m && /skin|face|head/i.test(m.name || "") && !skinColor) skinColor = m.color.clone(); }
   const parts = skinned.map(o => {
     const src = o.geometry, geo = new THREE.BufferGeometry(), n = src.getAttribute("position").count;
     geo.setAttribute("position", src.getAttribute("position").clone());
@@ -55,16 +57,28 @@ function preparePerson(gltf) {
   skinned.forEach(o => o.removeFromParent());
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
-  return { root, clips: gltf.animations, scale: PERSON_HEIGHT / Math.max(0.01, box.max.y - box.min.y) };
+  return { root, skinColor, clips: gltf.animations, scale: PERSON_HEIGHT / Math.max(0.01, box.max.y - box.min.y) };
 }
 
-function putPerson({ group, variant }) {
+function putPerson({ group, variant, skin }) {
   const model = people.get(PEOPLE[variant % PEOPLE.length]);
   if (!model) return;
   for (const child of group.children) child.visible = false;
   const holder = new THREE.Group(), body = clone(model.root);
   body.scale.multiplyScalar(model.scale);
   holder.rotation.y = Math.PI / 2; // i modelli guardano +z, il gioco +x
+  // Tonalità della pelle personalizzata: si ricolorano solo i vertici del colore pelle del modello.
+  if (skin && model.skinColor) {
+    const sm = body.getObjectByProperty("isSkinnedMesh", true);
+    if (sm) {
+      const geo = sm.geometry.clone(), col = geo.getAttribute("color"), from = model.skinColor, to = new THREE.Color(skin);
+      for (let i = 0; i < col.count; i++) {
+        const dr = col.getX(i) - from.r, dg = col.getY(i) - from.g, db = col.getZ(i) - from.b;
+        if (dr * dr + dg * dg + db * db < 0.004) col.setXYZ(i, to.r, to.g, to.b);
+      }
+      geo.setAttribute("color", col); sm.geometry = geo;
+    }
+  }
   holder.add(body); group.add(holder);
   const mixer = new THREE.AnimationMixer(body), actions = {};
   for (const clip of model.clips) actions[clip.name] = mixer.clipAction(clip);
@@ -75,8 +89,8 @@ function putPerson({ group, variant }) {
   figures.push({ group, holder, mixer, actions, current: "Idle", last: group.position.clone(), speed: 0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
-export function dressPerson(group, variant) {
-  const job = { group, variant };
+export function dressPerson(group, variant, skin) {
+  const job = { group, variant, skin };
   if (people.size) putPerson(job); else pendingFigures.push(job);
 }
 
