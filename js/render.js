@@ -241,7 +241,7 @@
         if (acc + d >= half) { const t = (half - acc) / d; mx = a.x + (b.x - a.x) * t; my = a.y + (b.y - a.y) * t; ang = Math.atan2(b.y - a.y, b.x - a.x); break; }
         acc += d;
       }
-      if (mx > 40 && my > 40 && mx < M.W - 40 && my < M.H - 40) streetLabels.push({ name: r.name, x: mx, y: my, ang, prio: prio[r.cls], len: r.len });
+      if (mx > M.X0 + 40 && my > M.Y0 + 40 && mx < M.X1 - 40 && my < M.Y1 - 40) streetLabels.push({ name: r.name, x: mx, y: my, ang, prio: prio[r.cls], len: r.len });
     }
     streetLabels.sort((a, b) => b.prio - a.prio || b.len - a.len);
   }
@@ -254,6 +254,7 @@
     const x = mapCanvas.getContext("2d");
     const sx = MM_W / M.W, sy = MM_H / M.H;
     x.fillStyle = "#191411"; x.fillRect(0, 0, MM_W, MM_H);
+    x.translate(-M.X0 * sx, -M.Y0 * sy); // il mondo parte da (X0,Y0), negativi a ovest e a nord
     // parchi / acque
     for (const [kind, flat] of M.parks) {
       x.beginPath(); x.moveTo(flat[0] * sx, flat[1] * sy);
@@ -382,7 +383,7 @@
     const tx0 = Math.floor(wx0 / TILE), tx1 = Math.floor(wx1 / TILE), ty0 = Math.floor(wy0 / TILE), ty1 = Math.floor(wy1 / TILE);
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        if (tx < 0 || ty < 0 || tx * TILE >= M.W || ty * TILE >= M.H) continue;
+        if ((tx + 1) * TILE <= M.X0 || (ty + 1) * TILE <= M.Y0 || tx * TILE >= M.X1 || ty * TILE >= M.Y1) continue;
         const tile = getTile(tx, ty);
         const sx = (tx * TILE - cam.x) * cam.z + VW / 2 + cam.sx;
         const sy = (ty * TILE - cam.y) * cam.z + VH / 2 + cam.sy;
@@ -606,7 +607,7 @@
     const w = minimapCanvas.width, h = minimapCanvas.height;
     const spanX = MM_SPAN, spanY = (MM_SPAN * h) / w;
     const p = g.player;
-    const cx = clamp(p.x, spanX / 2, M.W - spanX / 2), cy = clamp(p.y, spanY / 2, M.H - spanY / 2);
+    const cx = clamp(p.x, M.X0 + spanX / 2, M.X1 - spanX / 2), cy = clamp(p.y, M.Y0 + spanY / 2, M.Y1 - spanY / 2);
     const kx = w / spanX, ky = h / spanY;
     const mx = (wx) => (wx - cx) * kx + w / 2;
     const my = (wy) => (wy - cy) * ky + h / 2;
@@ -614,7 +615,7 @@
     mctx.fillStyle = "#17120f"; mctx.fillRect(0, 0, w, h);
     // ritaglio della mappa pre-renderizzata
     const mmx = MM_W / M.W, mmy = MM_H / M.H;
-    const rx = (cx - spanX / 2) * mmx, ry = (cy - spanY / 2) * mmy;
+    const rx = (cx - spanX / 2 - M.X0) * mmx, ry = (cy - spanY / 2 - M.Y0) * mmy;
     mctx.drawImage(mapCanvas, rx, ry, spanX * mmx, spanY * mmy, 0, 0, w, h);
     // varchi ZTL
     if (g.gates) {
@@ -686,7 +687,7 @@
     bctx.imageSmoothingEnabled = false;
     bctx.fillStyle = "#191411"; bctx.fillRect(0, 0, w, h);
     bctx.drawImage(mapCanvas, 0, 0, w, h);
-    const bx = (wx) => (wx / M.W) * w, by = (wy) => (wy / M.H) * h;
+    const bx = (wx) => ((wx - M.X0) / M.W) * w, by = (wy) => ((wy - M.Y0) / M.H) * h;
     // varchi
     if (g.gates) {
       for (const gt of g.gates) {

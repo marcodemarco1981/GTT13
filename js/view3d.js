@@ -10,10 +10,11 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=3";
-import { initBars } from "./bars3d.js?v=30";
+import { initBars } from "./bars3d.js?v=33";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
-import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=12";
+import { createExtras } from "./extras3d.js?v=2";
+import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=14";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -541,7 +542,7 @@ const groundGeometry = (() => {
     for (let v = hi; v < size; v += 240) a.push(v);
     a.push(size); return a;
   };
-  const hill = Terrain.HILLS[0], xs = axis(M.W, hill.x, hill.rOut), ys = axis(M.H, hill.y, hill.rOut);
+  const hill = Terrain.HILLS[0], xs = axis(M.W, hill.x - M.X0, hill.rOut), ys = axis(M.H, hill.y - M.Y0, hill.rOut);
   const geo = new THREE.PlaneGeometry(M.W, M.H, xs.length - 1, ys.length - 1);
   const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
   for (let iy = 0, i = 0; iy < ys.length; iy++) for (let ix = 0; ix < xs.length; ix++, i++) {
@@ -551,7 +552,7 @@ const groundGeometry = (() => {
   return geo;
 })();
 const ground = new THREE.Mesh(groundGeometry, groundMat);
-ground.rotation.x = -Math.PI / 2; ground.position.set(M.W / 2, -0.6, M.H / 2);
+ground.rotation.x = -Math.PI / 2; ground.position.set(M.X0 + M.W / 2, -0.6, M.Y0 + M.H / 2);
 ground.receiveShadow = true; scene.add(ground);
 // Vignettatura leggera per un look da gioco di guida.
 const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-overlay";document.getElementById("app").append(gradeOverlay);
@@ -602,7 +603,9 @@ const liberta=createLiberta(M);
 scene.add(liberta.group);
 const landmarks=createLandmarks(M);
 scene.add(landmarks.group);
-const replacedBuildings=new Set([...liberta.replaced,...landmarks.replaced]);
+const extras=createExtras(M,G);
+scene.add(extras.group);
+const replacedBuildings=new Set([...liberta.replaced,...landmarks.replaced,...extras.replaced]);
 // Rotonde: riconosce i way anulari, calcola centro/raggio e disegna un unico disco
 // d'asfalto con cordolo e isola verde, eliminando le fessure tra i ribbon.
 function findRoundabouts(){
@@ -932,7 +935,7 @@ function buildCity(x, z) {
   centerX = x; centerY = z;
   lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0; parkedMoving.clear(); parkedSmoking.clear(); parkedDirty = true;
   occluders.length=0;
-  occluders.push(...liberta.group.children,...landmarks.group.children,...levels.occluders);
+  occluders.push(...liberta.group.children,...landmarks.group.children,...extras.group.children,...levels.occluders);
   for(const [,flat] of M.parks) {
     if(!flat.some((v,i)=>i%2===0 && Math.abs(v-x)<localRadius && Math.abs(flat[i+1]-z)<localRadius)) continue;
     polygon(flat,0,grassMat).position.y=-0.2;
@@ -3118,6 +3121,7 @@ renderer.setAnimationLoop(()=>{
   updateParkedLOD();
   shops.update();
   fx.update(dt);
+  extras.update();
   const night=!!G.nightTint;
   if(night!==lastNight) applyDayNight(night);
   const sid=currentShiftId();
@@ -3151,7 +3155,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={renderer,scene,camera,taxi,parkedCars,pigeons,shops,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={renderer,scene,camera,taxi,parkedCars,pigeons,shops,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},

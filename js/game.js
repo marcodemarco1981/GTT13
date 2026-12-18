@@ -275,19 +275,26 @@
 
   // Pugno a un passante (a piedi): cade, poi scappa; alla terza volta di fila arriva la multa.
   function punch(x, y, angle) {
-    let hit = null, best = 14;
+    // Raggio d'azione generoso (circa 6 m) e cono largo davanti al pugile; chi è molto vicino si colpisce in ogni caso.
+    let hit = null, best = 20;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
     for (const pd of G.peds) {
       const dx = pd.x - x, dy = pd.y - y, d = Math.hypot(dx, dy);
-      if (!(pd.down > 0) && d < best && dx * Math.cos(angle) + dy * Math.sin(angle) > d * 0.3) { best = d; hit = pd; }
+      if (pd.down > 0 || d >= best) continue;
+      const along = dx * ca + dy * sa;
+      if (along > d * 0.05 || d < 7) { best = d; hit = pd; }
     }
-    if (!hit) return false;
-    hit.down = 3.5;
-    hit.ox = (hit.ox || 0) + Math.cos(angle) * 5; hit.oy = (hit.oy || 0) + Math.sin(angle) * 5;
-    for (const pd of G.peds) {
-      if (Math.hypot(pd.x - x, pd.y - y) > 110) continue;
-      pd.sp = rand(26, 32); pd.pause = 0;
-      // Chi scappa prende la direzione che si allontana.
-      pd.dir = (pd.x - x) * Math.cos(pd.angle) + (pd.y - y) * Math.sin(pd.angle) >= 0 ? pd.dir : -pd.dir;
+    let extra = false;
+    if (!hit) { extra = !!(hooks.punchExtra && hooks.punchExtra(x, y, angle)); if (!extra) return false; } // folla dei locali, commissioni
+    if (hit) {
+      hit.down = 3.5;
+      hit.ox = (hit.ox || 0) + Math.cos(angle) * 5; hit.oy = (hit.oy || 0) + Math.sin(angle) * 5;
+      for (const pd of G.peds) {
+        if (Math.hypot(pd.x - x, pd.y - y) > 110) continue;
+        pd.sp = rand(26, 32); pd.pause = 0;
+        // Chi scappa prende la direzione che si allontana.
+        pd.dir = (pd.x - x) * Math.cos(pd.angle) + (pd.y - y) * Math.sin(pd.angle) >= 0 ? pd.dir : -pd.dir;
+      }
     }
     audio.thud(0.6);
     audio.say(["Ahi!", "Ma sei matto?", "Aiuto!", "Chiamo i vigili!"][(Math.random() * 4) | 0]);
@@ -329,7 +336,7 @@
   }
 
   // ---------------- stato globale ----------------
-  const hooks = { onShiftEnd: null, onStateChange: null, onFootChange: null, onDelivered: null };
+  const hooks = { punchExtra: null, onShiftEnd: null, onStateChange: null, onFootChange: null, onDelivered: null };
   let el = {};
   let elCache = null;
 

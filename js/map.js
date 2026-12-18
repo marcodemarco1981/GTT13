@@ -6,7 +6,8 @@
 (function () {
   "use strict";
   const D = window.MAPDATA;
-  const W = D.world.w, H = D.world.h;
+  // Il mondo va da (X0,Y0) a (X1,Y1): X0 e Y0 sono negativi (ovest e nord dell'origine storica); W,H sono le dimensioni.
+  const X0 = D.world.x0 || 0, Y0 = D.world.y0 || 0, W = D.world.w, H = D.world.h, X1 = X0 + W, Y1 = Y0 + H;
   const CELL = 256;
 
   // ---------------- strade ----------------
@@ -116,13 +117,13 @@
 
   // cerchio (x,y,r) contro edifici: ritorna {nx, ny, push} per spingere fuori, oppure null
   function collideBuildings(x, y, r) {
-    if (x - r < 0 || y - r < 0 || x + r > W || y + r > H) {
+    if (x - r < X0 || y - r < Y0 || x + r > X1 || y + r > Y1) {
       // bordi del mondo
       let nx = 0, ny = 0, push = 0;
-      if (x - r < 0) { nx = 1; push = r - x; }
-      else if (x + r > W) { nx = -1; push = x + r - W; }
-      if (y - r < 0) { ny = 1; push = Math.max(push, r - y); }
-      else if (y + r > H) { ny = -1; push = Math.max(push, y + r - H); }
+      if (x - r < X0) { nx = 1; push = r - (x - X0); }
+      else if (x + r > X1) { nx = -1; push = x + r - X1; }
+      if (y - r < Y0) { ny = 1; push = Math.max(push, r - (y - Y0)); }
+      else if (y + r > Y1) { ny = -1; push = Math.max(push, y + r - Y1); }
       return { nx, ny, push };
     }
     let bestPush = 0, bnx = 0, bny = 0;
@@ -415,7 +416,7 @@
   }
 
   window.GameMap = {
-    D, W, H, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters,
+    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters,
     ztl: D.ztl, gates: D.gates, locs,
     nodeX, nodeY, N,
     nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,

@@ -5,8 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { dressPerson, PERSON_K } from "./models3d.js?v=12";
-import { initCrowd } from "./crowd3d.js?v=8";
+import { dressPerson, PERSON_K } from "./models3d.js?v=14";
+import { initCrowd } from "./crowd3d.js?v=9";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -842,7 +842,7 @@ export function initBars(ctx) {
       [p.x + ca * 21, p.y + sa * 21],
     ];
     const spot = candidates.find(([x, y]) => !M.collideBuildings(x, y, 2.8)) || candidates[0];
-    let nx = clamp(spot[0], 30, M.W - 30), nz = clamp(spot[1], 30, M.H - 30);
+    let nx = clamp(spot[0], M.X0 + 30, M.X1 - 30), nz = clamp(spot[1], M.Y0 + 30, M.Y1 - 30);
     for (let it = 0; it < 3; it++) {
       let pushed = false;
       const bb = barBlocked(nx, nz, 2.8);
@@ -971,9 +971,11 @@ export function initBars(ctx) {
   let punchReady = 0;
   function footPunch() {
     if (G.state !== "playing" || !G.onFoot || foot.inside || errands.dialogOpen() || foot.anim < punchReady) return false;
-    punchReady = foot.anim + 0.45;
-    playerFig.userData.punch = 0.45;
-    return T.punch(foot.x, foot.y, foot.angle);
+    punchReady = foot.anim + 0.5;
+    playerFig.userData.punch = 0.5;
+    // Il colpo arriva a metà del gesto, come nell'animazione: si valuta chi c'è davanti in quel momento.
+    setTimeout(() => { if (G.state === "playing" && G.onFoot && !foot.inside) T.punch(foot.x, foot.y, foot.angle); }, 170);
+    return true;
   }
 
   addEventListener("keydown", (e) => {
@@ -1105,7 +1107,7 @@ export function initBars(ctx) {
         const slow = 1 - 0.12 * tipsy;
         let nx = foot.x + Math.cos(foot.angle) * vel * slow * dt;
         let nz = foot.y + Math.sin(foot.angle) * vel * slow * dt;
-        nx = clamp(nx, 30, M.W - 30); nz = clamp(nz, 30, M.H - 30);
+        nx = clamp(nx, M.X0 + 30, M.X1 - 30); nz = clamp(nz, M.Y0 + 30, M.Y1 - 30);
         for (let it = 0; it < 3; it++) {
           let pushed = false;
           const bh = M.collideBuildings(nx, nz, 2.0);
@@ -1185,6 +1187,7 @@ export function initBars(ctx) {
 
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
   T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad);
+  T.hooks.punchExtra = (x, y, a) => crowd.punch(x, y, a);
 
   return {
     crowd, errands, BARS, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,

@@ -6,7 +6,7 @@
   link.textContent = active ? "TORNA AL 2D" : "PROVA IL 3D";
   document.querySelector(".menu-foot").prepend(link);
   if (active) {
-    import("./view3d.js?v=79").catch(error => {
+    import("./view3d.js?v=85").catch(error => {
       console.error("Avvio 3D:", error);
       const canvas = document.getElementById("world3d");
       if (canvas) canvas.remove();

@@ -371,5 +371,25 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     return best;
   }
 
-  return { update, groups, solid };
+  // Pugno a piedi: colpisce chi sta davanti entro ~6 m (cono largo); cade e poi si rialza e protesta.
+  function punch(x, z, angle) {
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    let best = null, bd = 20, bc = null;
+    for (const c of groups) {
+      if (!c.root.visible) continue;
+      for (const e of c.all) {
+        if (e.state === "down" || e.state === "gone") continue;
+        const dx = e.P.position.x - x, dz = e.P.position.z - z, d = Math.hypot(dx, dz);
+        if (d >= bd) continue;
+        if (dx * ca + dz * sa > d * 0.05 || d < 7) { bd = d; best = e; bc = c; }
+      }
+    }
+    if (!best) return false;
+    best.state = "down"; best.t = 3.2; best.run = false; best.vx = ca * 16; best.vz = sa * 16;
+    if (best.kind === "p") best.fig.userData.down = true;
+    if (best.bubble) best.bubble.visible = false;
+    startWitnesses(bc, best, false);
+    return true;
+  }
+  return { update, groups, solid, punch };
 }

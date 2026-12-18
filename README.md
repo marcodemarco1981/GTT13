@@ -383,7 +383,7 @@ La collezione dei locali della vista 3D usa una chiave separata, `taxiUdineBars_
 ## Dati della mappa e rigenerazione
 
 La mappa copre il centro di Udine e i quartieri fino a Chiavris, Ospedale, Stadio Friuli e Viale
-Venezia (riquadro 13.196–13.252 E, 46.052–46.084 N), a 3 px per metro (mondo 12975 × 10612 px).
+Venezia, ampliata verso est (Cussignacco, Paparotti, Laipacco) e sud (San Osvaldo, Baldasseria): riquadro 13.172–13.272 E, 46.010–46.092 N, a 3 px per metro (mondo 23170 × 27193 px; prima 12975 × 10612). L'origine storica (13.196 E, 46.084 N = 0,0) e la scala non sono cambiate: a ovest e a nord le coordinate sono negative (`world.x0`, `world.y0` in `mapdata.js`; `M.X0, M.Y0, M.X1, M.Y1` in `map.js`), così tutte le coordinate di prima restano valide.
 
 Dati: **© OpenStreetMap contributors**, licenza **ODbL** (https://www.openstreetmap.org/copyright).
 La mappa è stata scaricata dall'API ufficiale di OpenStreetMap (`api.openstreetmap.org/api/0.6/map`)
@@ -455,3 +455,22 @@ python3 tools/osm/bake_map.py
 ## Biciclette
 - Fino a 14 ciclisti (7 di notte, metà su iPhone) pedalano sul bordo destro delle strade nel senso di marcia (`updateBikes` in `game.js`, modello e pedalata in `view3d.js`). Bici di colori diversi, casco, gambe che pedalano.
 - Se il taxi arriva forte da dietro si scostano. Piano il taxi non li attraversa; sopra circa 32 px/s li butta a terra (caduta animata), multa di 12 € e reputazione in calo (in prova libera nessuna multa).
+
+## Mappa ampliata (est e sud)
+- Scaricati 14 nuovi riquadri OSM (`tools/osm/tiles/tile_e_*` e `tile_s_*`, `EXTRA` in `fetch_osm.py`). I nuovi dati sono messi in coda, così gli indici di strade ed edifici esistenti (monumenti, locali) non cambiano.
+- Strade 2115 → 2830, edifici 9755 → 14895, parchi 273 → 487, rotonde 41 → 50, alberi 1872 → 2781. Rigenerati anche altezze, ponti, ferrovia e arredo urbano.
+- 12 nuovi luoghi di chiamata in coda all'elenco (Centro Commerciale Panorama, Bowling 71, San Pio X, Campo Sportivo San Gottardo, Carabinieri Udine Est, Centro Sportivo Pellegrini, Parco degli Alpini, Eurospar Udine Est, Laipacco, San Osvaldo, Motorizzazione Civile, Piscina Swim).
+
+## Ovest e nord: Stadio Friuli e Città Fiera
+- Altri 28 riquadri OSM (`tile_w_*`, `tile_n_*`): strade 3764, edifici 22035, parchi 1536 in tutto. Il mondo ha ora bordi negativi: aggiornati ground 3D, collisioni di bordo, minimappa, stradario e vista 2D.
+- `js/extras3d.js`: **Stadio Friuli** (ovale con gradinata bianconera, copertura, prato con linee, porte, 4 torri faro, insegna "Bluenergy Stadium") e **Città Fiera** (volume dalla sagoma OSM con fasce azzurra e arancione, grandi insegne, ingressi vetrati con pensilina, impianti sul tetto). Le sagome originali restano come collisioni.
+- Nuovo luogo di chiamata "Città Fiera" (in coda all'elenco, 43 luoghi in tutto).
+
+## Sud fino alla Tangenziale Sud (A23 esclusa)
+- Altri 40 riquadri OSM (`tile_t_*`) per la fascia lat 46.010–46.044: in tutto 4694 strade, 27997 edifici, 1741 parchi. Include la Tangenziale Sud "Gastone Conti" (trunk, con raccordi); l'autostrada A23 non è inclusa (la classe `motorway` non viene scaricata).
+- `fetch_osm.py` divide a metà i riquadri che l'API rifiuta per troppi nodi (`subtiles`).
+
+## Pugno (a piedi)
+- Il colpo ora arriva a metà gesto (170 ms dopo la pressione), valutando chi c'è davanti in quel momento; raggio ~6 m, cono largo, e chi è a meno di ~2 m si colpisce in ogni direzione. Prima contava solo la posizione al momento del tasto e solo i pedoni di strada.
+- Colpiscono anche la folla dei locali (`crowd.punch`, via `hooks.punchExtra`): cadono e poi si rialzano protestando.
+- Animazione: carica indietro, diretto con affondo e torsione del busto, ritorno; braccio destro sulle ossa (`swing` in `models3d.js`), sinistro in guardia.

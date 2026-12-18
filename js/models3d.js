@@ -71,7 +71,9 @@ function putPerson({ group, variant }) {
   if (actions.Death) { actions.Death.setLoop(THREE.LoopOnce, 1); actions.Death.clampWhenFinished = true; }
   actions.Idle.play();
   mixer.update(Math.random() * 2);
-  figures.push({ group, holder, mixer, actions, current: "Idle", last: group.position.clone(), speed: 0 });
+  const bone = (n) => body.getObjectByName(n);
+  figures.push({ group, holder, mixer, actions, current: "Idle", last: group.position.clone(), speed: 0,
+    arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
 export function dressPerson(group, variant) {
   const job = { group, variant };
@@ -88,11 +90,20 @@ export function updateModels(dt) {
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
     const speed = moved < 12 ? moved / dt : 0;
     f.speed += (speed - f.speed) * Math.min(1, dt * 10);
-    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 20 ? "Run" : f.speed > 3 ? "Walk" : (f.group.userData.pose || "Idle");
+    const want = f.group.userData.down ? "Death" : f.speed > 20 ? "Run" : f.speed > 3 ? "Walk" : (f.group.userData.pose || "Idle");
     // Il pugno: gesto rapido in avanti con un affondo del corpo.
     const punch = f.group.userData.punch || 0;
     if (punch > 0) f.group.userData.punch = punch - dt;
-    f.holder.position.x += ((punch > 0 ? Math.sin(Math.min(1, punch / 0.45) * Math.PI) * 3 : 0) - f.holder.position.x);
+    // Pugno: carica indietro, colpo diretto con affondo e torsione del busto, ritorno. Il gesto è sulle ossa del braccio.
+    const PD = 0.5, u = punch > 0 ? 1 - punch / PD : -1;
+    let lunge = 0, up = 0, fore = 0, twist = 0, guard = 0;
+    if (u >= 0) {
+      const ease = (x) => x * x * (3 - 2 * x);
+      if (u < 0.3) { const a = ease(u / 0.3); up = -0.8 * a; fore = 1.7 * a; twist = -0.45 * a; guard = a; lunge = -1.2 * a; }
+      else if (u < 0.5) { const a = ease((u - 0.3) / 0.2); up = -0.8 + 2.4 * a; fore = 1.7 - 1.6 * a; twist = -0.45 + 0.95 * a; guard = 1; lunge = -1.2 + 6.2 * a; }
+      else { const a = ease((u - 0.5) / 0.5); up = 1.6 * (1 - a); fore = 0.1 * (1 - a); twist = 0.5 * (1 - a); guard = 1 - a; lunge = 5 * (1 - a); }
+    }
+    f.holder.position.x += (lunge - f.holder.position.x) * Math.min(1, dt * 30);
     if (want !== f.current && f.actions[want]) {
       f.actions[want].reset().fadeIn(0.18).play();
       f.actions[f.current].fadeOut(0.18);
@@ -104,7 +115,23 @@ export function updateModels(dt) {
     // Niente saltelli né inclinazioni da pupazzo: il passo lo fa lo scheletro.
     f.holder.position.y = 0.1 - f.group.position.y;
     f.mixer.update(dt);
+    if (u >= 0 && f.arms.ur) {
+      f.group.updateWorldMatrix(true, false);
+      f.group.getWorldQuaternion(_gq);
+      _lat.set(0, 0, 1).applyQuaternion(_gq); _up.set(0, 1, 0);
+      swing(f.arms.ur, _lat, up); swing(f.arms.lr, _lat, fore);
+      swing(f.arms.ul, _lat, 0.45 * guard); swing(f.arms.ll, _lat, 1.9 * guard);
+      if (f.arms.chest) swing(f.arms.chest, _up, twist);
+    }
   }
+}
+const _gq = new THREE.Quaternion(), _lat = new THREE.Vector3(), _up = new THREE.Vector3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
+// Ruota un osso di `angle` attorno a un asse espresso nel mondo (poi convertito nello spazio del genitore).
+function swing(bone, axis, angle) {
+  if (!bone || !angle) return;
+  bone.parent.getWorldQuaternion(_pq);
+  _rq.setFromAxisAngle(axis, angle);
+  bone.quaternion.premultiply(_pq.clone().invert().multiply(_rq).multiply(_pq)); // pq⁻¹ · R · pq · locale
 }
 
 // Se il caricamento fallisce restano le figure e le auto di primitive.
