@@ -1906,51 +1906,66 @@ function updatePigeons(dt,t){
   pigeons.body.instanceMatrix.needsUpdate=pigeons.wing.instanceMatrix.needsUpdate=true;
 }
 const onFootNow=()=>!!G.onFoot;
-// Biciclette: telaio, ruote, ciclista in sella con gambe che pedalano.
+// Biciclette: modellate in metri (ruota 0,34 m, ciclista alto 1,75 m) e poi scalate come le persone (PERSON_K).
 const bikePool=[];
-const BIKE_COLORS=["#c0392b","#2a6fb0","#2f9a5a","#e0a020","#8e44ad","#222","#e8e8e8","#d35400"];
+const BIKE_COLORS=["#c0392b","#2a6fb0","#2f9a5a","#e0a020","#8e44ad","#2b2b2e","#e8e8e8","#d35400"];
 const SHIRTS=["#e2a04a","#c85a54","#5a86c8","#66b07a","#d8c8a8","#9a6cc0","#f0f0f0","#3a3a42"];
-const bikeWheelGeo=new THREE.TorusGeometry(2.3,0.22,6,16), bikeBarGeo=new THREE.CylinderGeometry(0.2,0.2,1,5);
-const bikeTireMat=mat("#1a1a1c",{roughness:0.9}), bikeSkinMat=mat("#d9a889",{roughness:0.8}), bikePantsMat=mat("#2f3847",{roughness:0.9});
-function barBetween(parent,a,b,m){
-  const d=new THREE.Vector3().subVectors(b,a), mesh=new THREE.Mesh(bikeBarGeo,m);
-  mesh.position.copy(a).addScaledVector(d,0.5); mesh.scale.set(1,d.length(),1);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); parent.add(mesh);
+const BIKE_K=PERSON_K*7.3; // 1,75 m di ciclista ≈ altezza di un pedone
+const bikeUnit=new THREE.CylinderGeometry(1,1,1,6), bikeBall=new THREE.SphereGeometry(1,10,8);
+const bikeWheelGeo=new THREE.TorusGeometry(0.34,0.03,6,20), bikeBox=new THREE.BoxGeometry(1,1,1);
+const bikeTireMat=mat("#1b1b1d",{roughness:0.9}), bikeSkinMat=mat("#d9a889",{roughness:0.8}), bikePantsMat=mat("#2f3847",{roughness:0.9}), bikeMetalMat=mat("#9aa0a6",{roughness:0.4,metalness:0.6});
+const _bu=new THREE.Vector3(0,1,0), _bd=new THREE.Vector3();
+function setBar(m,ax,ay,bx,by,r,z=0){
+  _bd.set(bx-ax,by-ay,0); const len=_bd.length();
+  m.position.set((ax+bx)/2,(ay+by)/2,z); m.scale.set(r,len,r); m.quaternion.setFromUnitVectors(_bu,_bd.normalize());
 }
+function bikePart(parent,geo,m){const o=new THREE.Mesh(geo,m);o.castShadow=true;parent.add(o);return o;}
 function makeBike(color,shirt){
   const g=new THREE.Group(), inner=new THREE.Group(); g.add(inner);
   const frameMat=mat(color,{roughness:0.45,metalness:0.4});
-  for(const x of [-3.6,3.6]){const w=new THREE.Mesh(bikeWheelGeo,bikeTireMat);w.position.set(x,2.5,0);inner.add(w);}
-  const V=(x,y)=>new THREE.Vector3(x,y,0);
-  barBetween(inner,V(-3.6,2.5),V(-0.6,2.5),frameMat); barBetween(inner,V(-0.6,2.5),V(0.3,5.6),frameMat);
-  barBetween(inner,V(0.3,5.6),V(3.0,5.4),frameMat); barBetween(inner,V(3.0,5.4),V(3.6,2.5),frameMat); barBetween(inner,V(-0.6,2.5),V(3.0,5.4),frameMat);
-  barBetween(inner,V(3.0,5.4),V(3.2,7.0),frameMat); barBetween(inner,V(2.7,7.0),V(3.7,7.0),bikeTireMat); barBetween(inner,V(0.3,5.6),V(0.1,6.5),frameMat);
-  const rider=new THREE.Group(); rider.position.set(0.2,0,0); inner.add(rider);
-  const torso=new THREE.Mesh(sharedBox,mat(shirt,{roughness:0.8}));torso.position.set(1.2,10.2,0);torso.scale.set(1.8,4.2,2.4);torso.rotation.z=-0.35;torso.castShadow=true;rider.add(torso);
-  const head=new THREE.Mesh(pedHeadGeo,bikeSkinMat);head.scale.setScalar(0.8);head.position.set(2.2,13.2,0);rider.add(head);
-  const helmet=new THREE.Mesh(pedHeadGeo,mat(Math.random()<0.5?"#e8e8e8":"#2a6fb0",{roughness:0.5}));helmet.scale.set(0.86,0.6,0.86);helmet.position.set(2.1,13.7,0);rider.add(helmet);
-  const arm=new THREE.Mesh(sharedBox,bikeSkinMat);arm.position.set(2.7,9.4,0);arm.scale.set(2.8,0.7,0.8);arm.rotation.z=-0.7;rider.add(arm);
-  const legs=[];
-  for(const z of [-0.9,0.9]){const leg=new THREE.Group();leg.position.set(0.3,5.2,z);const thigh=new THREE.Mesh(sharedBox,bikePantsMat);thigh.scale.set(0.9,3.4,0.9);thigh.position.y=-1.7;leg.add(thigh);inner.add(leg);legs.push(leg);}
-  g.userData={inner,legs,wheels:inner.children.slice(0,2)};
-  g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+  const wheels=[-0.5,0.5].map(x=>{const w=new THREE.Mesh(bikeWheelGeo,bikeTireMat);w.position.set(x,0.34,0);inner.add(w);return w;});
+  const bar=(ax,ay,bx,by,r,m,z)=>setBar(bikePart(inner,bikeUnit,m||frameMat),ax,ay,bx,by,r,z||0);
+  // telaio a diamante, forcella, manubrio, sella
+  bar(-0.5,0.34,-0.05,0.3,0.018); bar(-0.05,0.3,-0.14,0.92,0.02); bar(-0.5,0.34,-0.14,0.92,0.016);
+  bar(-0.14,0.92,0.36,0.9,0.02); bar(-0.05,0.3,0.36,0.9,0.022); bar(0.36,0.9,0.5,0.34,0.016,bikeMetalMat);
+  bar(0.36,0.9,0.4,1.02,0.016,bikeMetalMat); bar(0.36,1.03,0.44,1.03,0.014,bikeMetalMat,0);
+  for(const z of [-0.2,0.2]) bar(0.4,1.03,0.46,1.03,0.012,bikeMetalMat,z);
+  const seat=bikePart(inner,bikeBox,bikePantsMat); seat.position.set(-0.17,0.95,0); seat.scale.set(0.2,0.04,0.12);
+  // ciclista
+  const R=new THREE.Group(); inner.add(R);
+  const hip=[-0.17,0.98], sh=[0.17,1.4];
+  const torso=bikePart(R,bikeUnit,mat(shirt,{roughness:0.8})); setBar(torso,hip[0],hip[1],sh[0],sh[1],0.12);
+  const head=bikePart(R,bikeBall,bikeSkinMat); head.position.set(0.28,1.56,0); head.scale.setScalar(0.1);
+  const helmet=bikePart(R,bikeBall,mat(Math.random()<0.5?"#e8e8e8":"#d6453d",{roughness:0.5})); helmet.position.set(0.27,1.6,0); helmet.scale.set(0.115,0.08,0.115);
+  const armMat=mat(shirt,{roughness:0.8});
+  for(const z of [-0.17,0.17]){const arm=bikePart(R,bikeUnit,armMat); setBar(arm,sh[0],sh[1]-0.02,0.42,1.04,0.04,z); const hand=bikePart(R,bikeBall,bikeSkinMat); hand.position.set(0.44,1.03,z); hand.scale.setScalar(0.04);}
+  const legs=[-0.1,0.1].map(z=>({thigh:bikePart(inner,bikeUnit,bikePantsMat),shin:bikePart(inner,bikeUnit,bikePantsMat),foot:bikePart(inner,bikeBox,bikeTireMat),z}));
+  const crank=[0,1].map(k=>bikePart(inner,bikeUnit,bikeMetalMat));
+  g.userData={inner,legs,wheels,crank,hip}; g.scale.setScalar(BIKE_K);
   scene.add(g); return g;
 }
+const THIGH=0.43, SHIN=0.43;
 function updateBikes3d(t){
   const list=G.bikes||[];
   while(bikePool.length<list.length) bikePool.push(makeBike(BIKE_COLORS[(bikePool.length*3)%8],SHIRTS[(bikePool.length*5+1)%8]));
   for(let i=0;i<bikePool.length;i++){
     const g=bikePool[i], b=list[i];
     g.visible=!!b; if(!b) continue;
-    if(b.ci!==undefined && b.ci!==undefined){}
-    const ph=b.ph*2.2, inn=g.userData.inner, down=b.down>0;
+    const U=g.userData, inn=U.inner, down=b.down>0;
     g.position.set(b.x,0.15+(b.lift||0),b.y); g.rotation.y=-b.angle;
-    inn.rotation.x=down?1.35:0; inn.position.y=down?0.5:0; inn.position.z=down?-1.5:0;
-    if(!down){
-      inn.rotation.x=Math.sin(ph)*0.03; // leggero ondeggiare
-      g.userData.legs.forEach((leg,k)=>{const a=ph+k*Math.PI; leg.position.x=0.3+Math.cos(a)*1.4; leg.position.y=5.2+Math.sin(a)*0.8; leg.rotation.z=Math.cos(a)*0.35;});
-      g.userData.wheels.forEach(w=>{w.rotation.z=-ph*0.6;});
-    }
+    if(down){ inn.rotation.x=1.45; inn.position.set(0,0.1,-0.55); }
+    else { inn.rotation.x=Math.sin(b.ph*1.05)*0.02; inn.position.set(0,0,0); }
+    const a0=b.ph*1.05;
+    U.wheels.forEach(w=>{w.rotation.z=-b.ph*1.47;});
+    U.legs.forEach((leg,k)=>{
+      const a=a0+k*Math.PI, px=-0.05+Math.cos(a)*0.17, py=0.3+Math.sin(a)*0.17;
+      const hx=U.hip[0], hy=U.hip[1], dx=px-hx, dy=py-hy, d=Math.min(THIGH+SHIN-0.01,Math.hypot(dx,dy));
+      const base=Math.atan2(dy,dx), cosA=(THIGH*THIGH+d*d-SHIN*SHIN)/(2*THIGH*d), ang=Math.acos(Math.max(-1,Math.min(1,cosA)));
+      const kx=hx+Math.cos(base+ang)*THIGH, ky=hy+Math.sin(base+ang)*THIGH; // ginocchio in avanti
+      setBar(leg.thigh,hx,hy,kx,ky,0.065,leg.z); setBar(leg.shin,kx,ky,px,py,0.05,leg.z);
+      leg.foot.position.set(px+0.04,py-0.01,leg.z); leg.foot.scale.set(0.15,0.04,0.07);
+      setBar(U.crank[k],-0.05,0.3,px,py,0.012,leg.z*1.3);
+    });
   }
 }
 // Pedoni 3D low-poly (stessi dati della simulazione).
