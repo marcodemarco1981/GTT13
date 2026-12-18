@@ -1177,10 +1177,7 @@ export function initBars(ctx) {
     if (ctx.resetCamera) ctx.resetCamera();
     showToast("Serata al bar: raggiungi il segnalino luminoso, scendi dal taxi con E e entra nel locale!", "info");
   }
-  const barBtn = document.createElement("button");
-  barBtn.className = "btn menu-bar-btn"; barBtn.textContent = "SERATA AL BAR · SUD";
-  barBtn.onclick = startBarNight;
-  document.querySelector(".menu-buttons").append(barBtn);
+  // Il pulsante "SERATA AL BAR" non è più nel menu; la funzione resta disponibile via API (startBarNight).
 
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });

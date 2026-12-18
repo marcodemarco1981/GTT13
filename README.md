@@ -474,3 +474,5 @@ python3 tools/osm/bake_map.py
 - Il colpo ora arriva a metà gesto (170 ms dopo la pressione), valutando chi c'è davanti in quel momento; raggio ~6 m, cono largo, e chi è a meno di ~2 m si colpisce in ogni direzione. Prima contava solo la posizione al momento del tasto e solo i pedoni di strada.
 - Colpiscono anche la folla dei locali (`crowd.punch`, via `hooks.punchExtra`): cadono e poi si rialzano protestando.
 - Animazione: carica indietro, diretto con affondo e torsione del busto, ritorno; braccio destro sulle ossa (`swing` in `models3d.js`), sinistro in guardia.
+
+- Il pulsante "Serata al bar" è stato tolto dal menu (la funzione `startBarNight` resta nel codice).
