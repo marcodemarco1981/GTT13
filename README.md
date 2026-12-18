@@ -422,5 +422,5 @@ python3 tools/osm/bake_map.py
 ## Radio con musica vera
 - Tasto **R** (o il pulsante radio) cambia stazione. "Radio 1" suona `audio/radio1.m4a` (AAC 64 kbps, ~0,5 MB/min), caricato solo quando la stazione è attiva; la radio si abbassa quando qualcuno parla.
 - La stazione compare **solo se il file esiste** (controllo con una richiesta HEAD): su GitHub Pages, senza il file, il gioco funziona come prima.
-- `audio/` non è nella cartella `GTT` perché i brani non hanno una licenza libera nota. Per sentirla sull'iPhone: `python3 avvia-per-iphone.py` da `Game` e apri l'indirizzo sulla stessa rete Wi-Fi (il server ora supporta le richieste Range che Safari richiede per l'audio; il video originale `Radio1.mp4` non è servito).
+- `audio/radio1.m4a` è anche in `GTT` (la musica è dell'autore del gioco), quindi Radio 1 funziona pure da GitHub Pages. In locale sull'iPhone: `python3 avvia-per-iphone.py` e apri l'indirizzo sulla stessa rete Wi-Fi (il server ora supporta le richieste Range che Safari richiede per l'audio; il video originale `Radio1.mp4` non è servito).
 - Per rifare il file: `ffmpeg -i Radio1.mp4 -vn -af loudnorm=I=-16:TP=-1.5 -c:a aac -b:a 64k -ar 44100 -movflags +faststart radio1.m4a`
