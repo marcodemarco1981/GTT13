@@ -420,7 +420,12 @@ python3 tools/osm/bake_map.py
 - **Tombini e caditoie:** sparsi in modo deterministico sulle strade (tombini in carreggiata, griglie lungo i cordoli), un solo draw call ciascuno (`roadDetails` in `view3d.js`). Le vie pedonali restano in porfido.
 
 ## Radio con musica vera
-- Tasto **R** (o il pulsante radio) cambia stazione. "Radio 1" suona `audio/radio1.m4a` (AAC 64 kbps, ~0,5 MB/min), caricato solo quando la stazione è attiva; la radio si abbassa quando qualcuno parla.
+- Tasto **R** (o il pulsante radio) alterna **Radio 1**, **Radio 2** e **Radio spenta** (`audio/radio1.m4a`, `audio/radio2.m4a`: ogni stazione compare solo se il suo file esiste); le vecchie stazioni a sintesi sono state tolte. Radio 1 parte da sola all'inizio del turno e suona `audio/radio1.m4a` (AAC 64 kbps, ~0,5 MB/min), il file si prepara al primo tocco (sblocco dell'elemento audio, muto) così su iPhone parte subito; la radio si abbassa quando qualcuno parla.
 - La stazione compare **solo se il file esiste** (controllo con una richiesta HEAD): su GitHub Pages, senza il file, il gioco funziona come prima.
 - `audio/radio1.m4a` è anche in `GTT` (la musica è dell'autore del gioco), quindi Radio 1 funziona pure da GitHub Pages. In locale sull'iPhone: `python3 avvia-per-iphone.py` e apri l'indirizzo sulla stessa rete Wi-Fi (il server ora supporta le richieste Range che Safari richiede per l'audio; il video originale `Radio1.mp4` non è servito).
 - Per rifare il file: `ffmpeg -i Radio1.mp4 -vn -af loudnorm=I=-16:TP=-1.5 -c:a aac -b:a 64k -ar 44100 -movflags +faststart radio1.m4a`
+
+## Guida: frenata e inerzia
+- Il freno ha una pressione progressiva (`brakeRamp`), una forza costante (`brake`) e, ad alta velocità, la resistenza dell'aria (`aeroBrake`): più vai veloce più spazio serve. Misure: da 125 px/s (52 km/h) ~2,0 s e ~130 px; da 80 ~1,4 s e ~58 px; da 40 ~1,1 s e ~16 px.
+- Rilasciando il gas l'auto rallenta piano (`dragOn` 0,32): da 125 dopo 4 s è ancora a ~35.
+- **Sospensioni:** la scocca del taxi è su molle poco smorzate (`susp` in `view3d.js`, K=44, C=4,2): il muso scende fino a ~6° in frenata e rimbalza di ~1,5° al rilascio, si alza di ~4° in accelerazione, e in curva si inclina verso l'esterno fino a ~7,5° con un'oscillazione di assestamento.

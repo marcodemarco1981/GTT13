@@ -1330,6 +1330,7 @@ function car(color, taxi = false, type = "sedan") {
 }
 let carCount=0;
 let lastVf=0;
+const susp={pitch:0,pv:0,roll:0,rv:0,aLong:0,omega:0,lastAngle:null};
 // Segni delle gomme sull'asfalto (gli stessi della simulazione).
 const skidGeo=new THREE.PlaneGeometry(1,1); skidGeo.rotateX(-Math.PI/2);
 const skidMesh=new THREE.InstancedMesh(skidGeo,new THREE.MeshBasicMaterial({color:"#07080a",transparent:true,opacity:0.5,depthWrite:false}),420);
@@ -2767,12 +2768,23 @@ renderer.setAnimationLoop(()=>{
     wheel.rotation.z=-taxi.userData.roll;
   });
   const taxiBody=taxi.userData.body;
-  taxiBody.rotation.x=THREE.MathUtils.lerp(taxiBody.rotation.x,-p.steer*Math.min(p.speed/110,1)*0.075,1-Math.exp(-6*dt));
-  // Il muso si alza in accelerazione e affonda in frenata.
-  if(dt>0 && G.state==="playing") {
-    const push=THREE.MathUtils.clamp(((p.vf||0)-lastVf)/dt*0.00022,-0.07,0.035); lastVf=p.vf||0;
-    taxiBody.rotation.z=THREE.MathUtils.lerp(taxiBody.rotation.z,push,1-Math.exp(-7*dt));
+  // Sospensioni morbide: la scocca è su molle poco smorzate. Il muso affonda in frenata, si alza in
+  // accelerazione, e in curva si inclina verso l'esterno; dopo ogni spinta oscilla una volta e si assesta.
+  if(dt>0 && G.state==="playing" && !onFoot) {
+    const dtc=Math.min(dt,0.05), vfNow=p.vf||0, cl=THREE.MathUtils.clamp;
+    if(susp.lastAngle===null) susp.lastAngle=p.angle;
+    susp.aLong+=(cl((vfNow-lastVf)/dtc,-260,200)-susp.aLong)*Math.min(1,dtc*10); lastVf=vfNow;
+    let dA=p.angle-susp.lastAngle; dA=Math.atan2(Math.sin(dA),Math.cos(dA)); susp.lastAngle=p.angle;
+    susp.omega+=(cl(dA/dtc,-3.5,3.5)-susp.omega)*Math.min(1,dtc*10);
+    const pitchT=cl(susp.aLong*0.0016,-0.09,0.05), rollT=cl(-(vfNow*susp.omega)*0.0009,-0.16,0.16);
+    const K=44, C=4.2; // rigidezza e smorzamento (rapporto ~0,32: morbido, rimbalza un poco)
+    susp.pv+=(-K*(susp.pitch-pitchT)-C*susp.pv)*dtc; susp.pitch+=susp.pv*dtc;
+    susp.rv+=(-K*(susp.roll-rollT)-C*susp.rv)*dtc; susp.roll+=susp.rv*dtc;
+  } else {
+    const k=1-Math.exp(-6*Math.max(dt,0));
+    susp.pitch*=1-k; susp.roll*=1-k; susp.pv=susp.rv=0; susp.aLong=susp.omega=0; susp.lastAngle=null;
   }
+  taxiBody.rotation.z=susp.pitch; taxiBody.rotation.x=susp.roll;
   updateSkids();
   taxi.userData.brakeMat.emissiveIntensity=T._debug.input?.down?2:0.25;
   const rivals=G.rivals.filter(r=>!r.hidden);

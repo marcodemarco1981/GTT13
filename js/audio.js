@@ -71,8 +71,18 @@
       this.engine = null;
       this.screechNode = null;
       // Radio con musica vera (file in audio/): la stazione compare solo se il file esiste davvero.
-      this._hasFile = false; this._fileEl = null; this._fileName = null; this._musicTarget = 0.5;
-      try { fetch("audio/radio1.m4a", { method: "HEAD" }).then((r) => { this._hasFile = r.ok; }).catch(() => {}); } catch (e) {}
+      this._hasFile = false; this._tracks = []; this._files = {}; this._fileName = null; this._musicTarget = 0.5;
+      this._labels = { radio1: "Radio 1", radio2: "Radio 2" };
+      try {
+        Promise.all(Object.keys(this._labels).map((n) => fetch("audio/" + n + ".m4a", { method: "HEAD" }).then((r) => (r.ok ? n : null)).catch(() => null))).then((found) => {
+          this._tracks = found.filter(Boolean); this._hasFile = this._tracks.length > 0;
+          // Se c'è almeno un file, la prima radio è quella di partenza (a meno che il giocatore ne abbia già scelta una).
+          if (this._hasFile && this.station == null) {
+            this.station = 0; this._station = "file:" + this._tracks[0];
+            if (this.baseTheme) { this.musicTheme = null; this.startMusic(this.baseTheme); }
+          }
+        });
+      } catch (e) {}
       this.rain = null;
       this._rainPing = 0;
       this.noiseBuffer = null;
@@ -137,6 +147,7 @@
       this._rainPing = 0;
 
       this.ready = true;
+      this._primeFile();
       this.musicTimer = setInterval(() => this._schedule(), 40);
       this.resume();
     }
@@ -330,9 +341,8 @@
     // ---------- musica ----------
     // Autoradio: cambia stazione (null = musica del turno, "" = spenta).
     nextStation() {
-      const list = [[null, "Radio Taxi"], ["castello", "Radio Castello · liscio"], ["rock", "Rock Nord-Est"], ["elettro", "Radio Movida"]];
-      if (this._hasFile) list.push(["file:radio1", "Radio 1"]);
-      list.push(["", "Radio spenta"]);
+      // Per ora una sola radio: Radio 1 (musica vera) oppure spenta. Senza il file resta la musica del turno.
+      const list = this._hasFile ? [...this._tracks.map((n) => ["file:" + n, this._labels[n]]), ["", "Radio spenta"]] : [[null, "Radio Taxi"], ["", "Radio spenta"]];
       this.station = ((this.station || 0) + 1) % list.length;
       this._station = list[this.station][0];
       const base = this.baseTheme; this.musicTheme = null;
@@ -377,21 +387,35 @@
       this.nextNoteTime = (this.ctx ? this.ctx.currentTime : 0) + 0.08;
     }
     stopMusic() { this.musicTheme = null; }
-    // Musica da file: un elemento <audio> collegato al mixer, caricato solo quando serve.
+    // Musica da file: un elemento <audio> collegato al mixer. Si prepara al primo tocco (così su iPhone parte subito).
+    _ensureFileEl(name) {
+      if (this._files[name] || !this.ctx) return this._files[name];
+      const el = new Audio("audio/" + name + ".m4a");
+      el.loop = true; el.preload = "auto"; el.playsInline = true;
+      try { this.ctx.createMediaElementSource(el).connect(this.musicGain); } catch (e) {}
+      el.addEventListener("error", () => { this._tracks = this._tracks.filter((n) => n !== name); this._hasFile = this._tracks.length > 0; if (this._fileName === name) this._fileName = null; });
+      this._files[name] = el;
+      return el;
+    }
+    // Chiamato dentro un gesto dell'utente: sblocca gli elementi (muti) e inizia a scaricare, senza farli sentire.
+    _primeFile() {
+      for (const name of this._tracks) {
+        if (this._files[name]) continue;
+        const el = this._ensureFileEl(name); if (!el) continue;
+        el.muted = true;
+        const pr = el.play();
+        if (pr && pr.then) pr.then(() => { if (this._fileName !== name) el.pause(); el.muted = false; }).catch(() => { el.muted = false; });
+      }
+    }
     _syncFile() {
       const want = this.ready && !this.muted && typeof this._station === "string" && this._station.startsWith("file:") && this.baseTheme !== "menu" ? this._station.slice(5) : null;
       if (want === this._fileName) return;
-      if (this._fileEl && this._fileName) this._fileEl.pause();
+      const old = this._files[this._fileName]; if (old) old.pause();
       this._fileName = want;
       if (!want) return;
-      if (!this._fileEl) {
-        const el = new Audio("audio/" + want + ".m4a");
-        el.loop = true; el.preload = "none"; el.playsInline = true;
-        try { this.ctx.createMediaElementSource(el).connect(this.musicGain); } catch (e) {}
-        el.addEventListener("error", () => { this._hasFile = false; this._fileName = null; });
-        this._fileEl = el;
-      }
-      const pr = this._fileEl.play(); if (pr && pr.catch) pr.catch(() => { this._fileName = null; });
+      const el = this._ensureFileEl(want); if (!el) { this._fileName = null; return; }
+      el.muted = false;
+      const pr = el.play(); if (pr && pr.catch) pr.catch(() => { if (this._fileName === want) this._fileName = null; });
     }
     _schedule() {
       this._syncFile();

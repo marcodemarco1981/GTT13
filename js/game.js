@@ -39,9 +39,9 @@
   // ---------------- dati ----------------
   const PHYS = {
     slope: 150,
-    maxSpeed: 125, maxReverse: 48, accel: 120, brake: 820, reverseAccel: 160,
+    maxSpeed: 125, maxReverse: 48, accel: 120, brake: 62, brakeRamp: 0.25, aeroBrake: 0.0006, reverseAccel: 160,
     turnRate: 2.3, turnFall: 0.45, grip: 17, gripHand: 1.25, gripOff: 10,
-    dragOn: 0.75, dragOff: 1.4, offMax: 0.68, offAccel: 0.62,
+    dragOn: 0.32, dragOff: 1.4, offMax: 0.68, offAccel: 0.62,
   };
   const BASE_FARE = 3.5;          // euro a tassametro appena sale il cliente
   const RATE_PER_1000 = 2.5;      // euro ogni 1000 px percorsi con il passeggero
@@ -877,9 +877,14 @@
     if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * dt;
     if (brk) {
       if (input.reverse && !thr) vf -= PHYS.reverseAccel * dt;
-      else if (vf > 0) vf = Math.max(0, vf - PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
-      else vf = Math.min(0, vf + PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * dt);
-    }
+      else {
+        // Frenata progressiva: la pressione sul pedale sale in un attimo, la forza è costante
+        // e a velocità alta si somma la resistenza dell'aria. Più vai veloce, più spazio serve.
+        p.brakeP = Math.min(1, (p.brakeP || 0) + dt / PHYS.brakeRamp);
+        const dec = (PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * p.brakeP + vf * vf * PHYS.aeroBrake) * dt;
+        if (vf > 0) vf = Math.max(0, vf - dec); else vf = Math.min(0, vf + dec);
+      }
+    } else p.brakeP = Math.max(0, (p.brakeP || 0) - dt * 6);
     // Salite e discese (colle del Castello): la gravità frena in salita e spinge in discesa.
     // Da fermo, senza gas né freno, il taxi resta dov'è (freno di stazionamento).
     if (window.Terrain) Terrain.track(p, dt);
@@ -970,7 +975,7 @@
     const spd = Math.hypot(p.vx, p.vy);
     p.speed = spd; p.vf = vf; p.vs = vs;
     const drifting = (hb && spd > 75) || Math.abs(vs) > 90;
-    const marking = drifting || (brk && vf > 55) || (Math.abs(p.steer) > 0.93 && spd > 98);
+    const marking = drifting || (brk && vf > 55 && (p.brakeP || 0) > 0.9) || (Math.abs(p.steer) > 0.93 && spd > 98);
     if (marking && spd > 40) {
       const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
       const nrr = { x: p.x - nfx * 6 + nfy * 4, y: p.y - nfy * 6 - nfx * 4 };
