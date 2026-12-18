@@ -12,6 +12,7 @@ import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=3";
 import { initBars } from "./bars3d.js?v=29";
 import { initShops } from "./shops3d.js?v=3";
+import { initFx } from "./fx3d.js?v=1";
 import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=11";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
@@ -74,7 +75,7 @@ const cameraGoal = new THREE.Vector3(), cameraFocus = new THREE.Vector3();
 let cameraLift = 0;
 const cameraRay = new THREE.Raycaster(), occluders = [];
 const camOrigin = new THREE.Vector3(), camDir = new THREE.Vector3();
-let camArm = null, camArmLimit = Infinity, camArmTimer = 0;
+let camArm = null, camArmLimit = Infinity, camArmTimer = 0, smokeAcc = 0;
 const viewButton = document.createElement("button");
 viewButton.className = "view-camera";
 document.getElementById("app").append(viewButton);
@@ -591,6 +592,7 @@ const lampPools = [], parkedCars = [];
 const neonPools = [];
 // Mesh della carreggiata da nascondere durante il render dei riflessi.
 const noReflectMeshes = [];
+const parkedMoving = new Set(), parkedSmoking = new Set(); let parkedDirty = true; // auto in sosta spostate o fumanti
 const roadDetails = [], ROAD_DETAIL_MAX = window.TAXI_TOUCH ? 500 : 1400; // x, z, yaw, tipo (0 tombino, 1 caditoia)
 const PARKED_COLORS = ["#b8483c", "#3e6fa3", "#d9d6cf", "#5c656d", "#c9a23c", "#3f7a5a", "#8a4f7a", "#e8e2d4", "#2f3b4a", "#9a5a3c"];
 const PARKED_MAX = window.TAXI_TOUCH ? 80 : 260;
@@ -928,7 +930,7 @@ function buildCity(x, z) {
     city.remove(child);
   }
   centerX = x; centerY = z;
-  lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0;
+  lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0; parkedMoving.clear(); parkedSmoking.clear(); parkedDirty = true;
   occluders.length=0;
   occluders.push(...liberta.group.children,...landmarks.group.children,...levels.occluders);
   for(const [,flat] of M.parks) {
@@ -1731,15 +1733,25 @@ modelsReady.then(() => {
 carsReady.then(() => trafficCarPaints.push(...carPaints));
 function updateGroundPropsCars() { updateParkedModels(Math.min(parkedCars.length, PARKED_MAX)); }
 // LOD delle auto in sosta: vicino modello completo (con ombra), a media distanza scatole, lontano niente.
-// L'elenco si ricalcola solo quando la camera si sposta di una certa distanza.
+// L'elenco si ricalcola quando la camera si sposta di una certa distanza o quando qualche auto si muove/si danneggia.
 const PARKED_NEAR2 = 300 * 300, PARKED_FAR2 = 780 * 780;
 let parkedLodX = 1e9, parkedLodZ = 1e9;
-function updateParkedModels(nc) { parkedLodX = 1e9; updateParkedLOD(); }
+const _pcm = new THREE.Matrix4(), _pce = new THREE.Euler(0, 0, 0, "YZX"), _pcq = new THREE.Quaternion(), _pcp = new THREE.Vector3(), _pcs = new THREE.Vector3();
+const _wh = new THREE.Color("#ffffff"), _dk = new THREE.Color("#2e2926"), _tint = new THREE.Color();
+function placeParked(mesh, idx, pc) {
+  const dmg = pc.dmg || 0;
+  _pce.set(pc.roll || 0, pc.yaw, pc.pitch || 0, "YZX"); _pcq.setFromEuler(_pce);
+  _pcp.set(pc.x, 0.25 * pc.s, pc.z);
+  _pcs.set(pc.s * (1 - 0.1 * dmg), pc.s, pc.s);
+  _pcm.compose(_pcp, _pcq, _pcs); mesh.setMatrixAt(idx, _pcm);
+  mesh.setColorAt(idx, _tint.copy(_wh).lerp(_dk, dmg * 0.6)); // più è danneggiata, più è scura e sporca
+}
+function updateParkedModels(nc) { parkedDirty = true; updateParkedLOD(); }
 function updateParkedLOD() {
   if (!parkedReady) return;
   const cx = camera.position.x, cz = camera.position.z;
-  if (Math.hypot(cx - parkedLodX, cz - parkedLodZ) < 45) return;
-  parkedLodX = cx; parkedLodZ = cz;
+  if (!parkedDirty && Math.hypot(cx - parkedLodX, cz - parkedLodZ) < 45) return;
+  parkedDirty = false; parkedLodX = cx; parkedLodZ = cz;
   for (const m of parkedModels.values()) m.count = 0;
   let nm = 0;
   const n = Math.min(parkedCars.length, PARKED_MAX);
@@ -1754,17 +1766,16 @@ function updateParkedLOD() {
         mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
         parkedModels.set(model, mesh); scene.add(mesh);
       }
-      placeInstance(mesh, mesh.count, pc.x, pc.z, pc.yaw, 0, 0.25, 0, 1, 1, 1, pc.s);
+      placeParked(mesh, mesh.count, pc);
       mesh.count++;
     } else {
       const s = pc.s;
       placeInstance(parkedBody, nm, pc.x, pc.z, pc.yaw, 0, 3.75, 0, 19.6, 3.7, 8.5, s);
       placeInstance(parkedCabin, nm, pc.x, pc.z, pc.yaw, -1.4, 6.7, 0, 10.8, 3.0, 7.0, s);
       for (let w = 0; w < 4; w++) placeInstance(parkedWheel, nm * 4 + w, pc.x, pc.z, pc.yaw, w < 2 ? -6.2 : 6.2, 2.15, w % 2 ? -4.15 : 4.15, 1, 1, 1, s);
-      parkedBody.setColorAt(nm, parkedColor.set(PARKED_COLORS[pc.color]));
+      parkedBody.setColorAt(nm, parkedColor.set(PARKED_COLORS[pc.color]).lerp(_dk, (pc.dmg || 0) * 0.6));
       nm++;
     }
-    // Ombra morbida sotto ogni auto visibile (le ombre vere solo per quelle vicine).
   }
   parkedBody.count = parkedCabin.count = nm; parkedWheel.count = nm * 4;
   parkedBody.visible = parkedCabin.visible = parkedWheel.visible = nm > 0;
@@ -1772,7 +1783,75 @@ function updateParkedLOD() {
   parkedBody.frustumCulled = parkedCabin.frustumCulled = parkedWheel.frustumCulled = false;
   parkedBody.instanceMatrix.needsUpdate = parkedCabin.instanceMatrix.needsUpdate = parkedWheel.instanceMatrix.needsUpdate = true;
   if (parkedBody.instanceColor) parkedBody.instanceColor.needsUpdate = true;
-  for (const m of parkedModels.values()) m.instanceMatrix.needsUpdate = true;
+  for (const m of parkedModels.values()) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+// Dinamica delle auto in sosta urtate: scivolano, girano, sbattono contro muri e altre auto, e si fermano.
+function wakeParked(i) { parkedMoving.add(i); parkedDirty = true; }
+function updateParkedDyn(dt) {
+  dt = Math.min(dt, 0.05);
+  for (const i of parkedMoving) {
+    const pc = parkedCars[i];
+    if (!pc) { parkedMoving.delete(i); continue; }
+    const sp = Math.hypot(pc.vx, pc.vz);
+    if (sp < 1.5 && Math.abs(pc.w) < 0.15) { pc.vx = pc.vz = pc.w = 0; parkedMoving.delete(i); continue; }
+    const k = Math.exp(-2.6 * dt); pc.vx *= k; pc.vz *= k; pc.w *= Math.exp(-3.4 * dt);
+    if (sp > 0) { const dec = Math.min(sp, 50 * dt); pc.vx -= pc.vx / sp * dec; pc.vz -= pc.vz / sp * dec; }
+    pc.x += pc.vx * dt; pc.z += pc.vz * dt; pc.yaw += pc.w * dt;
+    // muri
+    const hit = M.collideBuildings(pc.x, pc.z, 6.5);
+    if (hit) {
+      pc.x += hit.nx * hit.push; pc.z += hit.ny * hit.push;
+      const vn = pc.vx * hit.nx + pc.vz * hit.ny;
+      if (vn < 0) {
+        pc.vx -= vn * hit.nx * 1.3; pc.vz -= vn * hit.ny * 1.3; pc.w *= 0.5;
+        if (-vn > 30) { pc.dmg = Math.min(1, (pc.dmg || 0) + 0.06); fx.emitSparks(pc.x - hit.nx * 6, 3, pc.z - hit.ny * 6, 6, hit.nx, hit.ny, 40); }
+      }
+    }
+    // altre auto in sosta: urto a catena
+    for (let j = 0; j < parkedCars.length; j++) {
+      if (j === i) continue;
+      const o = parkedCars[j], dx = o.x - pc.x, dz = o.z - pc.z;
+      if (dx > 13 || dx < -13 || dz > 13 || dz < -13) continue;
+      const d = Math.hypot(dx, dz);
+      if (d >= 12 || d < 0.01) continue;
+      const nx = dx / d, nz = dz / d, rel = (pc.vx - o.vx) * nx + (pc.vz - o.vz) * nz, ov = 12 - d;
+      if (rel > 0) {
+        const J = rel * 0.55; o.vx += nx * J; o.vz += nz * J; pc.vx -= nx * J * 0.6; pc.vz -= nz * J * 0.6;
+        o.vx = Math.max(-90, Math.min(90, o.vx)); o.vz = Math.max(-90, Math.min(90, o.vz));
+        wakeParked(j);
+        if (rel > 28) {
+          o.dmg = Math.min(1, (o.dmg || 0) + 0.08); pc.dmg = Math.min(1, (pc.dmg || 0) + 0.08);
+          fx.emitSparks(pc.x + nx * 6, 4, pc.z + nz * 6, 8, nx, nz, 45);
+          fx.emitDebris(pc.x + nx * 6, 4, pc.z + nz * 6, 4, PARKED_COLORS[o.color], nx, nz, 30);
+        }
+      }
+      o.x += nx * ov * 0.5; o.z += nz * ov * 0.5; pc.x -= nx * ov * 0.5; pc.z -= nz * ov * 0.5;
+    }
+    parkedDirty = true;
+  }
+  for (const i of parkedSmoking) {
+    const pc = parkedCars[i];
+    if (!pc) { parkedSmoking.delete(i); continue; }
+    pc.smoke -= dt;
+    if (pc.smoke <= 0) { parkedSmoking.delete(i); continue; }
+    if (Math.random() < dt * (6 + 10 * (pc.dmg || 0))) fx.emitSmoke(pc.x + Math.cos(pc.yaw) * 6 * pc.s, 6, pc.z - Math.sin(pc.yaw) * 6 * pc.s, { size: 4, grow: 2.6, life: 2, up: 11, color: pc.dmg > 0.6 ? "#262628" : "#6d6d70", opacity: 0.55 });
+  }
+}
+// Urto del taxi contro un'auto in sosta: danni a entrambe, scintille, frammenti, fumo.
+function crashParked(i, pc, nx, ny, approach, cx, cy) {
+  const res = T.carCrash ? T.carCrash({ impact: approach, x: cx, y: cy }) : 0;
+  if (res === null) return; // urto troppo ravvicinato al precedente
+  pc.dmg = Math.min(1, (pc.dmg || 0) + Math.min(0.5, Math.max(0.04, (approach - 24) / 230)));
+  const lim = (v, m) => Math.max(-m, Math.min(m, v));
+  pc.roll = lim((pc.roll || 0) + (Math.random() - 0.5) * 0.12 * (1 + approach / 90), 0.2);
+  pc.pitch = lim((pc.pitch || 0) + (Math.random() - 0.5) * 0.1 * (1 + approach / 90), 0.14);
+  if (pc.dmg > 0.28) { pc.smoke = 8 + pc.dmg * 8; parkedSmoking.add(i); }
+  parkedDirty = true;
+  const n = Math.min(28, 8 + approach / 6);
+  fx.emitSparks(cx, 4, cy, Math.round(n), -nx, -ny, 55);
+  fx.emitDebris(cx, 4, cy, Math.round(n * 0.7), PARKED_COLORS[pc.color], -nx, -ny, 36 + approach * 0.2);
+  fx.emitDebris(cx, 4, cy, Math.round(n * 0.4), T.taxiColor ? T.taxiColor() : "#e8e8e8", nx, ny, 30 + approach * 0.2);
+  for (let k = 0; k < 4; k++) fx.emitSmoke(cx, 3, cy, { size: 5, grow: 3, life: 1.1, up: 8, spread: 14, color: "#b8b3aa", opacity: 0.5 });
 }
 // Pedoni 3D low-poly (stessi dati della simulazione).
 const pedPool=[];
@@ -1897,6 +1976,7 @@ plazaButton.onclick=startPlazaVisit;
 document.querySelector(".menu-buttons").append(plazaButton);
 // Modalità a piedi + locali di Udine (Osteria Senza Nome, Bar Torriani, Love Street Food).
 let serata;
+const fx = initFx({ THREE, scene });
 const shops = initShops({ THREE, scene, M, G, T, camera });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
@@ -1907,9 +1987,10 @@ const bars3d = initBars({
   resetCamera: () => { cameraReady = false; },
 });
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
-// Auto in sosta: ogni auto è un rettangolo (stesso ingombro del modello); il taxi ci sbatte contro.
+// Auto in sosta: ogni auto è un rettangolo (stesso ingombro del modello). Il taxi ci sbatte contro:
+// l'auto viene spinta (scivola e gira), si danneggia, e dall'urto nascono scintille, frammenti e fumo.
 function parkedSolid(x, y, r) {
-  let best = null, bestPush = 0;
+  let best = null, bestPush = 0, bi = -1;
   for (let i = 0; i < parkedCars.length; i++) {
     const pc = parkedCars[i], dx = x - pc.x, dz = y - pc.z;
     if (dx > 20 || dx < -20 || dz > 20 || dz < -20) continue;
@@ -1919,13 +2000,29 @@ function parkedSolid(x, y, r) {
     const qx = Math.max(-hl, Math.min(hl, lx)), qz = Math.max(-hw, Math.min(hw, lz));
     let nlx = lx - qx, nlz = lz - qz, d = Math.hypot(nlx, nlz), push;
     if (d > 1e-6) { if (d >= r) continue; push = r - d; nlx /= d; nlz /= d; }
-    else { // centro dentro il rettangolo: esce dal lato più vicino
+    else {
       const ox = hl - Math.abs(lx), oz = hw - Math.abs(lz);
       if (ox < oz) { nlx = lx >= 0 ? 1 : -1; nlz = 0; push = r + ox; } else { nlx = 0; nlz = lz >= 0 ? 1 : -1; push = r + oz; }
     }
-    if (push > bestPush) { bestPush = push; best = { nx: nlx * c + nlz * sn, ny: -nlx * sn + nlz * c, push }; }
+    if (push > bestPush) { bestPush = push; bi = i; best = { nx: nlx * c + nlz * sn, ny: -nlx * sn + nlz * c, push }; }
   }
-  return best;
+  if (!best) return null;
+  const pc = parkedCars[bi], pl = G.player, nx = best.nx, ny = best.ny;
+  const vn = pl.vx * nx + pl.vy * ny;                        // < 0: il taxi va verso l'auto
+  const away = -((pc.vx || 0) * nx + (pc.vz || 0) * ny);      // velocità con cui l'auto si allontana
+  const approach = -vn - away;
+  if (approach > 0 && G.state === "playing") {
+    const J = approach * 0.5;
+    pc.vx = (pc.vx || 0) - nx * J; pc.vz = (pc.vz || 0) - ny * J; pc.w = pc.w || 0;
+    const rx = x - pc.x - nx * r, rz = y - pc.z - ny * r;     // punto di contatto rispetto al centro dell'auto
+    pc.w = Math.max(-3.2, Math.min(3.2, pc.w + J * (rx * ny - rz * nx) * 0.012));
+    const sp = Math.hypot(pc.vx, pc.vz); if (sp > 90) { pc.vx *= 90 / sp; pc.vz *= 90 / sp; }
+    wakeParked(bi);
+    if (approach > 30) crashParked(bi, pc, nx, ny, approach, x - nx * r, y - ny * r);
+  }
+  // Separazione: il taxi arretra un po' e l'auto avanza un po'.
+  pc.x -= nx * best.push * 0.4; pc.z -= ny * best.push * 0.4; parkedDirty = true;
+  return { nx, ny, push: best.push * 0.6, k: 0.65 };
 }
 { const bars = T.hooks.collideExtra; T.hooks.collideExtra = (x, y, r) => bars(x, y, r) || rail.solid(x, y, r) || parkedSolid(x, y, r); }
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
@@ -2785,6 +2882,8 @@ renderer.setAnimationLoop(()=>{
   taxi.position.set(p.x,0.35+(p.lift||0),p.y); taxi.rotation.y=-p.angle;
   taxi.userData.paint.color.set(T.taxiColor());
   if(taxi.userData.tint) taxi.userData.tint.set(T.taxiColor());
+  const dmgT=p.dmg||0;
+  if(dmgT>0.01) { taxi.userData.paint.color.lerp(_dk,dmgT*0.55); if(taxi.userData.tint) taxi.userData.tint.lerp(_dk,dmgT*0.55); }
   const moving=!onFoot && (G.state==="playing" || G.state==="menu");
   if(moving) taxi.userData.roll+=(p.vf||0)*dt/(taxi.userData.wheelRadius||2.2);
   taxi.userData.wheels.forEach(({pivot,wheel,front})=>{
@@ -2809,6 +2908,16 @@ renderer.setAnimationLoop(()=>{
     susp.pitch*=1-k; susp.roll*=1-k; susp.pv=susp.rv=0; susp.aLong=susp.omega=0; susp.lastAngle=null;
   }
   taxiBody.rotation.z=susp.pitch; taxiBody.rotation.x=susp.roll;
+  // Danni: carrozzeria accartocciata e storta, fumo dal cofano, ogni tanto qualche scintilla.
+  taxiBody.scale.x=1-0.06*dmgT; taxiBody.rotation.y=(p.pull||0)*dmgT*0.045;
+  if(dmgT>0.4 && !onFoot && G.state==="playing") {
+    smokeAcc+=dt*(4+14*dmgT);
+    while(smokeAcc>1) {
+      smokeAcc-=1;
+      fx.emitSmoke(p.x+Math.cos(p.angle)*8.5,7+(p.lift||0),p.y+Math.sin(p.angle)*8.5,{size:3.6,grow:2.8,life:1.6,up:12,spread:4,color:dmgT>0.7?"#202022":"#8c8c90",opacity:0.55});
+    }
+    if(dmgT>0.8 && Math.random()<dt*2) fx.emitSparks(p.x+Math.cos(p.angle)*9,4+(p.lift||0),p.y+Math.sin(p.angle)*9,4,0,0,30);
+  }
   updateSkids();
   taxi.userData.brakeMat.emissiveIntensity=T._debug.input?.down?2:0.25;
   const rivals=G.rivals.filter(r=>!r.hidden);
@@ -2887,8 +2996,10 @@ renderer.setAnimationLoop(()=>{
   sun.position.set(x+lightDir.x*870,sunLift+lightDir.y*870,z+lightDir.z*870); sun.target.position.set(x,sunLift,z);
   fill.position.set(x+300,420+sunLift,z+260); fill.target.position.set(x,sunLift,z);
   sky.position.set(camera.position.x,0,camera.position.z);
+  updateParkedDyn(dt);
   updateParkedLOD();
   shops.update();
+  fx.update(dt);
   const night=!!G.nightTint;
   if(night!==lastNight) applyDayNight(night);
   const sid=currentShiftId();

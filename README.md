@@ -435,3 +435,10 @@ python3 tools/osm/bake_map.py
 - **Proporzioni:** all'aperto persone, folla e tavolini sono scalati con `PERSON_K = 0.55` (`models3d.js`); dentro i locali restano a scala piena come l'arredamento. Camera e passo a piedi sono adattati.
 - **Camera:** l'asta della camera si accorcia subito quando un muro sta per coprire il taxi e si riallunga piano (controllo ogni ~3 fotogrammi, `camArm` in `view3d.js`).
 - **Despar:** `js/shops3d.js` costruisce vetrina, insegna verde, porte scorrevoli, tettoia, volantini, banchi di frutta, carrelli e totem sulla facciata dell'edificio più vicino a Largo del Teatro; di notte si illumina.
+
+## Urti con le auto parcheggiate e danni
+- Sbattendo contro un'auto in sosta questa **si sposta e gira** (spinta, attrito, urti contro muri e altre auto in sosta con effetto a catena: `updateParkedDyn` in `view3d.js`).
+- **Effetti:** scintille, frammenti di vetro e lamiera, nuvolette di polvere (`js/fx3d.js`), flash bianco e vignettatura rossa, scossa della camera, suono d'urto.
+- **Danni all'auto parcheggiata:** più scura e sporca, accartocciata e inclinata, con fumo se molto danneggiata.
+- **Danni al taxi** (`p.dmg` 0–1 in `game.js`, azzerati a inizio turno): carrozzeria scura, accartocciata e storta, fumo dal cofano oltre 0,4 e scintille oltre 0,8; con i danni va più piano (fino a -30%), accelera meno e tira da una parte.
+- **Costo:** nei turni normali 2 € + 5 centesimi per ogni unità di impatto (≈6 € a 90 px/s) e un calo di reputazione; in prova libera nessuna multa.

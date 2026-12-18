@@ -248,6 +248,31 @@
     addPop(G.player.x, G.player.y - 20, (run ? "Investito! -" : "Passante! -") + fmtEur(run ? 40 : 15), "#ff6b5e", 11, 1.5);
     toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(40) + " e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(15) + ".", "bad");
   }
+  // Urto contro un'auto in sosta (o altro ostacolo pesante): danni al taxi, multa, effetti a schermo.
+  // Ritorna i danni inflitti al taxi (0..1) oppure null se è troppo presto per un altro urto.
+  function carCrash(info) {
+    const p = G.player, impact = info.impact || 0;
+    if ((p.crashCd || 0) > 0) return null;
+    p.crashCd = 0.9;
+    const add = clamp((impact - 30) / 320, 0.02, 0.3);
+    const before = p.dmg || 0;
+    p.dmg = Math.min(1, before + add);
+    if (!p.pull) p.pull = Math.random() < 0.5 ? -1 : 1;
+    audio.crash(); audio.thud(Math.min(1, 0.55 + impact / 220));
+    G.camera.shake = Math.max(G.camera.shake, Math.min(11, 4 + impact / 16));
+    flash("white", 90); setTimeout(() => flash("red", 500), 110);
+    addSparks(info.x, info.y, 10, "#ffd27a");
+    const r = G.run, cost = Math.round((2 + impact * 0.05) * 10) / 10;
+    addPop(p.x, p.y - 26, r && !r.practice ? "CRASH! -" + fmtEur(cost) : "CRASH!", "#ff6b5e", 14, 1.6);
+    if (r && !r.practice) {
+      addFine(cost); infraction(4);
+      toast("Hai danneggiato un'auto parcheggiata: " + fmtEur(cost) + " di danni.", "bad");
+    }
+    if (before < 0.4 && p.dmg >= 0.4) toast("🔧 Il taxi è ammaccato: va più piano e tira da una parte.", "bad");
+    if (before < 0.7 && p.dmg >= 0.7) toast("💨 Fumo dal cofano! Il taxi è messo male.", "bad");
+    return p.dmg;
+  }
+
   // Pugno a un passante (a piedi): cade, poi scappa; alla terza volta di fila arriva la multa.
   function punch(x, y, angle) {
     let hit = null, best = 14;
@@ -309,7 +334,7 @@
   let elCache = null;
 
   function makePlayer() {
-    return { x: 0, y: 0, angle: 0, vx: 0, vy: 0, steer: 0, speed: 0, vf: 0, vs: 0, drifting: false, inZtl: false, streetName: "", blink: 0, skidPrev: null };
+    return { x: 0, y: 0, angle: 0, vx: 0, vy: 0, steer: 0, speed: 0, vf: 0, vs: 0, drifting: false, inZtl: false, streetName: "", blink: 0, skidPrev: null, dmg: 0, pull: 0, crashCd: 0 };
   }
 
   const G = {
@@ -861,8 +886,10 @@
   function updatePlayer(dt) {
     const p = G.player, run = G.run, up = save.upgrades;
     if (input.spaceDown && !input.handbrake && performance.now() - input.spaceAt > 280) input.handbrake = true;
-    const maxSpeed = PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0));
-    const accel = PHYS.accel * (1 + 0.10 * (up.turbo || 0));
+    const dm = p.dmg || 0; // danni: più il taxi è ammaccato, meno corre e più tira da una parte
+    p.crashCd = Math.max(0, (p.crashCd || 0) - dt);
+    const maxSpeed = PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0)) * (1 - 0.3 * dm);
+    const accel = PHYS.accel * (1 + 0.10 * (up.turbo || 0)) * (1 - 0.25 * dm);
     const gripMul = 1 + 0.18 * (up.gomme || 0), turnMul = 1 + 0.07 * (up.gomme || 0);
     const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
     let vf = p.vx * fx + p.vy * fy;
@@ -908,6 +935,7 @@
     const sf = clamp(Math.abs(vf) / 55, 0, 1) * (1 - PHYS.turnFall * clamp(Math.abs(vf) / maxSpeed, 0, 1));
     const dir = vf >= 0 ? 1 : -1;
     if (Math.abs(vf) > 4) p.angle += p.steer * PHYS.turnRate * turnMul * (hb ? 1.3 : 1) * sf * dir * dt;
+    if (dm > 0.15 && Math.abs(vf) > 30) p.angle += (p.pull || 0) * (dm - 0.1) * 0.35 * clamp(vf / 90, -1, 1) * dt;
     // Dopo un bicchiere al bar il taxi ondeggia e perde aderenza: guidare
     // "brilli" non conviene, meglio fare due passi e smaltire.
     if (G.tipsy > 0.02) {
@@ -954,9 +982,9 @@
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
       if (vn < 0) {
-        const impact = -vn;
-        p.vx -= vn * hit.nx; p.vy -= vn * hit.ny;
-        if (impact > 75 && G.wallCd <= 0) {
+        const impact = -vn, kn = hit.k == null ? 1 : hit.k;
+        p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
+        if (impact > 75 && G.wallCd <= 0 && hit.k == null) {
           G.wallCd = 0.3;
           audio.thud(Math.min(1, 0.5 + impact / 260)); G.camera.shake = Math.max(G.camera.shake, Math.min(6, impact / 42));
           addSparks(p.x - hit.nx * 6, p.y - hit.ny * 6, 5, "#ffd27a");
@@ -1635,7 +1663,7 @@
   }
 
   window.TaxiGame = {
-    hooks, init, punch, crowdHit, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    hooks, init, punch, crowdHit, carCrash, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
     setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },

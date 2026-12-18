@@ -1,0 +1,114 @@
+// ============================================================
+// EFFETTI 3D: fumo, scintille e frammenti (vetri, lamiere) per urti e danni.
+// Tutto in pool preallocati: nessuna creazione di oggetti durante il gioco.
+// ============================================================
+export function initFx({ THREE, scene }) {
+  const lift = (x, z) => (window.Terrain ? Terrain.heightAt(x, z) : 0); // gli sprite non seguono il colle da soli
+
+  const radial = (inner, outer) => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d"), grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    grad.addColorStop(0, inner); grad.addColorStop(1, outer);
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const puffTex = radial("rgba(255,255,255,0.95)", "rgba(255,255,255,0)");
+  const sparkTex = radial("rgba(255,240,170,1)", "rgba(255,120,30,0)");
+
+  // ---- fumo ----
+  const SMOKE_N = 70, smoke = [];
+  for (let i = 0; i < SMOKE_N; i++) {
+    const mat = new THREE.SpriteMaterial({ map: puffTex, color: "#555", transparent: true, depthWrite: false, opacity: 0 });
+    const s = new THREE.Sprite(mat); s.visible = false; scene.add(s);
+    smoke.push({ s, mat, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s0: 3, s1: 9, o: 0.5 });
+  }
+  let smokeAt = 0;
+  function emitSmoke(x, y, z, { size = 5, grow = 2.6, life = 1.6, up = 12, spread = 4, color = "#4a4a4c", opacity = 0.55 } = {}) {
+    const p = smoke[smokeAt++ % SMOKE_N];
+    p.life = p.max = life * (0.8 + Math.random() * 0.5);
+    p.vx = (Math.random() - 0.5) * spread; p.vz = (Math.random() - 0.5) * spread; p.vy = up * (0.7 + Math.random() * 0.6);
+    p.s0 = size; p.s1 = size * grow; p.o = opacity;
+    p.mat.color.set(color);
+    p.s.position.set(x, y + lift(x, z), z); p.s.scale.setScalar(size); p.s.visible = true;
+  }
+
+  // ---- scintille ----
+  const SPARK_N = 90, sparks = [];
+  const sparkMat = new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  for (let i = 0; i < SPARK_N; i++) {
+    const s = new THREE.Sprite(sparkMat); s.visible = false; scene.add(s);
+    sparks.push({ s, life: 0, max: 0.5, vx: 0, vy: 0, vz: 0, size: 2 });
+  }
+  let sparkAt = 0;
+  function emitSparks(x, y, z, n, dirX = 0, dirZ = 0, power = 60) {
+    for (let i = 0; i < n; i++) {
+      const p = sparks[sparkAt++ % SPARK_N], a = Math.random() * Math.PI * 2, sp = power * (0.3 + Math.random());
+      p.life = p.max = 0.25 + Math.random() * 0.45;
+      p.vx = Math.cos(a) * sp * 0.6 + dirX * power * 0.5; p.vz = Math.sin(a) * sp * 0.6 + dirZ * power * 0.5; p.vy = sp * (0.3 + Math.random() * 0.9);
+      p.size = 1.4 + Math.random() * 1.6;
+      p.s.position.set(x, y + lift(x, z), z); p.s.scale.setScalar(p.size); p.s.visible = true;
+    }
+  }
+
+  // ---- frammenti (vetri, lamiere, plastica) ----
+  const DEB_N = 70, deb = [];
+  const debMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3 }), DEB_N);
+  debMesh.frustumCulled = false; debMesh.castShadow = false; debMesh.count = DEB_N;
+  const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < DEB_N; i++) { debMesh.setMatrixAt(i, HIDE); debMesh.setColorAt(i, tmpC.set("#999")); deb.push({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1 }); }
+  scene.add(debMesh);
+  let debAt = 0;
+  const GLASS = ["#a9d8ea", "#cfe9f2", "#86b7cc"], METAL = ["#8d9298", "#b7bcc2", "#5d6268"];
+  function emitDebris(x, y, z, n, paint, dirX = 0, dirZ = 0, power = 40) {
+    for (let i = 0; i < n; i++) {
+      const k = debAt++ % DEB_N, d = deb[k], a = Math.random() * Math.PI * 2, sp = power * (0.35 + Math.random());
+      d.life = 1.6 + Math.random() * 1.4;
+      d.x = x; d.y = y + 1 + Math.random() * 2; d.z = z;
+      d.vx = Math.cos(a) * sp * 0.6 + dirX * power * 0.5; d.vz = Math.sin(a) * sp * 0.6 + dirZ * power * 0.5; d.vy = 18 + Math.random() * 30;
+      d.wx = (Math.random() - 0.5) * 14; d.wy = (Math.random() - 0.5) * 14; d.wz = (Math.random() - 0.5) * 14;
+      d.rx = d.ry = d.rz = Math.random() * 3;
+      const r = Math.random(), s = 0.5 + Math.random() * 1.2;
+      d.sx = s * (r < 0.5 ? 1.6 : 1); d.sy = s * 0.35; d.sz = s;
+      debMesh.setColorAt(k, tmpC.set(r < 0.4 ? GLASS[k % 3] : r < 0.75 ? (paint || "#c33") : METAL[k % 3]));
+    }
+    if (debMesh.instanceColor) debMesh.instanceColor.needsUpdate = true;
+  }
+
+  function update(dt) {
+    dt = Math.min(dt, 0.05);
+    for (const p of smoke) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.s.visible = false; continue; }
+      const t = 1 - p.life / p.max;
+      p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+      p.vx *= 1 - dt * 0.6; p.vz *= 1 - dt * 0.6; p.vy *= 1 - dt * 0.5;
+      p.s.scale.setScalar(p.s0 + (p.s1 - p.s0) * t);
+      p.mat.opacity = p.o * (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85);
+    }
+    for (const p of sparks) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.s.visible = false; continue; }
+      p.vy -= 160 * dt;
+      p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+      p.s.scale.setScalar(p.size * (p.life / p.max));
+    }
+    let any = false;
+    for (let i = 0; i < DEB_N; i++) {
+      const d = deb[i];
+      if (d.life <= 0) continue;
+      d.life -= dt; any = true;
+      if (d.life <= 0) { debMesh.setMatrixAt(i, HIDE); continue; }
+      d.vy -= 130 * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (d.y < 0.5) { d.y = 0.5; d.vy *= -0.3; d.vx *= 0.6; d.vz *= 0.6; d.wx *= 0.5; d.wy *= 0.5; d.wz *= 0.5; }
+      d.rx += d.wx * dt; d.ry += d.wy * dt; d.rz += d.wz * dt;
+      dummy.position.set(d.x, d.y, d.z); dummy.rotation.set(d.rx, d.ry, d.rz);
+      const fade = Math.min(1, d.life / 0.4); dummy.scale.set(d.sx * fade, d.sy * fade, d.sz * fade);
+      dummy.updateMatrix(); debMesh.setMatrixAt(i, dummy.matrix);
+    }
+    if (any) debMesh.instanceMatrix.needsUpdate = true;
+  }
+  return { emitSmoke, emitSparks, emitDebris, update };
+}
