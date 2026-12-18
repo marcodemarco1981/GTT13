@@ -38,8 +38,16 @@
   const steer = group("t-left", [["ArrowLeft", "◀", "big", "Sinistra"], ["ArrowRight", "▶", "big", "Destra"]]);
   const drive = group("t-right", [["Space", "📣", "small", "Clacson, tieni premuto per il freno a mano"], ["KeyE", "E", "small only3d", "Scendi dal taxi"],
     ["ArrowDown", "FRENO", "big brake", "Freno e retromarcia"], ["ArrowUp", "GAS", "big gas", "Acceleratore"]]);
-  const walk = group("t-right walk", [["KeyF", "PUGNO", "small punch", "Dai un pugno"], ["ShiftLeft", "CORRI", "small", "Corri"], ["KeyE", "E", "small act", "Parla, entra o torna al taxi"],
+  const walk = group("t-right walk", [["KeyF", "PUGNO", "small punch", "Dai un pugno"], ["KeyE", "E", "small act", "Parla, entra o torna al taxi"],
     ["ArrowDown", "▼", "big", "Indietro"], ["ArrowUp", "▲", "big", "Avanti"]]);
+  // A piedi: tenendo premuto "avanti" per 3 secondi l'omino inizia a correre (finché non si rilascia).
+  const fwdBtn = walk.querySelector('[aria-label="Avanti"]');
+  let runT = 0;
+  fwdBtn.addEventListener("pointerdown", () => {
+    clearTimeout(runT);
+    runT = setTimeout(() => { if (held.has("ArrowUp")) { press("ShiftLeft", fwdBtn); fwdBtn.classList.add("running"); navigator.vibrate?.(30); } }, 3000);
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) fwdBtn.addEventListener(ev, () => { clearTimeout(runT); release("ShiftLeft"); fwdBtn.classList.remove("running"); });
   const top = group("t-top", [["KeyC", "VISTA", "small only3d", "Cambia visuale"], ["KeyR", "RADIO", "small", "Cambia stazione"], ["KeyM", "MAPPA", "small", "Stradario"], ["KeyP", "II", "small", "Pausa"]]);
 
   const rotate = document.createElement("div");

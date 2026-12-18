@@ -5,8 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { dressPerson, PERSON_K } from "./models3d.js?v=11";
-import { initCrowd } from "./crowd3d.js?v=7";
+import { dressPerson, PERSON_K } from "./models3d.js?v=12";
+import { initCrowd } from "./crowd3d.js?v=8";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -1097,7 +1097,7 @@ export function initBars(ctx) {
       const turn = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
       const tipsy = Math.min(1, foot.booze);
       const running = (keys.ShiftLeft || keys.ShiftRight) && tipsy < 0.06;
-      const vel = errands.dialogOpen() ? 0 : fwd > 0 ? (running ? 58 : 30) : fwd < 0 ? -18 : 0;
+      const vel = errands.dialogOpen() ? 0 : fwd > 0 ? (running ? 31 : 15) : fwd < 0 ? -9 : 0;
       if (vel !== 0) orbit *= Math.exp(-2.5 * dt);
       const swayAng = tipsy > 0.02 ? Math.sin(t * 2.1) * 0.75 * tipsy : 0;
       foot.angle += (turn * 2.6 + swayAng) * dt;

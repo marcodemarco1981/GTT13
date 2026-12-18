@@ -10,10 +10,10 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=3";
-import { initBars } from "./bars3d.js?v=29";
+import { initBars } from "./bars3d.js?v=30";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
-import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=11";
+import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=12";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -1853,6 +1853,106 @@ function crashParked(i, pc, nx, ny, approach, cx, cy) {
   fx.emitDebris(cx, 4, cy, Math.round(n * 0.4), T.taxiColor ? T.taxiColor() : "#e8e8e8", nx, ny, 30 + approach * 0.2);
   for (let k = 0; k < 4; k++) fx.emitSmoke(cx, 3, cy, { size: 5, grow: 3, life: 1.1, up: 8, spread: 14, color: "#b8b3aa", opacity: 0.5 });
 }
+// Piccioni nelle piazze: becchettano per terra, se arriva il taxi o una persona di corsa si alzano in volo e poi tornano.
+const pigeons={list:[],ready:false,body:null,wing:null};
+function initPigeons(){
+  const sites=(M.locs||[]).filter(l=>/piazza|giardin|duomo|castello|liberta|libertà|mercato/i.test(l.name||""));
+  if(!sites.length) return;
+  const N=Math.min(60,sites.length*9);
+  pigeons.body=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),mat("#8a8f98",{roughness:0.9}),N);
+  pigeons.wing=new THREE.InstancedMesh(sharedBox,mat("#6d727b",{roughness:0.9}),N*2);
+  for(const m of [pigeons.body,pigeons.wing]){m.frustumCulled=false;m.count=0;scene.add(m);}
+  for(let i=0;i<N;i++){
+    const c=sites[i%sites.length], a=Math.random()*6.283, r=12+Math.random()*40;
+    let hx=c.x+Math.cos(a)*r, hz=c.y+Math.sin(a)*r;
+    for(let k=0;k<8 && (M.isOnRoad(hx,hz,4)||M.collideBuildings(hx,hz,3));k++){ const a2=Math.random()*6.283, r2=8+Math.random()*60; hx=c.x+Math.cos(a2)*r2; hz=c.y+Math.sin(a2)*r2; }
+    if(M.isOnRoad(hx,hz,4)||M.collideBuildings(hx,hz,3)) continue;
+    pigeons.list.push({hx,hz,x:hx,z:hz,y:0.9,yaw:Math.random()*6.283,state:"peck",t:Math.random()*3,vx:0,vz:0,vy:0,ph:Math.random()*6});
+  }
+  pigeons.ready=true;
+}
+const _pg=new THREE.Object3D();
+function updatePigeons(dt,t){
+  if(!pigeons.ready) return;
+  const px=G.player.x, pz=G.player.y, cx=camera.position.x, cz=camera.position.z, fast=!onFootNow()&&Math.abs(G.player.speed||0)>30;
+  let n=0;
+  for(const b of pigeons.list){
+    if(Math.abs(b.x-cx)>520||Math.abs(b.z-cz)>520) { b.state="peck"; b.x=b.hx; b.z=b.hz; b.y=0.9; continue; }
+    const d=Math.hypot(b.x-px,b.z-pz);
+    if(b.state==="peck"||b.state==="walk"){
+      if(d<(fast?55:22)){ const a=Math.atan2(b.z-pz,b.x-px)+(Math.random()-0.5)*1.2; b.state="fly"; b.t=4+Math.random()*3; b.vx=Math.cos(a)*30; b.vz=Math.sin(a)*30; b.vy=22+Math.random()*10; b.yaw=a; }
+      else { b.t-=dt; if(b.t<=0){ if(b.state==="peck"&&Math.random()<0.4){b.state="walk";b.yaw=Math.random()*6.283;b.t=0.6+Math.random();} else {b.state="peck";b.t=1+Math.random()*3;} }
+             if(b.state==="walk"){ b.x+=Math.cos(b.yaw)*4*dt; b.z+=Math.sin(b.yaw)*4*dt; } }
+    } else if(b.state==="fly"){
+      b.t-=dt; b.x+=b.vx*dt; b.z+=b.vz*dt; b.y=Math.max(b.y+b.vy*dt,0.9); b.vy-=(b.y>24?18:4)*dt; if(b.vy<-3) b.vy=-3;
+      if(b.t<=0){ b.state="back"; }
+    } else { // back: tornano a casa e atterrano
+      const dx=b.hx-b.x, dz=b.hz-b.z, dd=Math.hypot(dx,dz);
+      if(d<28) { b.state="fly"; b.t=2; b.vx=(b.x-px)/(d||1)*28; b.vz=(b.z-pz)/(d||1)*28; b.vy=14; continue; }
+      b.yaw=Math.atan2(dz,dx); b.x+=dx/(dd||1)*26*dt; b.z+=dz/(dd||1)*26*dt; b.y=Math.max(0.9,b.y-(dd<70?14:3)*dt);
+      if(dd<3){b.state="peck";b.y=0.9;b.t=2;}
+    }
+    const air=b.y>1.2, gy=Terrain.heightAt(b.x,b.z);
+    _pg.position.set(b.x,b.y+gy,b.z); _pg.rotation.set(0,-b.yaw,0);
+    _pg.scale.set(1.7,1.0,0.9); _pg.updateMatrix(); pigeons.body.setMatrixAt(n,_pg.matrix);
+    const flap=air?Math.sin(t*28+b.ph)*0.9:0.15+(b.state==="peck"?Math.max(0,Math.sin(t*9+b.ph))*0.15:0);
+    for(let w=0;w<2;w++){
+      _pg.position.set(b.x,b.y+gy+0.9,b.z); _pg.rotation.set(0,-b.yaw,(w?1:-1)*flap);
+      _pg.translateZ((w?1:-1)*1.2); _pg.scale.set(1.3,0.12,1.7); _pg.updateMatrix(); pigeons.wing.setMatrixAt(n*2+w,_pg.matrix);
+    }
+    n++;
+  }
+  pigeons.body.count=n; pigeons.wing.count=n*2;
+  pigeons.body.instanceMatrix.needsUpdate=pigeons.wing.instanceMatrix.needsUpdate=true;
+}
+const onFootNow=()=>!!G.onFoot;
+// Biciclette: telaio, ruote, ciclista in sella con gambe che pedalano.
+const bikePool=[];
+const BIKE_COLORS=["#c0392b","#2a6fb0","#2f9a5a","#e0a020","#8e44ad","#222","#e8e8e8","#d35400"];
+const SHIRTS=["#e2a04a","#c85a54","#5a86c8","#66b07a","#d8c8a8","#9a6cc0","#f0f0f0","#3a3a42"];
+const bikeWheelGeo=new THREE.TorusGeometry(2.3,0.22,6,16), bikeBarGeo=new THREE.CylinderGeometry(0.2,0.2,1,5);
+const bikeTireMat=mat("#1a1a1c",{roughness:0.9}), bikeSkinMat=mat("#d9a889",{roughness:0.8}), bikePantsMat=mat("#2f3847",{roughness:0.9});
+function barBetween(parent,a,b,m){
+  const d=new THREE.Vector3().subVectors(b,a), mesh=new THREE.Mesh(bikeBarGeo,m);
+  mesh.position.copy(a).addScaledVector(d,0.5); mesh.scale.set(1,d.length(),1);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); parent.add(mesh);
+}
+function makeBike(color,shirt){
+  const g=new THREE.Group(), inner=new THREE.Group(); g.add(inner);
+  const frameMat=mat(color,{roughness:0.45,metalness:0.4});
+  for(const x of [-3.6,3.6]){const w=new THREE.Mesh(bikeWheelGeo,bikeTireMat);w.position.set(x,2.5,0);inner.add(w);}
+  const V=(x,y)=>new THREE.Vector3(x,y,0);
+  barBetween(inner,V(-3.6,2.5),V(-0.6,2.5),frameMat); barBetween(inner,V(-0.6,2.5),V(0.3,5.6),frameMat);
+  barBetween(inner,V(0.3,5.6),V(3.0,5.4),frameMat); barBetween(inner,V(3.0,5.4),V(3.6,2.5),frameMat); barBetween(inner,V(-0.6,2.5),V(3.0,5.4),frameMat);
+  barBetween(inner,V(3.0,5.4),V(3.2,7.0),frameMat); barBetween(inner,V(2.7,7.0),V(3.7,7.0),bikeTireMat); barBetween(inner,V(0.3,5.6),V(0.1,6.5),frameMat);
+  const rider=new THREE.Group(); rider.position.set(0.2,0,0); inner.add(rider);
+  const torso=new THREE.Mesh(sharedBox,mat(shirt,{roughness:0.8}));torso.position.set(1.2,10.2,0);torso.scale.set(1.8,4.2,2.4);torso.rotation.z=-0.35;torso.castShadow=true;rider.add(torso);
+  const head=new THREE.Mesh(pedHeadGeo,bikeSkinMat);head.scale.setScalar(0.8);head.position.set(2.2,13.2,0);rider.add(head);
+  const helmet=new THREE.Mesh(pedHeadGeo,mat(Math.random()<0.5?"#e8e8e8":"#2a6fb0",{roughness:0.5}));helmet.scale.set(0.86,0.6,0.86);helmet.position.set(2.1,13.7,0);rider.add(helmet);
+  const arm=new THREE.Mesh(sharedBox,bikeSkinMat);arm.position.set(2.7,9.4,0);arm.scale.set(2.8,0.7,0.8);arm.rotation.z=-0.7;rider.add(arm);
+  const legs=[];
+  for(const z of [-0.9,0.9]){const leg=new THREE.Group();leg.position.set(0.3,5.2,z);const thigh=new THREE.Mesh(sharedBox,bikePantsMat);thigh.scale.set(0.9,3.4,0.9);thigh.position.y=-1.7;leg.add(thigh);inner.add(leg);legs.push(leg);}
+  g.userData={inner,legs,wheels:inner.children.slice(0,2)};
+  g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+  scene.add(g); return g;
+}
+function updateBikes3d(t){
+  const list=G.bikes||[];
+  while(bikePool.length<list.length) bikePool.push(makeBike(BIKE_COLORS[(bikePool.length*3)%8],SHIRTS[(bikePool.length*5+1)%8]));
+  for(let i=0;i<bikePool.length;i++){
+    const g=bikePool[i], b=list[i];
+    g.visible=!!b; if(!b) continue;
+    if(b.ci!==undefined && b.ci!==undefined){}
+    const ph=b.ph*2.2, inn=g.userData.inner, down=b.down>0;
+    g.position.set(b.x,0.15+(b.lift||0),b.y); g.rotation.y=-b.angle;
+    inn.rotation.x=down?1.35:0; inn.position.y=down?0.5:0; inn.position.z=down?-1.5:0;
+    if(!down){
+      inn.rotation.x=Math.sin(ph)*0.03; // leggero ondeggiare
+      g.userData.legs.forEach((leg,k)=>{const a=ph+k*Math.PI; leg.position.x=0.3+Math.cos(a)*1.4; leg.position.y=5.2+Math.sin(a)*0.8; leg.rotation.z=Math.cos(a)*0.35;});
+      g.userData.wheels.forEach(w=>{w.rotation.z=-ph*0.6;});
+    }
+  }
+}
 // Pedoni 3D low-poly (stessi dati della simulazione).
 const pedPool=[];
 const pedHeadGeo=new THREE.SphereGeometry(1.25,10,8);
@@ -2940,7 +3040,7 @@ renderer.setAnimationLoop(()=>{
   while(pedPool.length<G.peds.length) pedPool.push(spawnPedFigure(G.peds[pedPool.length]?.c||"#d98b52"));
   pedPool.forEach((fig,i)=>{
     const pd=G.peds[i]; fig.visible=!!pd;
-    if(pd){const step=Math.sin(G.animT*7+i*1.7);fig.position.set(pd.x,0.35+Math.abs(step)*0.7,pd.y);fig.rotation.y=-pd.angle;const down=pd.down>0;fig.userData.down=down;fig.rotation.z=0;}
+    if(pd){fig.position.set(pd.x,0.35,pd.y);fig.rotation.y=-pd.angle;const down=pd.down>0;fig.userData.down=down;fig.rotation.z=0;}
   });
   if(!onFoot) {
     camera.position.y-=cameraLift;
@@ -2997,6 +3097,9 @@ renderer.setAnimationLoop(()=>{
   fill.position.set(x+300,420+sunLift,z+260); fill.target.position.set(x,sunLift,z);
   sky.position.set(camera.position.x,0,camera.position.z);
   updateParkedDyn(dt);
+  if(!pigeons.tried && M.locs && M.locs.length) { pigeons.tried=true; initPigeons(); }
+  updatePigeons(dt,performance.now()*0.001);
+  updateBikes3d(performance.now()*0.001);
   updateParkedLOD();
   shops.update();
   fx.update(dt);
@@ -3033,7 +3136,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={renderer,scene,camera,taxi,parkedCars,shops,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={renderer,scene,camera,taxi,parkedCars,pigeons,shops,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},

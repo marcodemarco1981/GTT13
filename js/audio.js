@@ -377,6 +377,7 @@
     startMusic(themeName) {
       if (!themeName) return;
       this.baseTheme = themeName;
+      if (themeName === "menu") { this.musicTheme = null; return; } // il menu resta muto
       if (themeName !== "menu" && this._station != null) themeName = this._station;
       if (themeName === "") { this.musicTheme = null; return; }
       if (typeof themeName === "string" && themeName.startsWith("file:")) { this.musicTheme = null; return; }

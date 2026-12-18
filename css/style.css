@@ -566,9 +566,11 @@ html:not(.has3d) .only3d { visibility: hidden; }
 /* Telefono: in strada resta solo l'essenziale. */
 .touch .street-banner, .touch .view-camera { display: none !important; }
 .touch #hud-left .progress, .touch .tip-row, .touch .rivals-info, .touch .meter-label { display: none !important; }
-.touch #hud-left { transform: scale(0.62); opacity: 0.9; }
-.touch #hud-right { transform: scale(0.55); opacity: 0.9; }
-.touch #hud-bottom { transform: translateX(-50%) scale(0.52); opacity: 0.85; }
+.touch #hud-left { transform: scale(0.86); opacity: 0.96; }
+.touch #hud-right { transform: scale(0.8); opacity: 0.96; }
+.touch #hud-bottom { transform: translateX(-50%) scale(0.82); opacity: 0.94; }
+.touch #toasts { top: 56px; }
+.t-btn.running { background: rgba(255,120,60,0.85); color: #241a0d; }
 .touch #toasts { top: 46px; font-size: 11px; max-width: 40vw; }
 .touch .toast { font-size: 11px; padding: 3px 9px; border-width: 1px 1px 1px 3px; }
 .touch .toast:nth-last-child(n+3) { display: none; }

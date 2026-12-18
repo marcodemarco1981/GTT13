@@ -285,7 +285,7 @@
     hit.ox = (hit.ox || 0) + Math.cos(angle) * 5; hit.oy = (hit.oy || 0) + Math.sin(angle) * 5;
     for (const pd of G.peds) {
       if (Math.hypot(pd.x - x, pd.y - y) > 110) continue;
-      pd.sp = rand(58, 70);
+      pd.sp = rand(26, 32); pd.pause = 0;
       // Chi scappa prende la direzione che si allontana.
       pd.dir = (pd.x - x) * Math.cos(pd.angle) + (pd.y - y) * Math.sin(pd.angle) >= 0 ? pd.dir : -pd.dir;
     }
@@ -342,7 +342,7 @@
     player: makePlayer(),
     camera: { x: 0, y: 0, zoom: 1, shake: 0 },
     showLabels: true,
-    gates: [], call: null, rivals: [], traffic: [], peds: [],
+    gates: [], call: null, rivals: [], traffic: [], peds: [], bikes: [], bikeSpawnT: 0,
     skids: [], particles: [], pops: [],
     police: null, npcs: [],
     route: null, guidePoint: null, previewPickup: null,
@@ -505,7 +505,7 @@
     const nr = M.nearestRoad(p.x, p.y);
     p.angle = nr ? nr.angle : 0;
     p.inZtl = M.pointInZTL(p.x, p.y);
-    G.call = null; G.rivals = []; G.traffic = []; G.peds = []; G.skids = []; G.particles = []; G.pops = [];
+    G.call = null; G.rivals = []; G.traffic = []; G.peds = []; G.bikes = []; G.bikeSpawnT = 0; G.skids = []; G.particles = []; G.pops = [];
     G.route = null; G.guidePoint = null; G.previewPickup = null;
     G.camera.x = p.x; G.camera.y = p.y; G.camera.zoom = 1; G.camera.shake = 0;
     G.nightTint = !!shift.night;
@@ -1213,7 +1213,7 @@
   function updatePeds(dt) {
     const p = G.player;
     G.pedSpawnT -= dt;
-    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 24 : G.nightTint ? 20 : 12) * (window.TAXI_TOUCH ? 0.5 : 1)) {
+    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 36 : G.nightTint ? 28 : 20) * (window.TAXI_TOUCH ? 0.5 : 1)) {
       G.pedSpawnT = 0.35;
       for (let tries = 0; tries < 14; tries++) {
         const r = drivable[(Math.random() * drivable.length) | 0];
@@ -1230,14 +1230,19 @@
         G.peds.push({
           road: r, s, dir, lat: side * (r.w * 0.5 + 6.5), x: pos.x, y: pos.y, angle: pos.angle,
           c: ["#e2a04a", "#c85a54", "#5a86c8", "#66b07a", "#d8c8a8", "#9a6cc0"][(Math.random() * 6) | 0],
-          sp: rand(18, 30),
+          sp: rand(7, 12), pause: rand(0, 6),
         });
         break;
       }
     }
     for (let i = G.peds.length - 1; i >= 0; i--) {
       const pd = G.peds[i];
-      if (pd.down > 0) pd.down -= dt; else pd.s += pd.dir * pd.sp * dt;
+      if (pd.down > 0) pd.down -= dt;
+      else if (pd.pause > 0) pd.pause -= dt; // si ferma a guardare una vetrina o a chiacchierare
+      else {
+        pd.s += pd.dir * pd.sp * dt;
+        if (pd.sp < 15 && Math.random() < dt * 0.06) pd.pause = rand(2.5, 8);
+      }
       if (pd.s > pd.road._total) { pd.s = pd.road._total; pd.dir = -1; }
       else if (pd.s < 0) { pd.s = 0; pd.dir = 1; }
       const pos = pointAtRoad(pd.road, pd.s, pd.dir, pd.lat);
@@ -1272,6 +1277,80 @@
         infraction(8);
       }
       if (Math.hypot(pd.x - p.x, pd.y - p.y) > 1350) G.peds.splice(i, 1);
+    }
+  }
+
+  // ---------------- biciclette ----------------
+  // Pedalano sul bordo della strada, nel senso di marcia. Il taxi le tiene d'occhio: toccarle costa caro.
+  const BIKE_R = 5.6;
+  function updateBikes(dt) {
+    const p = G.player, run = G.run;
+    const maxBikes = (G.nightTint ? 7 : 14) * (window.TAXI_TOUCH ? 0.5 : 1) * (cityBusy(p.x, p.y) ? 1.4 : 1);
+    G.bikeSpawnT -= dt;
+    if (G.bikeSpawnT <= 0 && G.bikes.length < maxBikes) {
+      G.bikeSpawnT = G.bikes.length < maxBikes * 0.5 ? 0.12 : 0.8;
+      for (let tries = 0; tries < 40; tries++) {
+        const r = drivable[(Math.random() * drivable.length) | 0];
+        if (!r || r._total < 120 || r.w > 24 || r.cls === "motorway" || r.cls === "trunk") continue;
+        const dir = r.oneway ? 1 : (Math.random() < 0.5 ? 1 : -1);
+        const sPos = rand(10, r._total - 10), lat = r.w * 0.5 - 3.2;
+        const pos = pointAtRoad(r, sPos, dir, lat);
+        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        if (d < 160 || d > 1000) continue;
+        if (G.bikes.some((b) => Math.hypot(b.x - pos.x, b.y - pos.y) < 40)) continue;
+        G.bikes.push({ road: r, s: sPos, dir, lat, x: pos.x, y: pos.y, angle: pos.angle, sp: rand(15, 21), down: 0, lift: 0, ox: 0, oy: 0, color: (Math.random() * 8) | 0, ph: Math.random() * 6 });
+        break;
+      }
+    }
+    const driving = G.state === "playing" && !G.onFoot;
+    for (let i = G.bikes.length - 1; i >= 0; i--) {
+      const b = G.bikes[i];
+      if (b.down > 0) b.down -= dt;
+      else {
+        const blocked = window.RailState && window.RailState.blocked(b.x, b.y, b.angle);
+        b.s += b.dir * b.sp * (blocked ? 0 : 1) * dt;
+        b.ph += dt * b.sp * 0.5;
+      }
+      if (b.s > b.road._total) { if (b.road.oneway) { G.bikes.splice(i, 1); continue; } b.s = b.road._total; b.dir = -1; }
+      else if (b.s < 0) { if (b.road.oneway) { G.bikes.splice(i, 1); continue; } b.s = 0; b.dir = 1; }
+      const pos = pointAtRoad(b.road, b.s, b.dir, b.lat);
+      const dx = pos.x - p.x, dy = pos.y - p.y;
+      // si sposta se il taxi arriva forte da dietro
+      if (driving && b.down <= 0 && p.speed > 40 && Math.hypot(dx, dy) < 50) {
+        const side = -Math.sin(p.angle) * dx + Math.cos(p.angle) * dy >= 0 ? 1 : -1;
+        b.ox += -Math.sin(p.angle) * side * 18 * dt; b.oy += Math.cos(p.angle) * side * 18 * dt;
+      } else { const back = Math.exp(-1.2 * dt); b.ox *= back; b.oy *= back; }
+      b.x = pos.x + b.ox; b.y = pos.y + b.oy; b.angle = b.down > 0 ? b.angle : pos.angle;
+      b.lift = Terrain.roadLift(b.road, b.x, b.y);
+      if (driving && b.down <= 0 && Math.abs(b.lift - (p.lift || 0)) < 7) {
+        const ex = p.x - b.x, ey = p.y - b.y, dist = Math.hypot(ex, ey);
+        let hit = false;
+        for (const off of [7, 0, -7]) {
+          const cx = p.x + Math.cos(p.angle) * off, cy = p.y + Math.sin(p.angle) * off;
+          if (Math.hypot(cx - b.x, cy - b.y) < BIKE_R) { hit = true; break; }
+        }
+        if (hit) {
+          const nx = dist > 0.01 ? ex / dist : 1, ny = dist > 0.01 ? ey / dist : 0;
+          const hard = p.speed > 32;
+          if (hard) {
+            b.down = 4; audio.thud(0.8); G.camera.shake = Math.max(G.camera.shake, 5);
+            b.ox -= nx * 7; b.oy -= ny * 7;
+            p.vx *= 0.6; p.vy *= 0.6;
+            audio.say("Ehi! Attento!");
+            if (run && !run.practice) {
+              addFine(12); infraction(8);
+              addPop(p.x, p.y - 22, "Ciclista! -" + fmtEur(12), "#ff6b5e", 11, 1.5);
+              toast("Hai urtato un ciclista: multa di " + fmtEur(12) + " e reputazione in calo.", "bad");
+            }
+          } else {
+            // piano: il taxi non lo attraversa, la bici viene scostata
+            p.x += nx * 1.6; p.y += ny * 1.6;
+            b.ox -= nx * 40 * dt; b.oy -= ny * 40 * dt;
+            if (p.speed > 8 && G.wallCd <= 0) { audio.honk?.(); }
+          }
+        }
+      }
+      if (Math.hypot(b.x - p.x, b.y - p.y) > 1400) G.bikes.splice(i, 1);
     }
   }
 
@@ -1346,7 +1425,7 @@
       // o rivali, ma la città continua a vivere e il tasso "brillo" cala piano.
       if (G.onFoot) {
         updateTraffic(dt);
-        updatePeds(dt);
+        updatePeds(dt); updateBikes(dt);
         updateFx(dt);
         hooks.story?.tick(0);
         if (run.errand && !run.practice) {
@@ -1373,7 +1452,7 @@
       updateCall(dt);
       updateRivals(dt);
       updateTraffic(dt);
-      updatePeds(dt);
+      updatePeds(dt); updateBikes(dt);
       updatePolice(dt);
       updateFx(dt);
       // camera

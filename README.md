@@ -442,3 +442,16 @@ python3 tools/osm/bake_map.py
 - **Danni all'auto parcheggiata:** più scura e sporca, accartocciata e inclinata, con fumo se molto danneggiata.
 - **Danni al taxi** (`p.dmg` 0–1 in `game.js`, azzerati a inizio turno): carrozzeria scura, accartocciata e storta, fumo dal cofano oltre 0,4 e scintille oltre 0,8; con i danni va più piano (fino a -30%), accelera meno e tira da una parte.
 - **Costo:** nei turni normali 2 € + 5 centesimi per ogni unità di impatto (≈6 € a 90 px/s) e un calo di reputazione; in prova libera nessuna multa.
+
+## Ritmo dei passanti e vita in città
+- Pedoni più lenti (circa 2-4 m/s invece di 8) e in 3D l'animazione del passo segue la velocità; a piedi camminata 15 e corsa 31 (prima 30 e 58); chi scappa corre a 24-32.
+- Alcuni passanti si fermano per qualche secondo (vetrine, chiacchiere) e poi ripartono; più gente in giro (20 di giorno, 28 di sera, 36 in zona affollata).
+- **Piccioni** nelle piazze (`initPigeons`/`updatePigeons` in `view3d.js`): becchettano e camminano, si alzano in volo se arrivi col taxi (più lontano se corri) e poi tornano a posarsi.
+
+## iPhone: card più grandi e corsa
+- Le card del turno, del cliente e della velocità sono più grandi (scala 0,86 / 0,80 / 0,82, prima 0,62 / 0,55 / 0,52) e meno trasparenti.
+- A piedi il tasto CORRI non c'è più: tenendo premuto ▲ per 3 secondi l'omino inizia a correre (il tasto diventa arancione e il telefono vibra); rilasciando torna a camminare.
+
+## Biciclette
+- Fino a 14 ciclisti (7 di notte, metà su iPhone) pedalano sul bordo destro delle strade nel senso di marcia (`updateBikes` in `game.js`, modello e pedalata in `view3d.js`). Bici di colori diversi, casco, gambe che pedalano.
+- Se il taxi arriva forte da dietro si scostano. Piano il taxi non li attraversa; sopra circa 32 px/s li butta a terra (caduta animata), multa di 12 € e reputazione in calo (in prova libera nessuna multa).

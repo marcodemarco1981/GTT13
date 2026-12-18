@@ -257,7 +257,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
       if (d > (runover ? 110 : 80) || rnd() < 0.15) continue;
       showBubble(e, (rnd() * SCREAMS.length) | 0);
       if (rnd() < 0.3) { e.state = "scream"; e.t = 3.5 + rnd() * 2; setPose(e, "Wave"); }
-      else fleeFrom(e, from.P.position.x, from.P.position.z, 2.5 + rnd() * 2, 50 + rnd() * 14);
+      else fleeFrom(e, from.P.position.x, from.P.position.z, 2.5 + rnd() * 2, 24 + rnd() * 8);
       if (!shouted && T.say && rnd() < 0.7) { shouted = true; T.say(pick(SHOUTS)); }
     }
   }
@@ -293,7 +293,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
         switch (e.state) {
           case "stand":
             if (wheels && sp >= 25 && d < 7.5) knock(c, e);
-            else if (honk && d < 45 && d > 0.1 && (dx * Math.cos(pl.angle) + dz * Math.sin(pl.angle)) > 0) fleeFrom(e, pl.x, pl.y, 2, 34);
+            else if (honk && d < 45 && d > 0.1 && (dx * Math.cos(pl.angle) + dz * Math.sin(pl.angle)) > 0) fleeFrom(e, pl.x, pl.y, 2, 18);
             break;
           case "scream":
             e.t -= dt; if (e.t <= 0) { e.state = "stand"; setPose(e, e.basePose); }

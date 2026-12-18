@@ -88,7 +88,7 @@ export function updateModels(dt) {
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
     const speed = moved < 12 ? moved / dt : 0;
     f.speed += (speed - f.speed) * Math.min(1, dt * 10);
-    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 50 ? "Run" : f.speed > 3 ? "Walk" : (f.group.userData.pose || "Idle");
+    const want = f.group.userData.down ? "Death" : f.group.userData.punch > 0 ? "Interact" : f.speed > 20 ? "Run" : f.speed > 3 ? "Walk" : (f.group.userData.pose || "Idle");
     // Il pugno: gesto rapido in avanti con un affondo del corpo.
     const punch = f.group.userData.punch || 0;
     if (punch > 0) f.group.userData.punch = punch - dt;
@@ -99,8 +99,8 @@ export function updateModels(dt) {
       f.current = want;
     }
     if (f.actions.Interact) f.actions.Interact.timeScale = 2.6;
-    if (f.actions.Walk) f.actions.Walk.timeScale = Math.min(1.9, Math.max(0.6, f.speed / 24));
-    if (f.actions.Run) f.actions.Run.timeScale = Math.min(1.5, Math.max(0.8, f.speed / 70));
+    if (f.actions.Walk) f.actions.Walk.timeScale = Math.min(1.6, Math.max(0.6, f.speed / 10));
+    if (f.actions.Run) f.actions.Run.timeScale = Math.min(1.5, Math.max(0.8, f.speed / 27));
     // Niente saltelli né inclinazioni da pupazzo: il passo lo fa lo scheletro.
     f.holder.position.y = 0.1 - f.group.position.y;
     f.mixer.update(dt);
