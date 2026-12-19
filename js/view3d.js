@@ -10,11 +10,12 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=45";
+import { initBars } from "./bars3d.js?v=48";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
+import { initShopfronts } from "./shopfronts3d.js?v=23";
 import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=18";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=5";
 
@@ -382,10 +383,34 @@ const porfidoRoadMat = mat("#ffffff", { map: pavingTexture([128, 103, 96], "#5c4
 const porfidoMat = mat("#ffffff", { map: pavingTexture([152, 128, 116], "#76655c", 8, 4, [1 / 24, 1 / 24]), roughness: 0.9, envMapIntensity: 0.35 });
 const roofMats = ["#b05a42", "#c07455", "#a9654a", "#8d5a4d"].map(c => mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 }));
 const walls = ["#dcc9a9", "#ead9bc", "#cbb69a", "#e4c7ad", "#d5b9a0", "#e9dcc6", "#e3ab83", "#d38f74", "#e6cf8f", "#bccab4", "#b4c1cc", "#dcb3ae", "#d9a58a", "#c9d4b0", "#e8c9a0", "#b9a590", "#f0e1c8", "#c7ae95", "#a9b8a0", "#e0b8b0", "#d8c070"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.6 }));
+// Intonaci diversi: a chiazze, con colature di pioggia, scrostato con mattoni a vista.
+const plasterBlotch = proceduralTexture(128, (ctx, s) => {
+  let seed = 31; const r = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) / 16777216; };
+  ctx.fillStyle = "#f2f2f2"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 70; i++) { const x = r() * s, y = r() * s, rad = 6 + r() * 22, v = 200 + r() * 45 | 0; for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad); g.addColorStop(0, `rgba(${v},${v},${v},0.55)`); g.addColorStop(1, `rgba(${v},${v},${v},0)`); ctx.fillStyle = g; ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2); } }
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { if (r() < 0.5) { const v = 228 + (r() * 27 | 0); ctx.fillStyle = `rgba(${v},${v},${v},0.5)`; ctx.fillRect(x, y, 1, 1); } }
+}, 0.011, 0.011);
+const plasterStreak = proceduralTexture(128, (ctx, s) => {
+  let seed = 57; const r = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) / 16777216; };
+  ctx.fillStyle = "#f4f4f4"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 46; i++) { const x = r() * s, w = 1 + r() * 4, y0 = r() * s, len = 20 + r() * 90, v = 176 + r() * 50 | 0; const g = ctx.createLinearGradient(0, y0, 0, y0 + len); g.addColorStop(0, `rgba(${v},${v},${v},0)`); g.addColorStop(0.3, `rgba(${v},${v},${v},0.6)`); g.addColorStop(1, `rgba(${v},${v},${v},0)`); ctx.fillStyle = g; for (const oy of [-s, 0]) ctx.fillRect(x, y0 + oy, w, len); }
+  for (let i = 0; i < 400; i++) { const v = 225 + (r() * 30 | 0); ctx.fillStyle = `rgba(${v},${v},${v},0.5)`; ctx.fillRect(r() * s, r() * s, 1, 1); }
+}, 0.02, 0.0085);
+const plasterPeel = proceduralTexture(128, (ctx, s) => {
+  let seed = 83; const r = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) / 16777216; };
+  ctx.fillStyle = "#f6f6f6"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9; i++) { // chiazze di muro a vista: mattoni rosati
+    const cx = r() * s, cy = r() * s, w = 10 + r() * 26, h = 8 + r() * 20;
+    ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy, w, h, r() * 3, 0, 7); ctx.clip();
+    for (let y = cy - h; y < cy + h; y += 4) for (let x = cx - w - 8 + ((y / 4 | 0) % 2) * 5; x < cx + w; x += 10) { const v = 150 + r() * 40 | 0; ctx.fillStyle = `rgb(${v + 40},${v - 10},${v - 25})`; ctx.fillRect(x, y, 9, 3); }
+    ctx.restore();
+  }
+  for (let i = 0; i < 500; i++) { const v = 226 + (r() * 29 | 0); ctx.fillStyle = `rgba(${v},${v},${v},0.5)`; ctx.fillRect(r() * s, r() * s, 1, 1); }
+}, 0.012, 0.012);
 const glass = mat("#3f6176", { metalness: 0.55, roughness: 0.1, envMapIntensity: 1.25 });
 // Vetri degli edifici separati da quelli dei veicoli: di notte si accendono.
 const winGlass = mat("#2f4a5c", { metalness: 0.5, roughness: 0.08, envMapIntensity: 1.4, emissive: "#ffb066", emissiveIntensity: 0 });
-const shutterMats = ["#3f6a4d", "#6e4a32", "#56707f"].map(c => mat(c, { roughness: 0.8 }));
+const shutterMats = ["#3f6a4d", "#6e4a32", "#56707f", "#7a2f2a", "#2f4a3a", "#8a7a52"].map(c => mat(c, { roughness: 0.8 }));
 const rubber = mat("#24272b", { roughness: 0.95 });
 const chrome = mat("#dae1df", { metalness: 0.9, roughness: 0.2, envMapIntensity: 1.3 });
 const grassMat = mat("#7a9b5e", { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 });
@@ -394,7 +419,20 @@ const winDim = mat("#2f4a5c", { metalness: 0.5, roughness: 0.08, envMapIntensity
 const winOff = mat("#26384a", { metalness: 0.5, roughness: 0.1, envMapIntensity: 1.4 });
 // Di sera una parte delle finestre è accesa, una parte soffusa, il resto spento.
 const lightWindow = (x, z, y) => { const h = ((Math.round(x) * 73856093) ^ (Math.round(z) * 19349663) ^ (Math.round(y) * 83492791)) >>> 0; const k = h % 10; return k < 4 ? winGlass : k < 6 ? winDim : winOff; };
-const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map(c => mat(c, { roughness: 0.75 }));
+const wallsAlt = [plasterBlotch, plasterStreak, plasterPeel].map(t => walls.map(m => mat("#" + m.color.getHexString(), { map: t, bumpMap: plasterBump, bumpScale: 0.3 })));
+const pickWall = seed => { const v = (seed >> 3) % 4; return v === 0 ? walls[seed % walls.length] : wallsAlt[v - 1][seed % walls.length]; };
+// Dettaglio fotografico (Poly Haven, CC0, assets/textures): rilievo reale su intonaci e tegole.
+// Solo con qualità media/alta: in "low" restano le texture procedurali (meno memoria su iPhone).
+if (quality !== "low") {
+  const TL = new THREE.TextureLoader(), ldr = (f, rep, srgb) => { const t = TL.load("assets/textures/" + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const apply = (list, props) => { for (const m of list) { Object.assign(m, props); m.needsUpdate = true; } };
+  apply(walls, { normalMap: ldr("clay_plaster_nor_1k.jpg", 0.07), normalScale: new THREE.Vector2(0.7, 0.7) });
+  apply(wallsAlt.flat(), { normalMap: ldr("beige_wall_001_nor_1k.jpg", 0.07), normalScale: new THREE.Vector2(0.6, 0.6) });
+  const roofNor = ldr("clay_roof_tiles_02_nor_1k.jpg", 0.11);
+  apply(roofMats, { normalMap: roofNor, normalScale: new THREE.Vector2(0.8, 0.8) });
+}
+const pipeMat = mat("#6b4a36", { metalness: 0.5, roughness: 0.55 });
+const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map((c, i) => mat(c, { roughness: 0.75, map: i % 2 ? plasterStreak : plasterBlotch }));
 const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
 const slateRoof = mat("#5d5f63", { map: roofTex, bumpMap: roofBump, bumpScale: 0.45 }), flatRoofMat = mat("#6b6e70", { roughness: 0.95 });
 const trimDark = mat("#7a6a58", { roughness: 0.85 }), trimWarm = mat("#c9a87a", { roughness: 0.85 }), flowerMats = ["#d83a4a", "#e86aa0", "#e8c23a", "#f4f0e8"].map(c => mat(c, { roughness: 0.8 })), plantGreen = mat("#3f7a3a", { roughness: 0.9 }), solarMat = mat("#1e2f4a", { metalness: 0.5, roughness: 0.25 }), whiteApp = mat("#e6e8e8", { roughness: 0.6 }), parapetMat = mat("#c5c7c4", { roughness: 0.8 });
@@ -1088,7 +1126,7 @@ function buildCity(x, z) {
     // Tre famiglie di edifici: moderni (alti o commerciali), capannoni bassi e case tradizionali.
     const modern = !inner && ((h >= 42 && seed % 3 !== 0) || b.kind === 'commercial' && seed % 2 === 0 || b.kind === 'industrial' || b.kind === 'warehouse' || b.kind === 'office');
     const shed = !inner && !modern && h <= 27;
-    const wallMat = modern ? modernWalls[seed % modernWalls.length] : shed ? shedWalls[seed % shedWalls.length] : walls[seed % walls.length];
+    const wallMat = modern ? modernWalls[seed % modernWalls.length] : shed ? shedWalls[seed % shedWalls.length] : pickWall(seed);
     const roofM = modern ? flatRoofMat : (seed % 7 === 0 || (shed && seed % 3 === 0)) ? slateRoof : roofMats[seed % roofMats.length];
     const winStep = modern ? 12 : shed ? 18 : 15, rowStep = modern ? 14 : 16, ww = modern ? 5.6 : shed ? 2.4 : 3.2, wh = modern ? 5.2 : shed ? 3 : 4;
     if (inner) {
@@ -1112,8 +1150,12 @@ function buildCity(x, z) {
       const yaw=-Math.atan2(dz,dx);
       // Zoccolatura in pietra alla base di ogni facciata.
       if(len>9 && !inner) {
-        const plinth=box(city,stoneMat,(ax+bx)/2,1.8,(az+bz)/2,Math.max(2,len-0.8),3.6,1.5);
+        const high=!modern&&!shed&&seed%3===1; // zoccolo alto in pietra, a bugnato
+        const plinth=box(city,stoneMat,(ax+bx)/2,high?4.4:1.8,(az+bz)/2,Math.max(2,len-0.8),high?8.8:3.6,1.5);
         plinth.rotation.y=yaw; plinth.castShadow=false;
+        if(!modern&&len>16&&seed%2===0){ // pluviale in rame all'angolo
+          const pp=box(city,pipeMat,ax+dx/len*1.4,h*0.47,az+dz/len*1.4,0.55,h*0.94,0.55); pp.castShadow=false;
+        }
       }
       if(len>13 && inner) {
         const cornice=box(city,trimMat,(ax+bx)/2,h-1,(az+bz)/2,len,1.2,1.5);
@@ -2177,6 +2219,7 @@ let serata;
 const fx = initFx({ THREE, scene });
 const shops = initShops({ THREE, scene, M, G, T, camera });
 const places = initPlaces({ THREE, scene, M, G, camera });
+const shopfronts = initShopfronts({ THREE, scene, M, G, camera, avoid: () => places.entries });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
   occluders, parkedCars,
@@ -2185,6 +2228,9 @@ const bars3d = initBars({
   startPractice,
   resetCamera: () => { cameraReady = false; },
 });
+// Locali reali (js/venues.js): quando il negozio 3D viene costruito diventa anche un locale in cui entrare.
+shopfronts.onBuilt = (venue, group, W) => bars3d.addVenue(venue, group, W);
+for (const venue of shopfronts.venues) if (venue.group) bars3d.addVenue(venue, venue.group, venue.W);
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
 // Auto in sosta: ogni auto è un rettangolo (stesso ingombro del modello). Il taxi ci sbatte contro:
 // l'auto viene spinta (scivola e gira), si danneggia, e dall'urto nascono scintille, frammenti e fumo.
@@ -3238,6 +3284,7 @@ renderer.setAnimationLoop(()=>{
   updateParkedLOD();
   shops.update();
   places.update();
+  shopfronts.update(dt);
   fx.update(dt);
   extras.update();
   const night=!!G.nightTint;

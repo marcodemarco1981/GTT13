@@ -9,6 +9,8 @@ import { dressPerson, PERSON_K } from "./models3d.js?v=18";
 import { initCrowd } from "./crowd3d.js?v=9";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
+import { initPadel3d } from "./padel3d.js?v=1";
+import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=1";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -228,7 +230,7 @@ export function initBars(ctx) {
 
   // ---------- segnalini luminosi davanti ai locali ----------
   const markerGroup = new THREE.Group(); markerGroup.name = "Segnalini locali"; scene.add(markerGroup);
-  for (const b of BARS) {
+  function addMarker(b) {
     const col = new THREE.Color(b.color);
     const ring = new THREE.Mesh(new THREE.RingGeometry(6.4, 8.4, 44),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
@@ -240,16 +242,56 @@ export function initBars(ctx) {
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.8, 26, 16, 1, true),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     beacon.position.set(b.door.x, 13.4, b.door.y); beacon.renderOrder = 4; markerGroup.add(beacon);
-    b._ring = ring; b._beacon = beacon;
+    b._ring = ring; b._beacon = beacon; b._disc = disc;
   }
+  for (const b of BARS) addMarker(b);
   function pulseMarkers(dt) {
     const t = performance.now() * 0.001;
     BARS.forEach((b, i) => {
       const s = 1 + 0.07 * Math.sin(t * 2.6 + i * 1.3);
       b._ring.scale.setScalar(s);
       b._beacon.material.opacity = 0.14 + 0.05 * Math.sin(t * 2.1 + i);
+      if (b.venue) { // i locali reali si segnalano solo a piedi e da vicino
+        const vis = G.onFoot && Math.hypot(foot.x - b.door.x, foot.y - b.door.y) < 220;
+        b._ring.visible = b._beacon.visible = b._disc.visible = vis;
+      }
     });
   }
+
+  // ---------- locali reali aggiunti dopo (js/venues.js): si può entrare, ordinare, collezionarli ----------
+  const VENUE_TPL = {
+    bar: { color: "#ffb347", wall: "#b2764f", accent: "#7d2f27", tag: "Bar · caffè e aperitivi",
+      intro: "«Ciao! Cosa ti porto?»", cheers: "Cin cin! A Udine si brinda sempre.", sober: "Un caffè e si riparte.", friends: ["Anna", "Paolo", "Elena"],
+      menu: [{ id: "caffe", label: "Caffè espresso", desc: "Tazzina calda.", price: 1.3, alc: 0 }, { id: "spritz", label: "Spritz", desc: "Aperitivo con olive e arancia.", price: 4.5, alc: 0.45 },
+        { id: "birra", label: "Birra alla spina", desc: "Media, ben fredda.", price: 4.5, alc: 0.4 }, { id: "tramezzino", label: "Tramezzino", desc: "Fatto al momento.", price: 3, alc: 0 }] },
+    ristorante: { color: "#e07a5f", wall: "#a8674a", accent: "#6a2a2a", tag: "Ristorante · cucina e vino",
+      intro: "«Benvenuto, c'è un tavolo libero.»", cheers: "Alla salute! Il vino della casa è buono.", sober: "Un piatto caldo e poi si guida.", friends: ["Maria", "Giorgio", "Lucia"],
+      menu: [{ id: "piatto", label: "Piatto del giorno", desc: "Chiedi in sala.", price: 12, alc: 0 }, { id: "vino", label: "Calice di vino", desc: "Rosso o bianco della casa.", price: 4, alc: 0.5 },
+        { id: "acqua", label: "Acqua e caffè", desc: "Per chiudere.", price: 3, alc: 0 }] },
+    kebab: { color: "#f4c20d", wall: "#8a6a3a", accent: "#c4262e", tag: "Kebab · panini e dürüm",
+      intro: "«Prego! Kebab o dürüm?»", cheers: "Sù, una birra ghiacciata ci sta tutta.", sober: "Bibita fresca e si riparte.", friends: ["Ali", "Sara", "Marco"],
+      menu: [{ id: "kebab", label: "Kebab", desc: "Pane caldo, carne e salse.", price: 5, alc: 0 }, { id: "falafel", label: "Falafel", desc: "Con insalata e salsa.", price: 5, alc: 0 },
+        { id: "patatine", label: "Patatine fritte", desc: "Croccanti.", price: 3, alc: 0 }, { id: "bibita", label: "Bibita", desc: "Con ghiaccio.", price: 2, alc: 0 }] },
+    centrosociale: { color: "#c4161c", wall: "#3a3d42", accent: "#a0121a", tag: "Spazio sociale · birre e panini",
+      intro: "«Entra pure, c'è posto.»", cheers: "Cin cin, compagni!", sober: "Un caffè e si riparte.", friends: ["Chiara", "Matteo", "Ilaria"],
+      menu: [{ id: "birra", label: "Birra", desc: "A prezzo popolare.", price: 3, alc: 0.4 }, { id: "panino", label: "Panino", desc: "Fatto in cucina.", price: 4, alc: 0 }, { id: "caffe", label: "Caffè", desc: "Tazzina calda.", price: 1, alc: 0 }] },
+  };
+  const slug = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function addVenue(v, g, W) {
+    const t = VENUE_TPL[v.kind]; if (!t || BARS.some(b => b.venueName === v.name)) return null;
+    const dx = Math.sin(g.rotation.y), dz = Math.cos(g.rotation.y), hd = 4;
+    const street = v.street.replace("Piazzale Gio Batta Cella", "Piazzale Cella");
+    const b = { id: "v-" + slug(v.name), name: v.name, short: v.name, venue: true, kind: v.kind, venueName: v.name, group: g,
+      x: g.position.x - dx * (hd - 0.5), y: g.position.z - dz * (hd - 0.5), ry: g.rotation.y, hw: Math.max(8, W / 2), hd,
+      street: street + (v.num ? " " + v.num : ""), ...t };
+    b.door = { x: b.x + dx * (hd + 4), y: b.y + dz * (hd + 4) }; b.doorR = 13;
+    BARS.push(b);
+    footprints.push({ x: b.x, y: b.y, ry: b.ry, hw: b.hw + 2.2, hd: b.hd + 2.2 });
+    camBoxes.push({ x: b.x, y: b.y, ry: b.ry, hw: b.hw + 0.8, hd: b.hd + 1.6 });
+    addMarker(b);
+    return b;
+  }
+
 
   // ============================================================
   // ESTERNI DEI TRE LOCALI
@@ -422,7 +464,7 @@ export function initBars(ctx) {
   }
 
   const builders = { osteria: buildOsteria, stronza: buildOsteria, torriani: buildTorriani, love: buildLove };
-  for (const b of BARS) { b.group = builders[b.id](b); }
+  for (const b of BARS) { if (builders[b.id]) b.group = builders[b.id](b); }
 
   // ============================================================
   // INTERNI 3D DEI LOCALI (scena separata, costruiti una volta sola)
@@ -450,6 +492,7 @@ export function initBars(ctx) {
   }
 
   function buildInterior(bar) {
+    if (bar.venue) { const vs = venueStyle(bar.name, bar.kind); bar.wall = vs.wall || bar.wall; bar.accent = vs.accent || bar.accent; }
     const g = new THREE.Group(); g.name = "Interno · " + bar.name;
     const wood = BM.wood, dark = BM.woodDark, cream = BM.cream;
     const accent = mat(bar.accent, { roughness: 0.8 });
@@ -582,18 +625,19 @@ export function initBars(ctx) {
       for (const [x, col] of [[12.0, "#d33a2a"], [12.8, "#e8b93a"]]) { const sq = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 2.2, 8), mat(col)); sq.position.set(x, 12.25, -1.8); g.add(sq); }
     }
     // ---- quadri e insegne alle pareti ----
-    const wallArt = bar.id === "osteria" || bar.id === "stronza" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["♥"], ["STREET", "FOOD"]];
+    const wallArt = bar.venue ? [[bar.name.toUpperCase()], [bar.street.split(" ").slice(0, 3).join(" ").toUpperCase()]] : bar.id === "osteria" || bar.id === "stronza" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["♥"], ["STREET", "FOOD"]];
     addSign(g, wallArt[0], 9, 7, -30.35, 19.5, 3, { rotY: Math.PI / 2, bg: "#2a1a12", border: "#c79a4e", color: "#f1ddb8", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
     addSign(g, wallArt[1], 9, 7, 30.35, 19.5, 3, { rotY: -Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: bar.id === "love" ? "#ff8a8a" : "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.85 });
     addSign(g, wallArt[1], 9, 7, -30.35, 19.5, 15, { rotY: Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
 
+    const vdeco = bar.venue ? decorateVenue(g, bar, { THREE, box, mat, addSign, proceduralTexture, BM }) : null;
     // ---- luci calde dell'interno ----
     g.add(new THREE.HemisphereLight("#ffe8c8", "#3a2416", 1.35));
     const key = new THREE.PointLight("#ffd29a", 300, 120, 1.5); key.position.set(-4, 25, 12); g.add(key);
     const back = new THREE.PointLight("#ffb066", 170, 90, 1.55); back.position.set(4, 19, -10); g.add(back);
     const tint = new THREE.PointLight(bar.color, 70, 60, 1.7); tint.position.set(20, 12, 10); g.add(tint);
 
-    g.userData = { bar, friends, tender, toast: 0, served: 0 };
+    g.userData = { bar, friends, tender, toast: 0, served: 0, spin: vdeco ? vdeco.spin : [] };
     return g;
   }
 
@@ -721,7 +765,7 @@ export function initBars(ctx) {
       row.querySelector(".bar-coll-mark").textContent = ok ? "✓" + (barSave.orders[b.id] ? " ×" + barSave.orders[b.id] : "") : "—";
       barUiEls.collection.append(row);
     }
-    barUiEls.collFoot.textContent = visited + "/3 locali scoperti · " + barSave.sips + " ordinazioni · crediti " + Math.floor(T.save.credits);
+    barUiEls.collFoot.textContent = visited + "/" + BARS.length + " locali scoperti · " + barSave.sips + " ordinazioni · crediti " + Math.floor(T.save.credits);
   }
 
   function orderItem(bar, item) {
@@ -761,6 +805,7 @@ export function initBars(ctx) {
     const bar = foot.inside; if (!bar) return;
     const inter = interiorCache.get(bar.id); if (!inter) return;
     const ud = inter.userData;
+    for (const sp of ud.spin) sp.rotation.y += dt * 0.9;
     if (ud.toast > 0) ud.toast = Math.max(0, ud.toast - dt * 1.1);
     const toast = Math.sin(Math.min(1, ud.toast) * Math.PI);
     ud.friends.forEach((f, i) => {
@@ -1092,6 +1137,7 @@ export function initBars(ctx) {
     updateBrawl(dt);
     station.update(dt, G.onFoot && !foot.inside);
     grigliata.update(dt, G.onFoot && !foot.inside);
+    padel3d.update(dt);
     if (!G.onFoot) {
       if (foot.on || foot.inside) cleanupFoot();
       return;
@@ -1322,6 +1368,7 @@ export function initBars(ctx) {
   }
 
   const station = initStation({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
+  const padel3d = initPadel3d({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K });
   const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
@@ -1331,7 +1378,7 @@ export function initBars(ctx) {
   T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a);
 
   return {
-    crowd, errands, station, grigliata, BARS, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }

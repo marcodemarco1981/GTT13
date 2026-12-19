@@ -536,3 +536,46 @@ python3 tools/osm/bake_map.py
 - Turni, Officina, Come si gioca e Fine turno con la grafica del menu: pannelli vetro scuro con bordo rosa, titoli in stile Impact, carte e pulsanti arrotondati, fondo con la locandina sfocata.
 
 - Missioni goliardiche (js/story.js, js/grigliata3d.js): **cliente brillo** nei turni notturni (stomaco: derapate/frenate/urti lo fanno vomitare, −€6 e −reputazione; a metà corsa cambia destinazione; chiede una sosta d'urgenza; mancia da sbronzo se va tutto bene); **Prosecco per Mattia** (Eurospar Udine Est → Laipacco, 6 bottiglie che si rompono con urti, derapate e frenate brusche, €2,5 a bottiglia); **Grigliata da Marco** (Mattia a Laipacco → Casa di Marco; la scena si anima con griglia, fumo, tavolo, invitati e battute a piedi). Il prosecco è offerto una volta per turno dopo la 3ª corsa; la grigliata segue subito dopo.
+
+- **Carriera e progressione** (js/career.js, schermata CARRIERA nel menu): 8 gradi (da Apprendista di Piazza a Mito di Udine) con XP per corsa, turno e missione. Ogni grado sblocca qualcosa e dà crediti: L2 consegne express, L3 comitive, L4 tratte lunghe, L5 missione segreta padel, L6-8 mance +8/15/20%. 16 obiettivi con barra di avanzamento e premio. Riepilogo XP/gradi a fine turno.
+- **Varietà delle corse** (js/game.js): tipi scelti a caso per grado (standard, urgente, tranquilla, commissioni, express, comitiva, tratta lunga), mai lo stesso due volte di fila; clienti con carattere (turista, studente, nonno alpino…) e umore (generoso/tirchio) che cambia la mancia.
+- **Missione segreta padel**: dal grado 5, messaggio anonimo al Giardino Loris Fortuna, portare il cliente al nuovo luogo **Tennis Città di Udine** (Paderno, complesso Carlo de Braida) a tempo e senza varchi rossi. Luogo aggiunto in js/mapdata.js e tools/osm/bake_map.py.
+
+- **Padel giocabile** (js/padel.js, js/padel3d.js) — *riscritto*: palla con fisica vera (gravità, rimbalzo a terra e sui vetri), regole del padel (un rimbalzo, rete, fuori), movimento in tutto il campo, colpo/pallonetto/secco/smash, avversario che calcola dove arriva la palla, vista 3D in prospettiva con spalti, suoni e effetti. Comandi: frecce/WASD muovono, SPAZIO colpo, Z pallonetto, X secco; su telefono si trascina e si usano i tre pulsanti. Versione precedente:: al Tennis Città di Udine c'è un campo da padel in 3D (vetri, rete, luci, 4 giocatori) sempre visibile. Nella missione segreta, all'arrivo parte la partita contro il Dott. Pittini: si muove con A/D o frecce (o trascinando il dito / pulsanti ◀ ▶), si colpisce con SPAZIO o RACCHETTA quando il cerchio è verde; i colpi laterali rimbalzano sui vetri. Primo a 5 punti. Vittoria = +€15, obiettivo «Smash vincente». Il turno è fermo durante la partita (G.modal).
+
+- **Pannello RICHIESTA** (sotto il tassametro, js/game.js `requestInfo`, js/story.js `info`): durante la corsa restano a schermo tipo di richiesta, bonus, regola, barre di avanzamento (tempo, urti, guida brusca, bottiglie, stomaco, tappe, distanza) in verde/giallo/rosso, il cliente con il suo umore e la sua ultima battuta. Vale anche per storia, nonne, prosecco, brillo e padel; il vecchio indicatore viola è nascosto.
+- **Messaggi più leggibili**: la durata dei toast cresce con la lunghezza (2,8–6,5 s), quelli importanti (richiesta, cliente, esito bonus) restano 5–8 s e non vengono scalzati dai minori; le carte della storia durano 8 s + 1 s ogni 20 caratteri.
+
+- **Padel in 3D vero** (js/padel3dgame.js, usato da js/padel.js): la partita ora è una scena Three.js con campo texturizzato, vetri e reti metalliche, rete a maglia, spalti con pubblico che esulta, fari con alone, ombre, palla con scia e scintille, anello di portata verde e segno di atterraggio. I personaggi sono i modelli Quaternius rigged con animazioni vere (attesa, camminata, corsa) e gesti sovrapposti di colpo, pallonetto e smash (con saltello); chi vince saluta, chi perde cade. Se WebGL non parte resta il disegno 2D di riserva. Bug corretto: la schermata finale ora si chiude.
+
+- **Salvataggio del turno / ripresa** (js/game.js `saveCheckpoint`, main.js): dopo ogni corsa conclusa il turno si salva nel dispositivo (posizione, incasso, tempo rimasto, consegne, stato delle missioni). Dal menu compare **RIPRENDI TURNO**; se il turno fallisce, la schermata finale offre **RIPRENDI DALL'ULTIMA CORSA** (si tolgono i crediti di consolazione già dati, quindi niente doppio incasso). Resta anche chiudendo la pagina. Iniziare un nuovo turno o vincere cancella il salvataggio.
+
+- **iPhone in verticale**: tolto il blocco "Gira il telefono"; il manifest ora accetta ogni orientamento. In verticale i pulsanti VISTA/RADIO/MAPPA/PAUSA stanno in alto, i pannelli turno/commissioni e chiamata affiancati sotto, i messaggi sopra i comandi (gas/freno/sterzo restano in basso), e padel e schermate si adattano alla larghezza. L'orizzontale resta quello di prima.
+
+- **Facciate e negozi del centro** (js/view3d.js, js/shopfronts3d.js): gli intonaci dei palazzi ora sono di quattro tipi (liscio, a chiazze, con colature di pioggia, scrostato con mattoni a vista), alcuni edifici hanno zoccolo alto a bugnato e pluviali in rame, le persiane hanno più colori. Nuovo modulo con cinque tipi di locale costruiti su misura (bar, tabaccheria con la T a bandiera, trattoria, kebab con spiedo che gira, gelateria), ognuno con colori, tende, insegne, tavolini e dettagli diversi; si appoggiano alle facciate lungo le vie del centro (nomi di fantasia, circa 130), compaiono man mano che il taxi si avvicina e ogni locale è fuso in pochi oggetti per non appesantire il telefono. Di notte le vetrine si accendono.
+
+- **Locali reali, non inventati**: i negozi casuali sono stati tolti. js/shopfronts3d.js ora costruisce solo i locali elencati in `VENUES` (nome reale + via): Gnagne Sese (Via Marsala), Da Michele (Via Marco Volpe), Pieri Mortadele (Via Bartolini 8). Per aggiungerne uno basta una riga con nome, tipo (bar, tabacchi, ristorante, kebab, gelateria) e via.
+
+- Aggiunti in `VENUES` (js/shopfronts3d.js): Da Pozzo (Piazzale Cella), Al Fagiano (Via Zanon), Al Marinaio (Via Grazzano). Restano da inserire Tabaccheria Bacchetti e Istanbul Kebab (serve la via). Sulle insegne dei locali veri niente scritte inventate.
+
+- Aggiunto Buonissimo Kebab (Via Roma) in `VENUES`.
+
+- Aggiunta la tabaccheria di Via Parini 35, con insegna "Tabacchi Fratelli Radio Marelli" (a richiesta del proprietario). L'insegna dei tabacchi ora mostra il nome del locale.
+
+- Aggiunto Istanbul Kebab (Viale Palmanova 95; posizione stimata a circa 1,1 km dal centro, opzione `dist` in `VENUES`).
+
+- Aggiunta Osteria da Lucia (Via di Mezzo 118) in `VENUES`.
+
+- Aggiunta Casaupa (Via Val d'Aupa) con grafica a tema: murale rosso e nero con stelle, falce e martello e scritte a spray, striscione, bandiere rosse a sbalzo, serranda dipinta, panchina e bici fuori.
+
+- **Locali reali nella logica del gioco** (js/venues.js, mapdata.js, js/game.js, js/bars3d.js, js/career.js):
+  - i locali di `js/venues.js` sono anche luoghi per le corse (mapdata.js/bake_map.py): possono essere partenza o destinazione, compaiono su stradario e radio;
+  - corse da/verso un locale: messaggi di contorno e, per bar e ristoranti, più spesso il cliente "generoso" (mancia più ricca);
+  - la prima volta che porti un cliente in un locale: "Nuovo locale scoperto" e +10 XP; due nuovi obiettivi in Carriera (5 locali, tutti i locali);
+  - a piedi si può entrare nei locali (bar, ristoranti, kebab, Casaupa) con interno 3D, menù, ordinazioni e collezione "Locali di Udine"; le tabaccherie hanno solo l'esterno.
+
+- **Interni dei locali variati** (js/venueinterior3d.js): ogni locale reale ha pavimento (parquet, scacchi, cotto, piastrelle blu, cemento), colori e arredi propri: mortadelle e formaggi (Pieri Mortadele), jukebox e sciarpe (Gnagne Sese), botti e barattoli (Da Pozzo), tovaglie e candele (ristoranti), salvagente e quadro di mare (Al Marinaio), spiedo che gira e menù (kebab), bandiere rosse, dischi, divani e lucine (Casaupa).
+
+- **Texture fotografiche (Poly Haven, CC0)**: in `assets/textures/` tre mappe di rilievo 1K (intonaco, intonaco chiaro, tegole) applicate a facciate e tetti con qualità media/alta; in qualità bassa (iPhone) restano le texture procedurali. Licenza in `assets/textures/LICENSE.txt`. Provato: i coppi con la foto diffusa venivano scuri, quindi uso solo il rilievo.
+
+- **Altezze dei palazzi dalla Carta Tecnica Regionale (CTRN 1:5000) + DTM 1 m** (Regione autonoma FVG, IRDAT, licenza IODL 2.0: citare la fonte). `tools/osm/bake_heights_ctrn.py` ricava l'altezza come quota media dell'edificio meno quota del terreno e riscrive `js/heights.js`: 5.498 edifici del centro e dintorni (elemento 066112) con misura regionale, 4.851 altezze corrette rispetto alle stime OSM (differenza mediana 0,7 m), 187 nuove. I dati scaricati (circa 35 MB) restano fuori dal progetto: nel gioco finiscono solo le altezze.

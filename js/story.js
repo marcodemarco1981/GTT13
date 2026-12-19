@@ -52,6 +52,13 @@
     "Ma lei è vero o è un taxi che ho bevuto?",
     "BRRAAP! Scusi, era il terzo spritz che saluta.",
   ];
+  // Missione segreta: il cliente misterioso che gioca a padel di nascosto.
+  const TENNIS = "Tennis Città di Udine", PADEL_FROM = "Giardino Loris Fortuna";
+  const PADEL = { title: "Il cliente misterioso", reward: 25, secret: true, from: PADEL_FROM, to: TENNIS,
+    offer: "Messaggio anonimo: «Giardino Loris Fortuna, subito. Porta il taxi e la discrezione. Nessuno deve sapere del padel.»",
+    aboard: "Zitto, io non esisto. Al Tennis Città di Udine, presto, e niente varchi rossi: nessuno deve vedermi!",
+    win: "Sono io, il Dott. Pittini, senza cravatta. A Elena ho detto che ero in riunione. Ora una partita: primo a 5 punti!",
+    timed: true, clean: true, smooth: true };
   const CRACKS = ["Clink! Una bottiglia di prosecco è andata. Mattia piangerà.", "Splash! Il prosecco ha deciso di fare il bagno nel sedile.", "Crack! Una bollicina in meno nel mondo."];
   let done = 0;
   try { done = Math.max(0, Number(localStorage.getItem(KEY)) || 0); } catch (e) { /* salvataggio non disponibile */ }
@@ -60,18 +67,19 @@
   const app = document.getElementById("app");
   const card = document.createElement("div"); card.className = "story-card panel hidden"; app.append(card);
   const chip = document.createElement("div"); chip.className = "story-chip hidden"; app.append(chip);
-  let cardTimer = 0, job = null;
+  let cardTimer = 0, job = null, lastText = "";
 
   function show(title, text) {
     card.innerHTML = "";
     const b = document.createElement("b"); b.textContent = title;
     const p = document.createElement("p"); p.textContent = text;
     card.append(b, p); card.classList.remove("hidden");
-    cardTimer = 7;
+    cardTimer = 8 + text.length / 20;
+    lastText = text;
     T.say(text.replace(/^[^:]{0,24}: /, ""), true);
   }
   const loc = (name) => T._debug.M.locs.find((l) => l.name === name);
-  function clear() { job = null; T._debug.G.fugitive = null; chip.classList.add("hidden"); }
+  function clear() { job = null; lastText = ""; T._debug.G.fugitive = null; chip.classList.add("hidden"); }
 
   function nonna(run) {
     if (run.fares < (run.nonnaAt ?? 2)) return null;
@@ -87,6 +95,17 @@
     return { pickup, dest };
   }
 
+  function offerPadel(run) {
+    if (run.padelDone || !window.TaxiCareer || window.TaxiCareer.level() < 5 || run.fares < (run.padelAt ?? 4)) return null;
+    const pickup = loc(PADEL_FROM), dest = loc(TENNIS);
+    if (!pickup || !dest) return null;
+    clear();
+    run.padelAt = run.fares + 4;
+    if (window.TaxiPadel && window.TaxiPadel.preload) window.TaxiPadel.preload();
+    job = { ch: PADEL, run, secret: true };
+    show("🎾 Missione segreta", PADEL.offer);
+    return { pickup, dest };
+  }
   function offerGrigliata(run) {
     const pickup = loc(MATTIA_AT), dest = T._debug.M.locs.find((l) => l.name.indexOf(MARCO_AT) === 0);
     if (!pickup || !dest) { run.sideState = 2; return null; }
@@ -123,6 +142,7 @@
   function next(run) {
     if (run.practice) return null;
     if (run.sideState === 1) { const g = offerGrigliata(run); run.sideState = 2; if (g) return g; }
+    const pd = offerPadel(run); if (pd) return pd;
     if (done >= CHAPTERS.length || run.fares < (run.storyAt ?? 1)) return offerProsecco(run) || offerDrunk(run) || nonna(run);
     const ch = CHAPTERS[done], pickup = loc(ch.from), dest = loc(ch.to);
     if (!pickup || !dest) return null;
@@ -194,6 +214,7 @@
     if (job.nonna) {
       const G = T._debug.G, gentle = G.run.collisions === job.collisions && job.rough < 4;
       T.changeRep(gentle ? 6 : 2);
+      if (gentle) window.TaxiCareer?.event("nonne", 8);
       show(gentle ? "Arrivata sana e salva" : "Arrivata, un po' scossa",
         job.nonna.name + ": " + (gentle ? job.nonna.win : "Sono arrivata… ma che spaventi!"));
       clear();
@@ -203,6 +224,7 @@
       const b = job.bottles, G = T._debug.G;
       G.run.bottles = b; G.run.sideState = 1;
       T.changeRep(b >= 5 ? 4 : b ? 1 : -2);
+      if (b === 6) window.TaxiCareer?.event("prosecco", 15); else if (b) window.TaxiCareer?.event(null, 5);
       show(b ? "Prosecco consegnato" : "Cassa vuota",
         b === 6 ? "Mattia: Sei su sei! Sei un mito. Stasera grigliata da Marco, vieni anche tu!"
         : b ? "Mattia: Ne mancano " + (6 - b) + "… hai fatto il bagno nel prosecco? Vabbè, stasera si beve lo stesso."
@@ -214,6 +236,7 @@
       const b = job.bottles, G = T._debug.G;
       G.grigliata = G.run;
       T.changeRep(5);
+      window.TaxiCareer?.event("grigliata", 20);
       show("Grigliata da Marco", "Marco: Ecco il tassista! Salsiccia? Il prosecco è " + (b ? "già in fresco" : "finito prima di cominciare") + ". Scendi, che si mangia!");
       clear();
       return 4 + Math.round(b * 1.5 * 10) / 10;
@@ -221,13 +244,33 @@
     if (job.drunk) {
       const j = job, base = j.vomit ? 0 : 5 + (j.relief ? 3 : 0) + (j.nausea < 30 ? 3 : 0);
       T.changeRep(j.vomit ? -2 : 4);
+      window.TaxiCareer?.event(j.vomit ? null : "drunkOk", j.vomit ? 2 : 12);
       show(j.drunk.name + (j.vomit ? " · sedili da lavare" : " · arrivato"),
         j.drunk.name + ": " + (j.vomit ? "Mi spiace per prima… sono stato benissimo! Tenga, per la pulizia." : j.relief ? "Lei è un santo. Un santo con il tassametro. Mancia da ubriaco!" : "Ho il portafoglio! No, era il biglietto del parcheggio. Mancia da sbronzo!"));
       clear();
       return base;
     }
     const ch = job.ch;
+    if (job.secret) {
+      T._debug.G.run.padelDone = true;
+      T.changeRep(6);
+      window.TaxiCareer?.event("padel", 40);
+      show("🎾 Segreto mantenuto", ch.win);
+      clear();
+      // Partita a padel contro Pittini: la vittoria vale un premio extra.
+      if (window.TaxiPadel) setTimeout(() => window.TaxiPadel.play({ opponent: "Dott. Pittini", onEnd: (r) => {
+        if (r.win) {
+          T.earn(15); T.changeRep(4); window.TaxiCareer?.event("padelWin", 30);
+          show("🎾 Vittoria " + r.me + "-" + r.opp, "Pittini: Ha vinto lei! Tenga altri 15 euro, ma a Elena dica che ho vinto io.");
+        } else {
+          T.changeRep(1);
+          show("🎾 Sconfitta " + r.me + "-" + r.opp, "Pittini: Ha perso! Dica pure a tutti che sono un campione. Cioè, a nessuno.");
+        }
+      } }), 1200);
+      return 10;
+    }
     done++;
+    window.TaxiCareer?.event("chapters", 30);
     try { localStorage.setItem(KEY, String(done)); } catch (e) { /* salvataggio non disponibile */ }
     T.changeRep(5);
     show(done >= CHAPTERS.length ? "Storia completata!" : "Capitolo superato", ch.win);
@@ -336,6 +379,41 @@
     chip.classList.toggle("hidden", G.state !== "playing" || G.onFoot);
   }
 
-  T.hooks.story = { next, picked, delivered, tick, clear() { clear(); card.classList.add("hidden"); } };
+  // Dati per il pannello RICHIESTA: regola, avanzamento e ultima battuta restano a schermo.
+  function info(call, on) {
+    if (!job) return null;
+    const G = T._debug.G, run = G.run;
+    const out = { icon: "📖", title: "Missione", bonus: "", rule: "", rows: [], say: lastText.replace(/^[^:]{0,24}: /, "") };
+    const row = (label, v, txt, st) => ({ label, v: Math.max(0, Math.min(1, v)), txt, st: on ? st : "" });
+    if (job.nonna) {
+      const hit = on ? run.collisions - job.collisions : 0;
+      Object.assign(out, { icon: "👵", title: job.nonna.name, bonus: "+€ 8", rule: "Guida dolce: niente derapate, niente urti, non sopra i 92 km/h.",
+        rows: [row("Scosse", (job.rough || 0) / 4, Math.floor(job.rough || 0) + "/4 s", job.rough >= 4 ? "bad" : job.rough > 2.4 ? "warn" : "ok"), row("Urti", hit ? 1 : 0, hit ? hit + " urti" : "nessuno", hit ? "bad" : "ok")] });
+    } else if (job.side) {
+      const total = job.side === "prosecco" ? 6 : Math.max(1, run.bottles || 6), b = job.bottles;
+      Object.assign(out, { icon: "🍾", title: job.side === "prosecco" ? "Prosecco per Mattia" : "Grigliata da Marco", bonus: "€ 2,5 / bottiglia", rule: "Urti, derapate e frenate forti rompono le bottiglie.",
+        rows: [row("Bottiglie", b / total, b + "/" + total, b === total ? "ok" : b ? "warn" : "bad")] });
+    } else if (job.drunk) {
+      const j = job;
+      Object.assign(out, { icon: "🥴", title: j.drunk.name + " · cliente brillo", bonus: "+€ 3", rule: "Niente derapate, frenate o urti: se vomita paghi €6.",
+        rows: [row("Stomaco", j.nausea / 100, j.nausea > 66 ? "verde" : j.nausea > 33 ? "ballerino" : "tranquillo", j.nausea > 66 ? "bad" : j.nausea > 33 ? "warn" : "ok")] });
+      if (j.req) out.rows.push(row("FERMATI!", j.req.t / 12, Math.ceil(j.req.t) + " s", j.req.t < 4 ? "bad" : "warn"));
+    } else if (job.ch) {
+      const ch = job.ch, hit = on ? run.collisions - job.collisions : 0;
+      const rules = [];
+      if (ch.smooth) rules.push(ch.timed ? "al massimo 1 urto" : "nessun urto");
+      if (ch.clean) rules.push("niente varchi rossi");
+      if (ch.timed) rules.push("a tempo");
+      if (ch.follow) rules.push("resta vicino all'auto nera");
+      if (ch.chase) rules.push("raggiungi il fuggitivo");
+      Object.assign(out, { icon: ch.secret ? "🎾" : "📖", title: ch.secret ? "Missione segreta" : "Capitolo " + (done + 1) + " · " + ch.title, bonus: "+€ " + ch.reward, rule: rules.length ? rules.join(" · ") : ch.title, rows: [] });
+      if (job.limit) out.rows.push(row("Tempo", (job.limit - job.time) / job.limit, Math.max(0, Math.ceil(job.limit - job.time)) + " s", job.limit - job.time < 12 ? "bad" : job.limit - job.time < job.limit * 0.3 ? "warn" : "ok"));
+      if (ch.smooth) out.rows.push(row("Urti", hit / (ch.timed ? 2 : 1), hit ? hit + (hit === 1 ? " urto" : " urti") : "nessuno", hit >= (ch.timed ? 2 : 1) ? "bad" : hit ? "warn" : "ok"));
+      if (job.car) { const d = Math.hypot(job.car.x - G.player.x, job.car.y - G.player.y); out.rows.push(row(ch.follow ? "Distanza" : "Fuggitivo", 1 - d / 600, Math.round(d / 3) + " m", ch.follow ? (d > 520 ? "bad" : d > 380 ? "warn" : "ok") : "ok")); }
+    }
+    return out;
+  }
+
+  T.hooks.story = { next, picked, delivered, tick, info, clear() { clear(); card.classList.add("hidden"); } };
   window.TaxiStory = { get chapter() { return done; }, total: CHAPTERS.length };
 })();

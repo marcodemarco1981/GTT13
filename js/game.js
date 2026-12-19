@@ -110,6 +110,9 @@
   function missionText(call) {
     if (call.kind === "urgent") return "URGENTE · bonus € 6 · " + (call.phase === "carrying" ? fmtTime(call.deadline-call.rideTime) + " rimasti" : fmtTime(call.deadline) + " dalla salita");
     if (call.kind === "comfort") return "GUIDA TRANQUILLA · bonus € 5 · niente incidenti · guida brusca " + Math.floor(call.roughTime || 0) + "/" + (4 + 2 * (save.upgrades.comfort || 0)) + " s (derapata o >30 km/h)";
+    if (call.kind === "express") return "CONSEGNA EXPRESS · pacco fragile · bonus € 6 · in tempo e senza urti" + (call.phase === "carrying" ? " · " + fmtTime(call.deadline-call.rideTime) + " rimasti" : "");
+    if (call.kind === "group") return "COMITIVA · 4 amici, tassametro ×1,5 · bonus € 4 · guida brusca " + Math.floor(call.roughTime || 0) + "/6 s";
+    if (call.kind === "long") return "TRATTA LUNGA · bonus € 8 · arriva senza urti";
     if (call.kind === "stops") return "COMMISSIONI · tappa " + (call.leg+1) + "/" + call.stops.length + " · bonus € 7";
     return "Corsa standard";
   }
@@ -204,7 +207,7 @@
 
   // ---------------- reputazione, soldi e vigili ----------------
   // La reputazione (0-100) scala le mance da -20% a +20%; a 50 non cambia nulla.
-  const tipFactor = () => 0.8 + save.rep / 250;
+  const tipFactor = () => (0.8 + save.rep / 250) * (hooks.career ? hooks.career.tipMul() : 1);
   function changeRep(delta) {
     if (!G.run || G.run.practice) return;
     save.rep = clamp(save.rep + delta, 0, 100);
@@ -340,7 +343,7 @@
   }
 
   // ---------------- stato globale ----------------
-  const hooks = { punchExtra: null, onShiftEnd: null, onStateChange: null, onFootChange: null, onDelivered: null };
+  const hooks = { punchExtra: null, onShiftEnd: null, onStateChange: null, onFootChange: null, onDelivered: null, career: null };
   let el = {};
   let elCache = null;
 
@@ -502,7 +505,56 @@
   function findShift(id) { return SHIFTS.find((s) => s.id === id) || SHIFTS[0]; }
   function isShiftUnlocked(idx) { return idx < save.unlocked; }
 
-  function startShift(shiftId) {
+  // ---------------- punto di ripristino ----------------
+  // Dopo ogni corsa conclusa il turno si salva (resta anche chiudendo la pagina):
+  // si riprende dal menu, oppure dalla schermata di fine turno se è andata male.
+  const CP_KEY = "taxiUdineCheckpoint_v1";
+  function saveCheckpoint() {
+    const run = G.run;
+    if (!run || run.practice || run.visit || run.finished) return;
+    const scal = {};
+    for (const k in run) { const v = run[k]; if (k !== "finished" && (typeof v === "number" || typeof v === "boolean" || typeof v === "string")) scal[k] = v; }
+    const p = G.player;
+    const cp = { v: 1, shiftId: run.shift.id, run: scal, pos: { x: p.x, y: p.y, angle: p.angle }, grigliata: G.grigliata === run, t: Date.now() };
+    try { localStorage.setItem(CP_KEY, JSON.stringify(cp)); } catch (e) { /* storage non disponibile */ }
+  }
+  function readCheckpoint() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CP_KEY) || "null");
+      if (!c || c.v !== 1 || !c.run || !c.pos) return null;
+      const idx = SHIFTS.findIndex((s) => s.id === c.shiftId);
+      if (idx < 0 || idx >= save.unlocked || !(c.run.timeLeft > 0) || !(c.run.fares > 0)) return null;
+      return c;
+    } catch (e) { return null; }
+  }
+  function clearCheckpoint() { try { localStorage.removeItem(CP_KEY); } catch (e) { /* storage non disponibile */ } }
+  function checkpointInfo() {
+    const c = readCheckpoint();
+    if (!c) return null;
+    const s = SHIFTS.find((x) => x.id === c.shiftId);
+    return { shiftId: c.shiftId, shiftName: s.name, fares: c.run.fares, income: Math.round((c.run.income || 0) * 100) / 100, timeLeft: c.run.timeLeft, target: s.target };
+  }
+  // refund: se si riprende dopo un turno fallito, si tolgono i crediti di consolazione già dati.
+  function resumeCheckpoint() {
+    const cp = readCheckpoint();
+    if (!cp) return false;
+    const refund = cp.refund;
+    if (refund) {
+      save.credits = Math.max(0, save.credits - (refund.credits || 0));
+      save.totalFares = Math.max(0, save.totalFares - (refund.fares || 0));
+      writeSave();
+    }
+    return startShift(cp.shiftId, cp);
+  }
+  // Turno fallito: si ricorda cosa è stato dato, così riprendendo non si incassa due volte.
+  function markCheckpointFailed(refund) {
+    try {
+      const c = JSON.parse(localStorage.getItem(CP_KEY) || "null");
+      if (c) { c.refund = refund; localStorage.setItem(CP_KEY, JSON.stringify(c)); }
+    } catch (e) { /* storage non disponibile */ }
+  }
+
+  function startShift(shiftId, resume) {
     const idx = Math.max(0, SHIFTS.findIndex((s) => s.id === shiftId));
     const shift = SHIFTS[idx];
     if (!isShiftUnlocked(idx)) return false;
@@ -515,6 +567,7 @@
     p.x = startLoc.x; p.y = startLoc.y;
     const nr = M.nearestRoad(p.x, p.y);
     p.angle = nr ? nr.angle : 0;
+    if (resume) { p.x = resume.pos.x; p.y = resume.pos.y; p.angle = resume.pos.angle || 0; }
     p.inZtl = M.pointInZTL(p.x, p.y);
     G.call = null; G.rivals = []; G.traffic = []; G.peds = []; G.bikes = []; G.bikeSpawnT = 0; G.skids = []; G.particles = []; G.pops = [];
     G.route = null; G.guidePoint = null; G.previewPickup = null;
@@ -529,6 +582,11 @@
       collisions: 0, ztlFines: 0, wrongStops: 0, nextCallAt: 1.1, nextPickup: null, stopT: 0,
       collideCd: 0, wrongCd: 0, targetHit: false, finished: false,
     };
+    if (resume) {
+      Object.assign(G.run, resume.run);
+      G.run.finished = false; G.run.nextPickup = null; G.run.nextCallAt = G.run.elapsed + 1.5; G.run.idx = idx;
+      G.grigliata = resume.grigliata ? G.run : null;
+    } else { clearCheckpoint(); G.grigliata = null; }
     clearInput();
     const hint = $("hint-bar");
     if (hint) { hint.classList.remove("fade"); setTimeout(() => { if (G.state === "playing") hint.classList.add("fade"); }, 9000); }
@@ -538,7 +596,8 @@
     hideFlash();
     updateGateColors(shift, G.animT);
     setState("playing");
-    toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + " in " + fmtTime(shift.time), "info");
+    if (resume) toast("↩ Turno ripreso dall'ultima corsa: " + G.run.fares + (G.run.fares === 1 ? " consegna, " : " consegne, ") + fmtEur0(G.run.income) + " incassati, " + fmtTime(G.run.timeLeft) + " rimasti.", "good", 6000);
+    else toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + " in " + fmtTime(shift.time), "info");
     spawnTraffic(shift.traffic);
     updateHUD();
     return true;
@@ -574,6 +633,9 @@
       creditsGained, newUnlock, best: save.bests[s.id] || 0, isBest, timeLeft: Math.max(0, run.timeLeft),
       nextShiftId: run.idx + 1 < SHIFTS.length ? SHIFTS[run.idx + 1].id : null, nextUnlocked: run.idx + 1 < save.unlocked,
     };
+    if (win) clearCheckpoint();
+    else { markCheckpointFailed({ credits: creditsGained, fares: run.fares }); result.checkpoint = checkpointInfo(); }
+    if (hooks.career) result.career = hooks.career.shiftEnd(result);
     setState("ended");
     if (hooks.onShiftEnd) hooks.onShiftEnd(result);
   }
@@ -627,6 +689,40 @@
     return fallback ? fallback.l : cands[0];
   }
 
+  // ---- varietà delle corse: tipi sbloccati dal grado di carriera, clienti con carattere ----
+  const KIND_DEFS = [
+    { id: "standard", w: 3, lvl: 1 }, { id: "urgent", w: 2, lvl: 1 }, { id: "comfort", w: 2, lvl: 1 }, { id: "stops", w: 2, lvl: 1 },
+    { id: "express", w: 1.7, lvl: 2 }, { id: "group", w: 1.6, lvl: 3 }, { id: "long", w: 1.4, lvl: 4 },
+  ];
+  const PASSENGERS = {
+    standard: [
+      ["Una turista tedesca", "Wunderbar! Quel castello è proprio in cima alla collina?"], ["Uno studente", "Ho l'esame tra venti minuti e non ho aperto il libro."],
+      ["Una signora con la spesa", "Attento alle uova, che sono le ultime del pollaio."], ["Un musicista col contrabbasso", "Il mio amico qui paga metà: occupa un sedile intero."],
+      ["Un infermiere a fine turno", "Ho dormito tre ore in tre giorni. Mi svegli all'arrivo."], ["Un nonno col cappello da alpino", "Ai miei tempi andavamo a piedi. Ma anche in salita."],
+      ["Un'avvocata di fretta", "Metto in conto tutto, anche la sua faccia preoccupata."], ["Un ragazzo col monopattino rotto", "Lo carico dietro? No? Lo porto in braccio."],
+    ],
+  };
+  const MOODS = [
+    { id: "generoso", p: 0.16, mul: 1.5, text: "Sembra di ottimo umore: mancia più ricca." },
+    { id: "tirchio", p: 0.14, mul: 0.55, text: "Guarda il tassametro con sospetto: mancia più magra." },
+  ];
+  function pickKind(run) {
+    const lvl = hooks.career ? hooks.career.level() : 1;
+    const pool = KIND_DEFS.filter((k) => k.lvl <= lvl && k.id !== run.lastKind);
+    let tot = 0; for (const k of pool) tot += k.w;
+    let r = Math.random() * tot;
+    for (const k of pool) { r -= k.w; if (r <= 0) return k.id; }
+    return "standard";
+  }
+  function chooseLongDest(pick) {
+    const cands = shuffle(M.locs.filter((l) => l.id !== pick.id && Math.hypot(l.x - pick.x, l.y - pick.y) > 2600));
+    for (let i = 0; i < Math.min(12, cands.length); i++) {
+      const a = M.aStar(pick.node, cands[i].node, false);
+      if (a && a.dist >= 4200) return cands[i];
+    }
+    return null;
+  }
+
   function startCall() {
     const run = G.run, s = run.shift, p = G.player;
     if (!run || run.finished) return;
@@ -634,16 +730,17 @@
     let pick = story ? story.pickup : run.nextPickup;
     run.nextPickup = null;
     if (!pick || !M.locs.includes(pick)) pick = choosePickupLoc(null, false);
-    const dest = story ? story.dest : chooseDestLoc(pick);
+    let dest = story ? story.dest : chooseDestLoc(pick);
     if (!pick || !dest) { run.nextCallAt = run.elapsed + 1.2; return; }
     const tipTime = s.tipTime * 1.35 + 6 * (save.upgrades.radar || 0);
     G.call = {
       phase: "calling", t: 0, pickup: pick, dest, base: BASE_FARE, meter: 0, travel: 0,
       tipTime, tipMax: s.tipMax, elapsed: 0, total: 0, tip: 0,
     };
-    const types = ["standard", "urgent", "comfort", "stops"];
-    const type = types[(run.callSerial || 0) % types.length];
+    let type = pickKind(run);
     run.callSerial = (run.callSerial || 0) + 1;
+    if (type === "long" && !story) { const far = chooseLongDest(pick); if (far) { dest = far; G.call.dest = far; } else type = "standard"; }
+    run.lastKind = type;
     const call = G.call;
     call.kind = type; call.rideTime = 0; call.roughTime = 0; call.leg = 0;
     call.tipMax += save.upgrades.comfort || 0;
@@ -657,13 +754,22 @@
       call.tipTime += 35;
     }
     const route = M.routeTo(pick.x, pick.y, dest.node);
-    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 75 + 16);
+    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 75 + (type === "express" ? 9 : 16));
+    if (type === "long") call.tipTime += 45;
     const a = M.routeTo(p.x, p.y, pick.node);
     const straight = Math.hypot(pick.x - p.x, pick.y - p.y);
     const playerPathDist = a ? a.dist : straight;
     // Le corse di una storia non hanno rivali né richieste speciali.
     if (story) { call.story = true; call.kind = "standard"; call.stops = [dest]; call.tipTime += 40; G.rivals.length = 0; }
-    else spawnRivals(pick, playerPathDist, s);
+    else {
+      spawnRivals(pick, playerPathDist, s);
+      const list = PASSENGERS.standard, who = list[(Math.random() * list.length) | 0];
+      call.who = who;
+      const roll = Math.random(); let acc = 0;
+      for (const m of MOODS) { acc += m.p; if (roll < acc) { call.mood = m; call.tipMax *= m.mul; break; } }
+      { const vp = venueOf(pick), t = vp && window.TaxiVenueTalk && window.TaxiVenueTalk[vp.kind];
+        if (t && t.mood && (!call.mood || call.mood.id !== t.mood) && Math.random() < 0.55) { const mm = MOODS.find((x) => x.id === t.mood); if (mm) { if (call.mood) call.tipMax /= call.mood.mul; call.mood = mm; call.tipMax *= mm.mul; } } }
+    }
     G.previewPickup = null;
     audio.radio();
     toast("📻 Radio Taxi: cliente in " + pick.name + "! Chi arriva primo lo carica.", "info");
@@ -722,8 +828,13 @@
     addSparks(call.pickup.x, call.pickup.y, 10, "#ffe38a");
     addPop(p.x, p.y - 22, "A bordo!", "#ffd447", 11, 1.3);
     toast("Cliente a bordo! Destinazione: " + call.dest.name + " — fermati nel cerchio verde.", "good");
+    { const vp = venueOf(call.pickup), t = vp && window.TaxiVenueTalk && window.TaxiVenueTalk[vp.kind]; if (t) toast("📍 Il cliente " + t.pick + " (" + vp.name + ").", "info", 4500); }
     call.collisionStart = run.collisions; call.rideTime = 0;
-    if (call.kind !== "standard") toast(missionText(call), "info");
+    if (call.kind !== "standard") toast(missionText(call), "info", 8000);
+    if (call.who) {
+      toast("👤 " + call.who[0] + (call.mood ? " · " + call.mood.text : ""), "info", 6500);
+      audio.say(call.who[1]);
+    }
     if (call.story) hooks.story.picked(call);
     for (const r of G.rivals) if (r.state === "wait" || r.state === "drive") { r.state = "giveup"; r.giveT = 0.8 + Math.random() * 0.6; }
     if ((save.upgrades.radar || 0) > 0) {
@@ -734,6 +845,16 @@
     G.routeT = 0;
     recomputeRoute();
     updateHUD();
+  }
+
+  // ---------------- locali reali (js/venues.js) ----------------
+  const venueOf = (loc) => (loc && window.TaxiVenues) ? window.TaxiVenues.find((v) => v.name === loc.name) : null;
+  const VENUE_KEY = "taxiUdineVenues_v1";
+  function venueFirstTime(name) {
+    let seen = []; try { seen = JSON.parse(localStorage.getItem(VENUE_KEY) || "[]"); } catch (e) { seen = []; }
+    if (seen.includes(name)) return false;
+    seen.push(name); try { localStorage.setItem(VENUE_KEY, JSON.stringify(seen)); } catch (e) { /* storage non disponibile */ }
+    return true;
   }
 
   function deliver() {
@@ -750,7 +871,10 @@
     const ride = Math.round((call.base + call.meter) * 100) / 100;
     let bonus = call.kind === "urgent" && call.rideTime <= call.deadline ? 6 :
       call.kind === "comfort" && run.collisions === call.collisionStart && call.roughTime <= 4 + 2 * (save.upgrades.comfort || 0) ? 5 :
-      call.kind === "stops" ? 7 : call.story ? hooks.story.delivered(call) : 0;
+      call.kind === "stops" ? 7 :
+      call.kind === "express" && call.rideTime <= call.deadline && run.collisions === call.collisionStart ? 6 :
+      call.kind === "group" && call.roughTime <= 6 ? 4 :
+      call.kind === "long" && run.collisions === call.collisionStart ? 8 : call.story ? hooks.story.delivered(call) : 0;
     const friend = call.dest && /^Casa di Marco/.test(call.dest.name); // l'amico Marco offre il caffè
     if (friend) bonus += 2;
     if (call.driftStyle && run.collisions === call.collisionStart) bonus += Math.min(2, Math.round(call.driftStyle * 5) / 10); // stile di guida: derapate pulite
@@ -760,6 +884,7 @@
     run.income = Math.round((run.income + total) * 100) / 100;
     run.fares++;
     changeRep(run.collisions === call.collisionStart ? 3 : 1);
+    hooks.career?.delivered({ call, total, bonus, clean: run.collisions === call.collisionStart });
     call.phase = "delivered"; call.t = 0; call.total = total; call.tip = tip; call.ride = ride;
     audio.cash();
     addRing(call.dest.x, call.dest.y, "#6fe08a", 26, 0.55);
@@ -768,12 +893,20 @@
     addPop(p.x, p.y - 26, "+" + fmtEur(total), "#7dff8a", 14, 1.7);
     if (tip >= 1) addPop(call.dest.x, call.dest.y - 34, "Mancia " + fmtEur(tip), "#ffd447", 9, 1.4);
     toast("✦ Corsa conclusa: " + fmtEur(total) + " (corsa " + fmtEur(ride) + " + mancia " + fmtEur(tip) + (bonus ? " + bonus " + fmtEur(bonus) : "") + ")", "good");
+    const vDest = venueOf(call.dest);
+    if (vDest) {
+      const talk = window.TaxiVenueTalk && window.TaxiVenueTalk[vDest.kind];
+      if (talk) toast("📍 " + vDest.name + ": " + talk.drop, "info", 5000);
+      if (venueFirstTime(vDest.name)) { toast("🍴 Nuovo locale scoperto con il taxi: " + vDest.name + "!", "good", 5000); window.TaxiCareer?.event("venue", 10); }
+    }
     if (call.dest && /Manhattan/.test(call.dest.name)) toast("🚬 Il tassista si ferma a prendere le sigarette dal Manhattan.", "info");
     if (friend) { toast("Marco: «Grazie, fratello! Il caffè lo offro io!» (+" + fmtEur(2) + ")", "good"); audio.say("Grazie fratello, il caffè lo offro io!"); }
-    if (call.kind && call.kind !== "standard") toast(bonus ? "Richiesta soddisfatta: bonus " + fmtEur(bonus) : "Bonus speciale mancato; corsa regolarmente pagata.", bonus ? "good" : "info");
+    if (call.kind && call.kind !== "standard") toast(bonus ? "Richiesta soddisfatta: bonus " + fmtEur(bonus) : "Bonus speciale mancato; corsa regolarmente pagata.", bonus ? "good" : "info", 5200);
     G.route = null; G.guidePoint = null; G.previewPickup = null; run.nextPickup = null;
     G.rivals.length = 0;
     run.nextCallAt = run.elapsed + 1.7;
+    saveCheckpoint();
+    if (run.fares === 1 && !run.practice && !run.visit) toast("💾 Il turno si salva dopo ogni corsa: puoi riprenderlo dal menu.", "info", 4500);
     if (hooks.onDelivered) hooks.onDelivered(call);
     if (run.income >= s.target && !run.targetHit) {
       run.targetHit = true;
@@ -865,18 +998,23 @@
   }
 
   // ---------------- toast / flash ----------------
-  function toast(text, cls) {
+  // La durata cresce con la lunghezza del testo; ms la forza per i messaggi importanti.
+  function toast(text, cls, ms) {
     const box = $("toasts");
     if (!box) return;
     const d = document.createElement("div");
-    d.className = "toast " + (cls || "");
+    d.className = "toast " + (cls || "") + (ms ? " imp" : "");
     d.textContent = text;
     box.appendChild(d);
-    while (box.children.length > 3) box.removeChild(box.firstChild);
+    while (box.children.length > 4) {
+      const old = [...box.children].find((c) => !c.classList.contains("imp")) || box.firstChild;
+      box.removeChild(old);
+    }
+    const dur = ms || Math.min(6500, Math.max(2800, 1800 + String(text).length * 46));
     setTimeout(() => {
       d.classList.add("out");
       setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 420);
-    }, 2600);
+    }, dur);
   }
   let flashTimer = 0;
   function flash(kind, ms) {
@@ -1436,7 +1574,7 @@
       if ((p.drifting && !p.ctlDrift) || p.speed > 150) call.roughTime = (call.roughTime || 0) + dt;
       // tassametro: sale con la distanza percorsa con il passeggero a bordo
       call.travel += p.speed * dt;
-      call.meter = (call.travel / 1000) * RATE_PER_1000;
+      call.meter = (call.travel / 1000) * RATE_PER_1000 * (call.kind === "group" ? 1.5 : 1);
       const d = Math.hypot(call.dest.x - p.x, call.dest.y - p.y);
       if (!call.moving && d < 50 && p.speed < 85) { deliver(); return; }
       if (!call.moving && d < 85 && p.speed >= 85) {
@@ -1466,7 +1604,7 @@
 
   // ---------------- ciclo di aggiornamento ----------------
   function update(dt) {
-    if (G.state === "paused" || G.state === "map") return;
+    if (G.state === "paused" || G.state === "map" || G.modal) return;
     if (G.state === "playing") {
       G.animT += dt;
       const run = G.run, p = G.player, call = G.call, s = run.shift;
@@ -1565,6 +1703,45 @@
     return elCache;
   }
 
+  // ---- pannello RICHIESTA: regola, bonus e avanzamento sempre visibili durante la corsa ----
+  const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function requestInfo(call) {
+    if (!call || !["calling", "pickup", "carrying"].includes(call.phase)) return null;
+    const run = G.run, on = call.phase === "carrying";
+    const hit = on ? run.collisions - call.collisionStart : 0;
+    const lvl = (id) => save.upgrades[id] || 0;
+    const rowT = (label, left, total) => ({ label, v: clamp(left / total, 0, 1), txt: on ? (left < 0 ? "scaduto" : fmtTime(left)) : fmtTime(total), st: !on ? "" : left < 0 ? "bad" : left < total * 0.25 ? "warn" : "ok" });
+    const rowHit = (label) => ({ label, v: hit ? 1 : 0, txt: hit ? hit + (hit === 1 ? " urto" : " urti") : "nessuno", st: !on ? "" : hit ? "bad" : "ok" });
+    const rowRough = (label, lim) => { const r = on ? call.roughTime || 0 : 0; return { label, v: clamp(r / lim, 0, 1), txt: Math.floor(r) + "/" + lim + " s", st: !on ? "" : r >= lim ? "bad" : r > lim * 0.6 ? "warn" : "ok" }; };
+    const info = { icon: "🚕", title: "Corsa standard", bonus: "", rule: "Porta il cliente a destinazione: la mancia scende col passare del tempo.", rows: [], who: "", say: "" };
+    if (call.who) { info.who = call.who[0] + (call.mood ? " · " + call.mood.id : ""); info.say = call.who[1]; }
+    const k = call.kind, left = call.deadline - (call.rideTime || 0);
+    if (call.story && hooks.story && hooks.story.info) { const si = hooks.story.info(call, on); if (si) Object.assign(info, si); }
+    else if (k === "urgent") Object.assign(info, { icon: "⏱", title: "Urgente", bonus: "+€ 6", rule: "Arriva a destinazione entro il tempo indicato.", rows: [rowT("Tempo", left, call.deadline)] });
+    else if (k === "comfort") Object.assign(info, { icon: "☕", title: "Guida tranquilla", bonus: "+€ 5", rule: "Niente urti, niente derapate né velocità eccessive.", rows: [rowRough("Guida brusca", 4 + 2 * lvl("comfort")), rowHit("Urti")] });
+    else if (k === "stops") Object.assign(info, { icon: "🛍", title: "Commissioni", bonus: "+€ 7", rule: "Fai tutte le tappe, nell'ordine.", rows: [{ label: "Tappa " + (call.leg + 1) + "/" + call.stops.length, v: call.leg / call.stops.length, txt: on ? call.dest.name : "—", st: on ? "ok" : "" }] });
+    else if (k === "express") Object.assign(info, { icon: "📦", title: "Consegna express", bonus: "+€ 6", rule: "Pacco fragile: arriva in tempo e senza urti.", rows: [rowT("Tempo", left, call.deadline), rowHit("Urti")] });
+    else if (k === "group") Object.assign(info, { icon: "🎉", title: "Comitiva", bonus: "+€ 4", rule: "4 amici, tassametro ×1,5. Niente guida brusca: soffrono il mal d'auto.", rows: [rowRough("Guida brusca", 6)] });
+    else if (k === "long") Object.assign(info, { icon: "🧭", title: "Tratta lunga", bonus: "+€ 8", rule: "Viaggio lungo: arriva senza urti.", rows: [rowHit("Urti"), { label: "Distanza", v: 0, txt: on ? fmtDist(Math.hypot(call.dest.x - G.player.x, call.dest.y - G.player.y)) : "—", st: "" }] });
+    return info;
+  }
+  let rqHtml = "", rqT = 0;
+  function renderRequest(call) {
+    const el = $("request");
+    if (!el) return;
+    const now = performance.now();
+    if (now - rqT < 110) return;
+    rqT = now;
+    const info = requestInfo(call);
+    if (!info) { if (rqHtml) { rqHtml = ""; el.classList.add("hidden"); } return; }
+    let h = "<div class='rq-head'><span>" + info.icon + " " + escH(info.title) + "</span>" + (info.bonus ? "<b>" + escH(info.bonus) + "</b>" : "") + "</div>";
+    if (info.who) h += "<div class='rq-who'>👤 " + escH(info.who) + "</div>";
+    if (info.rule) h += "<div class='rq-rule'>" + escH(info.rule) + "</div>";
+    for (const r of info.rows || []) h += "<div class='rq-row " + (r.st || "") + "'><span>" + escH(r.label) + "</span><div class='rq-bar'><i style='width:" + Math.round(r.v * 100) + "%'></i></div><em>" + escH(r.txt) + "</em></div>";
+    if (info.say) h += "<div class='rq-say'>«" + escH(info.say) + "»</div>";
+    if (h !== rqHtml) { rqHtml = h; el.innerHTML = h; el.classList.remove("hidden"); }
+  }
+
   function updateHUD() {
     const run = G.run; if (!run) return;
     const u = ui(), call = G.call, s = run.shift, p = G.player;
@@ -1627,10 +1804,7 @@
         infoCls = true;
       }
     }
-    if (call && ["calling", "pickup", "carrying"].includes(call.phase) && call.kind && call.kind !== "standard") {
-      rivals = missionText(call) + (rivals ? " · " + rivals : "");
-      infoCls = true;
-    }
+    renderRequest(call);
     const eventLabel = $("city-event");
     if (eventLabel) eventLabel.textContent = G.cityEvent ? G.cityEvent.label + " · " + G.cityEvent.loc.name +
       " · " + (cityBusy(p.x, p.y) ? "ZONA AFFOLLATA" : fmtDist(Math.hypot(p.x-G.cityEvent.loc.x,p.y-G.cityEvent.loc.y))) : "";
@@ -1796,6 +1970,7 @@
     get state() { return G.state; },
     get run() { return G.run; },
     get save() { return save; },
+    checkpointInfo, resumeCheckpoint, clearCheckpoint,
     get onFoot() { return G.onFoot; },
     _debug: { G, input, M, R, startCall, deliver, pickUp, endShift, fineZTL, updateHUD, choosePickupLoc, chooseDestLoc, recomputeRoute },
   };

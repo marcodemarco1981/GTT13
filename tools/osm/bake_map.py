@@ -17,17 +17,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "js", "mapdata.js")
 
-LON0, LON1 = 13.196, 13.252
-LAT0, LAT1 = 46.052, 46.084
-LATMID = (LAT0 + LAT1) / 2
+LON0, LON1 = 13.172, 13.272   # ampliata verso ovest (era 13.196) e verso est (era 13.252)
+LAT0, LAT1 = 46.010, 46.092   # ampliata verso sud (era 46.052, fino alla Tangenziale Sud) e verso nord (era 46.084)
+ORG_LON, ORG_LAT = 13.196, 46.084  # origine storica (0,0): ovest e nord hanno coordinate negative
+LATMID = (46.052 + 46.084) / 2  # fisso: la scala non cambia, le coordinate esistenti restano valide
 PXM = 3.0  # px di gioco per metro reale
 M_PER_DEG_LAT = 110540.0
 M_PER_DEG_LON = 111320.0 * math.cos(math.radians(LATMID))
+X0 = int(round((LON0 - ORG_LON) * M_PER_DEG_LON * PXM))
+Y0 = int(round((ORG_LAT - LAT1) * M_PER_DEG_LAT * PXM))
 W = int(round((LON1 - LON0) * M_PER_DEG_LON * PXM))
 H = int(round((LAT1 - LAT0) * M_PER_DEG_LAT * PXM))
 
 def px(lon, lat):
-    return ((lon - LON0) * M_PER_DEG_LON * PXM, (LAT1 - lat) * M_PER_DEG_LAT * PXM)
+    return ((lon - ORG_LON) * M_PER_DEG_LON * PXM, (ORG_LAT - lat) * M_PER_DEG_LAT * PXM)
 
 WIDTH = {
     "trunk": 42, "trunk_link": 22, "primary": 36, "primary_link": 20,
@@ -127,6 +130,25 @@ LOCATIONS = [
     ("Stadio Friuli", 46.08140, 13.19974),
     ("Piazzale Paolo Diacono", 46.07032, 13.22879),
     ("Giardino Loris Fortuna", 46.06767, 13.23585),
+    # luoghi nelle zone aggiunte (est e sud), in coda per non cambiare l'ordine dei precedenti
+    ("Centro Commerciale Panorama", 46.05198, 13.24587),
+    ("Bowling 71", 46.04861, 13.24921),
+    ("Chiesa di San Pio X", 46.05170, 13.25024),
+    ("Campo Sportivo San Gottardo", 46.06751, 13.25931),
+    ("Carabinieri Udine Est", 46.07595, 13.26089),
+    ("Centro Sportivo Pellegrini", 46.07830, 13.26274),
+    ("Parco degli Alpini", 46.07655, 13.26807),
+    ("Eurospar Udine Est", 46.07677, 13.27152),
+    ("Laipacco", 46.06040, 13.26800),
+    ("San Osvaldo", 46.04474, 13.22046),
+    ("Motorizzazione Civile", 46.04721, 13.21405),
+    ("Piscina Swim", 46.04405, 13.19997),
+    ("Città Fiera", 46.08560, 13.18050),
+    ("Pizzeria Al Quadrifoglio", 46.06518, 13.24272),
+    ("Pizzeria da Mario", 46.0436256, 13.2547015),
+    ("Bar Tabaccheria Manhattan", 46.0532316, 13.2467589),
+    ("Casa di Marco · Via Lauzacco 11", 46.0425466, 13.2558565),
+    ("Tennis Città di Udine", 46.0841, 13.2404),  # Paderno, complesso "Carlo de Braida"
 ]
 
 ZTL_LATLON = [
@@ -247,7 +269,7 @@ def main():
         if poly_area(sp) < 70:
             continue
         cx = sum(p[0] for p in sp) / len(sp); cy = sum(p[1] for p in sp) / len(sp)
-        if not (0 <= cx <= W and 0 <= cy <= H):
+        if not (X0 <= cx <= X0 + W and Y0 <= cy <= Y0 + H):
             continue
         # restringi leggermente gli edifici (5%): allarga le strade strette del centro storico
         # e rende la guida arcade più fluida senza cambiare l'aspetto dei palazzi
@@ -277,13 +299,20 @@ def main():
                 for gy in range(y0 + 18, y1 - 10, step):
                     for gx in range(x0 + 18, x1 - 10, step):
                         tx = gx + rng.randint(-14, 14); ty = gy + rng.randint(-14, 14)
-                        if point_in_poly(tx, ty, sp) and len(trees) < 1800:
+                        if point_in_poly(tx, ty, sp) and len(trees) < 3500:
                             trees.append((tx, ty, rng.randrange(3)))
     for wt in d["waters"]:
         pts = simplify([px(lon, lat) for lon, lat in wt["pts"]], 1.6)
         sp = [(int(round(x)), int(round(y))) for x, y in pts]
         if len(sp) >= 3:
             waters_out.append({"p": [v for p in sp for v in p]})
+
+    waterways_out = []
+    for ww in d.get("waterways", []):
+        pts = simplify([px(lon, lat) for lon, lat in ww["pts"]], 2.5)
+        sp = [(int(round(x)), int(round(y))) for x, y in pts]
+        if len(sp) >= 2:
+            waterways_out.append([ww["name"], ww["kind"], [v for p in sp for v in p]])
 
     # ---------- rotonde ----------
     rbways = [r for r in d["roads"] if r.get("junction") == "roundabout"]
@@ -306,7 +335,7 @@ def main():
         rad = max(9, min(26, min(w, h) * 0.30))
         if c["n"] >= 2 and w < 190 and h < 190:
             roundabouts.append([int(c["cx"]), int(c["cy"]), int(rad)])
-            if len(trees) < 1850:
+            if len(trees) < 3550:
                 trees.append((int(c["cx"]), int(c["cy"]), 0))
     # alberi anche nelle piazze alberate note (Piazzale Osoppo, Giardino Loris Fortuna, ecc.)
     extra_trees = [
@@ -334,7 +363,7 @@ def main():
                             near_road = True; break
                 if near_road:
                     break
-            if not near_road and len(trees) < 1950:
+            if not near_road and len(trees) < 3650:
                 trees.append((tx, ty, rng.randrange(3)))
 
     # ---------- luoghi ----------
@@ -369,11 +398,12 @@ def main():
 
     data = {
         "attribution": "Mappa: © OpenStreetMap contributors (ODbL) — dati rielaborati e stilizzati per il gioco",
-        "world": {"w": W, "h": H, "pxPerMeter": PXM, "lon0": LON0, "lat0": LAT0, "lon1": LON1, "lat1": LAT1},
+        "world": {"x0": X0, "y0": Y0, "w": W, "h": H, "pxPerMeter": PXM, "lon0": LON0, "lat0": LAT0, "lon1": LON1, "lat1": LAT1},
         "roads": [[r["n"], r["c"], r["w"], r["o"], r["p"]] for r in roads_out],
         "buildings": [[b["k"], b["s"], b["p"]] for b in bld_out],
         "parks": [[p["k"], p["p"]] for p in parks_out],
         "waters": [w["p"] for w in waters_out],
+        "waterways": waterways_out,
         "trees": trees,
         "roundabouts": roundabouts,
         "ztl": [[int(round(x)), int(round(y))] for x, y in ztl_poly],

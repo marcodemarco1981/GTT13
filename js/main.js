@@ -15,10 +15,10 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const screens = {
-    menu: $("screen-menu"), shifts: $("screen-shifts"), garage: $("screen-garage"), help: $("screen-help"),
+    menu: $("screen-menu"), shifts: $("screen-shifts"), garage: $("screen-garage"), help: $("screen-help"), career: $("screen-career"),
     pause: $("screen-pause"), map: $("screen-map"), end: $("screen-end"),
   };
-  const allOverlays = ["shifts", "garage", "help", "pause", "map", "end"];
+  const allOverlays = ["shifts", "garage", "career", "help", "pause", "map", "end"];
   let menuPanel = null;
 
   function hideAllOverlays() {
@@ -27,15 +27,16 @@
     menuPanel = null;
   }
   function openMenuPanel(name) {
-    for (const k of ["shifts", "garage", "help"]) screens[k].classList.add("hidden");
+    for (const k of ["shifts", "garage", "career", "help"]) screens[k].classList.add("hidden");
     menuPanel = name;
     screens[name].classList.remove("hidden");
     if (name === "shifts") renderShifts();
     if (name === "garage") renderGarage();
+    if (name === "career") renderCareer();
     T.audio.click();
   }
   function closeMenuPanel() {
-    for (const k of ["shifts", "garage", "help"]) screens[k].classList.add("hidden");
+    for (const k of ["shifts", "garage", "career", "help"]) screens[k].classList.add("hidden");
     menuPanel = null;
   }
 
@@ -69,12 +70,18 @@
   function refreshMenu() {
     const save = T.save;
     const playable = T.SHIFTS[Math.min(save.unlocked, T.SHIFTS.length) - 1];
+    const rs = $("btn-resume"), cp = T.checkpointInfo();
+    if (rs) {
+      rs.classList.toggle("hidden", !cp);
+      if (cp) { rs.textContent = "RIPRENDI TURNO"; rs.title = cp.shiftName + " · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · € " + Math.round(cp.income) + " · " + fmtTime(cp.timeLeft) + " rimasti"; }
+    }
     const btn = $("btn-play");
     if (btn) btn.textContent = save.unlocked > 1 ? "GIOCA · " + playable.name.toUpperCase() : "GIOCA";
     const box = $("menu-save");
     if (box) {
       const best = Math.max(0, ...Object.values(save.bests || {}));
-      let txt = "Crediti officina: <b>" + fmtEur(save.credits) + "</b> · Turni sbloccati: <b>" + save.unlocked + "/" + T.SHIFTS.length + "</b> · Consegne: <b>" + save.totalFares + "</b>";
+      const cv = window.TaxiCareer ? window.TaxiCareer.view() : null;
+      let txt = (cp ? "Turno salvato: <b>" + esc(cp.shiftName) + "</b> · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · " + fmtEur0(cp.income) + " · " + fmtTime(cp.timeLeft) + " rimasti · " : "") + (cv ? "Grado: <b>" + esc(cv.rank) + "</b> · " : "") + "Crediti officina: <b>" + fmtEur(save.credits) + "</b> · Turni sbloccati: <b>" + save.unlocked + "/" + T.SHIFTS.length + "</b> · Consegne: <b>" + save.totalFares + "</b>";
       if (best > 0) txt += " · Record: <b>" + fmtEur(best) + "</b>";
       box.innerHTML = txt;
     }
@@ -125,6 +132,27 @@
       }
       box.appendChild(card);
     });
+  }
+
+  // ---------------- carriera ----------------
+  function renderCareer() {
+    const box = $("career-content"), C = window.TaxiCareer;
+    if (!box || !C) return;
+    const v = C.view();
+    let h = "<div class='car-top'><div><div class='car-lv'>GRADO " + v.level + "/" + v.ranks.length + "</div><div class='car-rank'>" + esc(v.rank) + "</div></div>" +
+      "<div class='car-xp'><div class='car-bar'><i style='width:" + v.pct + "%'></i></div><div class='car-xpt'>" +
+      (v.next ? v.xp + " / " + v.next.xp + " XP · prossimo: <b>" + esc(v.next.name) + "</b><br>Sblocca: " + esc(v.next.unlock) : v.xp + " XP · hai raggiunto il grado più alto!") + "</div></div></div>";
+    h += "<h3 class='car-h'>Gradi e sblocchi</h3><div class='car-ranks'>";
+    v.ranks.forEach((r, i) => {
+      h += "<div class='car-r" + (r.got ? " got" : "") + "'><b>" + (r.got ? "✓ " : "🔒 ") + (i + 1) + ". " + esc(r.name) + "</b><span>" + r.xp + " XP</span><em>" + esc(r.unlock) + (r.reward ? " · +€ " + r.reward + " crediti" : "") + "</em></div>";
+    });
+    h += "</div><h3 class='car-h'>Obiettivi (" + v.awards.filter((a) => a.done).length + "/" + v.awards.length + ")</h3><div class='car-awards'>";
+    for (const a of v.awards) {
+      h += "<div class='car-a" + (a.done ? " done" : "") + "'><b>" + (a.done ? "🏅 " : "") + esc(a.name) + "</b><span>" + esc(a.desc) + "</span>" +
+        "<div class='car-ab'><i style='width:" + Math.round(a.now / a.goal * 100) + "%'></i></div><em>" + (a.done ? "Completato" : a.now + " / " + a.goal) + " · premio € " + a.reward + "</em></div>";
+    }
+    h += "</div><p class='garage-note'>Ogni corsa, turno e missione dà XP. Salendo di grado sblocchi nuovi tipi di corsa, premi in crediti e mance più ricche.</p>";
+    box.innerHTML = h;
   }
 
   // ---------------- officina ----------------
@@ -192,6 +220,14 @@
   }
 
   // ---------------- fine turno ----------------
+  function careerNotes(r) {
+    const c = r.career;
+    if (!c) return "";
+    let h = "<div class='end-unlock'>⭐ <b>+" + c.xpGained + " XP</b> · " + esc(c.rank) + " (grado " + c.level + ")</div>";
+    for (const k of c.ranks) h += "<div class='end-unlock'>🎖 Nuovo grado: <b>" + esc(k.name) + "</b> · " + esc(k.unlock) + (k.reward ? " · +€ " + k.reward + " crediti" : "") + "</div>";
+    for (const a of c.awards) h += "<div class='end-unlock'>🏅 Obiettivo: <b>" + esc(a.name) + "</b> · +€ " + a.reward + " crediti</div>";
+    return h;
+  }
   function renderEnd(r) {
     const box = $("end-content");
     if (!box) return;
@@ -217,19 +253,23 @@
     } else {
       notes += "<div class='end-unlock' style='background:rgba(138,47,42,.2);border-color:#8a2f2a;color:#ffd9d5'>Mancavano <b>" + fmtEur(Math.max(0, r.target - r.income)) + "</b> all'obiettivo. Crediti di consolazione: <b>+" + fmtEur0(r.creditsGained) + "</b>" + (r.isBest ? " · nuovo record personale" : "") + "</div>";
     }
+    const cp = !r.win ? r.checkpoint : null;
+    if (cp) notes += "<div class='end-unlock'>💾 Puoi riprendere dall'ultima corsa conclusa: <b>" + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + "</b>, <b>" + fmtEur0(cp.income) + "</b> incassati, <b>" + fmtTime(cp.timeLeft) + "</b> rimasti.</div>";
     const showNext = r.win && r.nextShiftId && r.nextUnlocked;
     box.innerHTML =
       "<h2 class='end-title " + (r.win ? "ok" : "fail") + "'>" + (r.win ? "TURNO COMPLETATO!" : "TURNO NON RIUSCITO") + "</h2>" +
       "<p class='end-sub'>" + esc(r.shiftName) + " · tempo rimasto " + fmtTime(r.timeLeft) + "</p>" +
       "<div class='end-big'>" + (r.win ? "+ " : "") + fmtEur(r.net) + " <span style='font-size:.45em;color:#cdb896'>netti</span></div>" +
       "<div class='end-grid'>" + grid + "</div>" +
-      notes +
+      notes + careerNotes(r) +
       "<div class='end-buttons'>" +
       (showNext ? "<button type='button' class='btn btn-primary' id='end-next'>PROSSIMO TURNO</button>" : "") +
-      "<button type='button' class='btn" + (showNext ? "" : " btn-primary") + "' id='end-retry'>RIGIOCA</button>" +
+      (cp ? "<button type='button' class='btn btn-primary' id='end-resume'>RIPRENDI DALL'ULTIMA CORSA</button>" : "") +
+      "<button type='button' class='btn" + (showNext || cp ? "" : " btn-primary") + "' id='end-retry'>RIGIOCA DA CAPO</button>" +
       "<button type='button' class='btn' id='end-shifts'>TURNI</button>" +
       "<button type='button' class='btn' id='end-menu'>MENU</button>" +
       "</div>";
+    const resume = $("end-resume"); if (resume) resume.addEventListener("click", () => { T.ensureAudio(); T.resumeCheckpoint(); });
     const retry = $("end-retry"); if (retry) retry.addEventListener("click", () => { T.ensureAudio(); T.startShift(r.shiftId); });
     const next = $("end-next"); if (next) next.addEventListener("click", () => { T.ensureAudio(); T.startShift(r.nextShiftId); });
     const menu = $("end-menu"); if (menu) menu.addEventListener("click", () => { T.audio.click(); T.quitToMenu(); });
@@ -244,6 +284,7 @@
   // ---------------- pulsanti statici ----------------
   function wire() {
     const on = (id, fn) => { const b = $(id); if (b) b.addEventListener("click", fn); };
+    on("btn-resume", () => { T.ensureAudio(); T.audio.click(); T.resumeCheckpoint(); });
     on("btn-play", () => {
       T.ensureAudio(); T.audio.click();
       const save = T.save;
@@ -252,6 +293,7 @@
     });
     on("btn-shifts", () => openMenuPanel("shifts"));
     on("btn-garage", () => openMenuPanel("garage"));
+    on("btn-career", () => openMenuPanel("career"));
     on("btn-help", () => openMenuPanel("help"));
     on("btn-mute", () => { T.ensureAudio(); T.toggleMute(); renderMute(); if (!T.save.muted) T.audio.click(); });
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { T.audio.click(); closeMenuPanel(); }));

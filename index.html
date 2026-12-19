@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <title>TAXI UDINE — Turni in città</title>
-  <link rel="stylesheet" href="css/style.css?v=8d-31">
+  <link rel="stylesheet" href="css/style.css?v=8d-39">
   <script type="importmap">
     { "imports": { "three": "./js/vendor/three/three.module.js" } }
   </script>
@@ -22,6 +22,7 @@
     <!-- ===================== HUD DI GIOCO ===================== -->
     <div id="hud" class="hidden" aria-live="off">
       <div id="city-event" class="city-event"></div>
+      <div id="hud-leftcol">
       <div id="hud-left" class="panel meter-panel">
         <div class="meter-top">
           <span class="meter-label">TASSAMETRO</span>
@@ -40,6 +41,8 @@
           <span id="fines-total">- € 0,00 multe</span>
           <span id="rep" title="Reputazione: modifica le mance">★ 50</span>
         </div>
+      </div>
+      <div id="request" class="panel request hidden" aria-live="off"></div>
       </div>
 
       <div id="hud-right">
@@ -96,9 +99,11 @@
           <h1 class="sr-only">GTT · Tassista a Udine</h1>
           <img class="menu-logo" src="icons/menu-logo.png" alt="GTT · Tassista a Udine" draggable="false">
           <div class="menu-buttons">
+            <button id="btn-resume" class="btn hidden">RIPRENDI TURNO</button>
             <button id="btn-play" class="btn btn-primary">GIOCA</button>
             <button id="btn-shifts" class="btn">TURNI</button>
             <button id="btn-garage" class="btn">OFFICINA</button>
+            <button id="btn-career" class="btn">CARRIERA</button>
             <button id="btn-help" class="btn">COME SI GIOCA</button>
           </div>
           <div id="menu-save" class="menu-save"></div>
@@ -217,6 +222,17 @@
         </div>
       </section>
 
+      <!-- CARRIERA -->
+      <section id="screen-career" class="screen hidden">
+        <div class="overlay-card">
+          <div class="overlay-head">
+            <h2>CARRIERA DEL TASSISTA</h2>
+            <button class="btn btn-small btn-close" data-close="career">INDIETRO</button>
+          </div>
+          <div id="career-content"></div>
+        </div>
+      </section>
+
       <!-- FINE TURNO -->
       <section id="screen-end" class="screen hidden">
         <div class="overlay-card medium-card">
@@ -227,20 +243,23 @@
     </div>
   </div>
 
-  <script src="js/mapdata.js?v=11"></script>
+  <script src="js/mapdata.js?v=12"></script>
   <script src="js/audio.js?v=11"></script>
   <script src="js/furniture.js?v=4"></script>
   <script src="js/levels.js?v=4"></script>
   <script src="js/rail.js?v=5"></script>
-  <script src="js/heights.js?v=5"></script>
+  <script src="js/heights.js?v=6"></script>
   <script src="js/terrain.js?v=2"></script>
   <script src="js/map.js?v=5"></script>
   <script src="js/render.js?v=8"></script>
-  <script src="js/game.js?v=38"></script>
-  <script src="js/story.js?v=4"></script>
-  <script src="js/main.js?v=5"></script>
+  <script src="js/venues.js?v=1"></script>
+  <script src="js/game.js?v=44"></script>
+  <script src="js/story.js?v=9"></script>
+  <script src="js/career.js?v=3"></script>
+  <script src="js/padel.js?v=6"></script>
+  <script src="js/main.js?v=9"></script>
   <script src="js/touch.js?v=4"></script>
-  <script src="js/view-switch.js?v=103"></script>
+  <script src="js/view-switch.js?v=117"></script>
   <script>
   // Parallasse leggera della locandina del menu (solo con mouse, non su touch né con "riduci movimento")
   (function () {
