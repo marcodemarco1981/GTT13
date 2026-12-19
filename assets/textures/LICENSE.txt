@@ -1,0 +1,18 @@
+Texture fotografiche di Poly Haven — CC0 1.0 Universal
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Superfici Ultra (sottocartella ultra/):
+  asfalto   https://polyhaven.com/a/asphalt_02
+  lastre    https://polyhaven.com/a/concrete_pavement
+  porfido   https://polyhaven.com/a/cobblestone_floor_05
+  intonaco  https://polyhaven.com/a/white_plaster_02
+
+Mappe diffuse 2K ribilanciate per i colori della città, normali OpenGL 2K
+e rugosità 1K ricompresse in JPEG. La maschera vernice.jpg è derivata
+dalla luminanza di asphalt_02. Il porfido è una resa stilizzata del selciato.
+
+Rilievi 1K già presenti:
+  https://polyhaven.com/a/clay_plaster
+  https://polyhaven.com/a/beige_wall_001
+  https://polyhaven.com/a/clay_roof_tiles_02

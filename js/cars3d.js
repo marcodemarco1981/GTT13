@@ -1,11 +1,12 @@
 // ============================================================
-// AUTO (modelli CC0 di mint.gg): un pezzo unico con texture, ruote fisse.
+// AUTO (modelli CC0 di mint.gg): scocca unica, cerchi animati sul taxi Ultra.
 // Versione completa da vicino, versione semplificata (colori per vertice)
 // da lontano e per le auto in sosta. Il muso dei modelli guarda +z.
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
+import { detailTaxi } from "./autoUltra.js";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
@@ -18,6 +19,49 @@ const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 2
 export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car"];
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
 export const carPaints = [carMaterial];
+let ultra = false, details = null, makeDetails = null;
+const lightLevel = { value: 0 };
+// Solo sulle auto vicine: usa posizione e colore delle lenti della texture originale.
+function trafficFinish(material, length) {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = function(shader, renderer) {
+    compile.call(this,shader,renderer);
+    if (!this.defines.GTT_TRAFFIC) return;
+    shader.uniforms.uCarLights = lightLevel;
+    shader.vertexShader = "varying vec3 vVehicle;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+      `#include <begin_vertex>\nvVehicle = position / ${length.toFixed(1)};`);
+    shader.fragmentShader = "varying vec3 vVehicle; uniform float uCarLights;\n" + shader.fragmentShader.replace(
+      "#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+      float topGlass = smoothstep(.20,.245,vVehicle.y) * (1.-smoothstep(.06,.22,dot(diffuseColor.rgb,vec3(.333))));
+      float rubber = 1.-smoothstep(.065,.14,vVehicle.y);
+      roughnessFactor = mix(mix(clamp(roughnessFactor,.18,.38),.105,topGlass),.72,rubber);
+      metalnessFactor = mix(.29,.12,topGlass)*(1.-rubber);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.46,.59,.72),topGlass);
+      float edge = smoothstep(.38,.435,abs(vVehicle.z))*smoothstep(.075,.112,abs(vVehicle.x));
+      float band = edge * (1.-smoothstep(.015,.039,abs(vVehicle.y-.168)));
+      vec3 rgb = diffuseColor.rgb;
+      if(vVehicle.z<0.) totalEmissiveRadiance += vec3(1.,.026,.012)*band*smoothstep(.04,.22,rgb.r-rgb.g)*(.2+uCarLights);
+      else totalEmissiveRadiance += vec3(1.,.94,.83)*band*smoothstep(.29,.68,min(rgb.g,rgb.b))*uCarLights*1.35;`);
+  };
+  material.customProgramCacheKey = () => key + ":traffic:" + length;
+  material.userData.traffic = true;
+  if (ultra) material.defines.GTT_TRAFFIC = 1;
+}
+export function setCarQuality(enabled) {
+  ultra = enabled;
+  if (enabled && makeDetails && !details) details = makeDetails();
+  details?.enable(enabled);
+  for (const mat of carPaints) if (mat.userData.traffic) {
+    if (enabled) mat.defines.GTT_TRAFFIC = 1;
+    else delete mat.defines.GTT_TRAFFIC;
+    mat.needsUpdate = true;
+  }
+}
+export function updateCarLights(roll, night, rain, brake, reverse) {
+  lightLevel.value = night ? 1 : rain * .8;
+  details?.frame(roll,night,rain,brake,reverse);
+}
 const loader = new GLTFLoader(), cars = new Map(), pending = [];
 
 // Riduce le texture per non riempire la memoria video (soprattutto sul telefono).
@@ -77,6 +121,7 @@ async function load(name, base) {
   const size = name === HERO ? 1024 : MOBILE ? 256 : 512;
   for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) shrink(material[key], size);
   const length = LENGTH[name] || 22;
+  if (!MOBILE) trafficFinish(material, length);
   cars.set(name, { geometry, material, low: simplify(geometry, material.map.image, length / (MOBILE ? 30 : 36)), length });
   carPaints.push(material);
 }
@@ -87,6 +132,8 @@ function paintable(material, geometry, length) {
   const tint = { value: new THREE.Color("#ffffff") };
   const wheels = { value: new THREE.Vector4(ends[0] / (n[0] || 1), ends[1] / (n[1] || 1), length * 0.072, length * 0.062) };
   const copy = material.clone();
+  delete copy.userData.traffic;
+  delete copy.defines.GTT_TRAFFIC;
   copy.onBeforeCompile = shader => {
     shader.uniforms.uTint = tint; shader.uniforms.uWheels = wheels;
     shader.vertexShader = "varying vec3 vCar;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vCar = position;");
@@ -124,6 +171,7 @@ function put({ group, kind, color, hide, variant }) {
   if (kind === "taxi") {
     if (!tinted.has(name)) {
       const p = paintable(car.material, car.geometry, car.length);
+      if (!MOBILE) trafficFinish(p.material, car.length);
       p.tint.set("#2f6fd6");
       const geo = car.low.clone(), colors = geo.getAttribute("color"), blue = new THREE.Color("#2f6fd6");
       for (let i = 0; i < colors.count; i++) {
@@ -236,6 +284,7 @@ export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTe
   const ray = new THREE.Raycaster();
   const hit = (from, dir) => { ray.set(new THREE.Vector3(...from), new THREE.Vector3(...dir)); return ray.intersectObject(probe)[0]?.point; };
   const roof = hit([-1.5, 40, 0], [0, -1, 0]).y;
+  const doors = new Set();
   const add = (geometry, material, x, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); holder.add(m); return m; };
   add(new THREE.BoxGeometry(2.4, 0.35, 1.7), trim, -1.5, roof + 0.1, 0);
   add(new THREE.BoxGeometry(2.1, 1.1, 1.4), amberMat, -1.5, roof + 0.8, 0);
@@ -243,9 +292,13 @@ export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTe
     const word = add(new THREE.PlaneGeometry(2.0, 0.75), new THREE.MeshBasicMaterial({ map: signTex }), -1.5, roof + 0.8, s * 0.71);
     const side = hit([-1.5, roof * 0.46, s * 30], [0, 0, -s]);
     const door = add(new THREE.PlaneGeometry(4.0, 1.25), new THREE.MeshBasicMaterial({ map: doorTex, transparent: true }), -1.5, roof * 0.46, side.z + s * 0.08);
+    doors.add(door);
     if (s < 0) word.rotation.y = door.rotation.y = Math.PI;
     const tail = hit([-40, roof * 0.55, s * 2.5], [1, 0, 0]);
     if (tail) add(new THREE.BoxGeometry(0.16, 0.32, 1.0), brakeMat, tail.x + 0.02, tail.y, tail.z);
   }
+  const originals = holder.children.filter(o => o !== body && !doors.has(o));
+  makeDetails = () => detailTaxi(holder, body, originals);
+  setCarQuality(ultra);
   return { holder, tint: paint.tint };
 }

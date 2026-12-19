@@ -194,6 +194,35 @@ Aggiungendo `&q=high`, `&q=medium` o `&q=low` a `?view=3d` il profilo parte forz
 manuale. In pausa (`P` / `Esc`) il selettore **QUALITÀ 3D** permette di scegliere `AUTO`, `ALTA`,
 `MEDIA` o `BASSA` in qualsiasi momento; `AUTO` riporta al profilo adatto al dispositivo.
 
+**Avvio Mac**: doppio clic su `Avvia GTT Ultra.command` (richiede Python 3).
+Se il server è già attivo, viene riutilizzato. Altrimenti lascia aperto il
+Terminale durante la partita e premi Ctrl+C alla fine. Funziona senza Internet.
+
+**Ultra (Mac e desktop)**: apri [GTT in Ultra](http://127.0.0.1:8791/index.html?view=3d&q=ultra)
+oppure scegli `P` → **QUALITÀ 3D** → **ULTRA**. Richiede WebGL 2 con render target HDR
+e texture da 4096. Il profilo è manuale e non viene selezionato da AUTO o sui dispositivi touch.
+Usa ombre 4096, occlusione ambientale GTAO a metà risoluzione, raggi solari in spazio schermo,
+luce calda del mattino, tramonto nell'Ora di Punta e fari più intensi di notte.
+Su Retina la risoluzione interna si adatta agli FPS fino a 7,2 megapixel, con FXAA senza MSAA.
+I moduli GTAO e Poisson Denoise sono inclusi nella copia locale di Three.js r187 (MIT).
+
+**Superfici Ultra**: asfalto fessurato e rappezzato, vernice consumata, lastre dei
+marciapiedi, selciato del centro e intonaci usano materiali fotografici locali
+(colore e normali 2K, rugosità 1K; fonti CC0 in `assets/textures/LICENSE.txt`).
+Il bagnato modifica anche la rugosità delle lastre e delle strisce. Le finestre
+hanno telai e tende, le persiane hanno lamelle. I marciapiedi rialzati lungo
+i cordoli sono un dettaglio visivo che non cambia la guida.
+I 13 file aggiuntivi (~14 MB) sono richiesti solo in Ultra. Su HTTPS la cache
+li memorizza al primo utilizzo; se mancano, restano le superfici di base.
+
+**Veicoli Ultra**: la berlina del giocatore mantiene la tinta del garage e aggiunge
+vernice trasparente lucida, vetri fumé, insegna fronte/retro, targhe e fasce a scacchi.
+I cerchi ruotano in base alla velocità longitudinale; le gomme del modello originale
+restano integrate nella scocca. Stop e luci di retromarcia rispondono ai comandi.
+I fari delle auto vicine reagiscono alla notte e alla pioggia. I riflessi usano
+la mappa del cielo già presente. I dettagli sono generati localmente, senza
+scaricare modelli aggiuntivi.
+
 **Contatore prestazioni**: premi `F3` (oppure apri `?view=3d&fps=1`) per vedere FPS, profilo attivo,
 draw call e triangoli del frame. Da console sono disponibili `taxi3d.quality`, `taxi3d.qualityMode`,
 `taxi3d.autoQuality`, `taxi3d.fps`, `taxi3d.gpu`, `taxi3d.setQuality("high" | "medium" | "low")` e

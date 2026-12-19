@@ -5,6 +5,8 @@ import { RenderPass } from "./vendor/three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "./vendor/three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
+import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
+import { createSurfaces } from "./surfaces3d.js?v=1";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=3";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=4";
@@ -17,11 +19,13 @@ import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=23";
 import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=18";
-import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady } from "./cars3d.js?v=5";
+import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights } from "./cars3d.js?v=6";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
-// Profilo grafico: automatico in base alla GPU, forzabile con ?q=high|medium|low.
+// Ultra è esplicito: AUTO non aumenta il carico dei dispositivi esistenti.
 const QUALITY_SETTINGS = {
+  ultra:  { pixelRatio: Math.min(devicePixelRatio, 2), shadow: 4096, shadowRange: 440, samples: 0, maxPixels: 7.2e6, post: true, bloom: 0.88, grain: 0.019,
+            rain: 4200, splash: 380, reflScale: 0.5, reflEvery: 2, ripples: 1 },
   high:   { pixelRatio: Math.min(devicePixelRatio, 1.75), shadow: 2048, shadowRange: 470, samples: 2, maxPixels: 4.2e6, post: true, bloom: 1.0, grain: 0.055,
             rain: 4200, splash: 380, reflScale: 0.5, reflEvery: 2, ripples: 1 },
   medium: { pixelRatio: Math.min(devicePixelRatio, 1.25), shadow: 1024, shadowRange: 560, samples: 2, maxPixels: 2.6e6, post: true, bloom: 0.8, grain: 0.04,
@@ -33,6 +37,9 @@ const QUALITY_SETTINGS = {
 const MOBILE = !!window.TAXI_TOUCH;
 if (MOBILE) Object.assign(QUALITY_SETTINGS.low, { pixelRatio: Math.min(devicePixelRatio, 2), maxPixels: 1.3e6, shadowRange: 430 });
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+const ultraAvailable = !MOBILE && renderer.capabilities.maxTextureSize >= 4096 &&
+  renderer.extensions.has("EXT_color_buffer_float");
+if (!ultraAvailable) delete QUALITY_SETTINGS.ultra;
 let gpuName = "";
 try {
   const gl = renderer.getContext();
@@ -47,9 +54,11 @@ let quality = QUALITY_SETTINGS[qualityParam] ? qualityParam : MOBILE ? "low" : a
 // Con ?q=... il profilo è manuale; senza parametro resta adattivo in base agli FPS.
 let qualityMode = QUALITY_SETTINGS[qualityParam] || MOBILE ? "manual" : "auto";
 const Q = { ...QUALITY_SETTINGS[quality] };
+let ultraScale = 1;
 // Il costo grafico cresce con i pixel disegnati: su schermi grandi o Retina si limita il totale.
 function fitPixelRatio() {
   Q.pixelRatio = Math.min(QUALITY_SETTINGS[quality].pixelRatio, Math.sqrt(Q.maxPixels / Math.max(1, innerWidth * innerHeight)));
+  if (quality === "ultra") Q.pixelRatio *= ultraScale;
 }
 fitPixelRatio();
 renderer.info.autoReset = false;
@@ -103,8 +112,13 @@ const sun = new THREE.DirectionalLight("#fff1d6", 3.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 Object.assign(sun.shadow.camera, { left: -Q.shadowRange, right: Q.shadowRange, top: Q.shadowRange, bottom: -Q.shadowRange, near: 1, far: 1600 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.6;
+function tuneShadows() {
+  const ultra = quality === "ultra";
+  sun.shadow.bias = ultra ? -0.00013 : -0.0004;
+  sun.shadow.normalBias = ultra ? 0.24 : 0.6;
+  sun.shadow.radius = ultra ? 2 : 1;
+}
+tuneShadows();
 scene.add(sun, sun.target);
 // Riempimento freddo senza ombre: stacca le facciate in ombra e rende meno "piatta" la città.
 const fill = new THREE.DirectionalLight("#9db8d8", 0.32);
@@ -361,7 +375,17 @@ roadMat.onBeforeCompile = (shader) => {
     .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", "#include <common>\n" + WET_ROAD_GLSL)
-    .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.56, uWet);")
+    .replace("#include <map_fragment>", `#include <map_fragment>
+      #ifdef UDINE_SURFACE
+        // Rappezzi e macchie su una scala diversa dalle crepe della fotografia.
+        vec2 cell = vWetPos.xz / vec2(29., 48.);
+        vec2 patchEdge = abs(fract(cell) - 0.5);
+        float repairs = step(0.74, wetHash(floor(cell))) *
+          (1.0 - smoothstep(0.27, 0.29, max(patchEdge.x, patchEdge.y) + wetNoise(vWetPos.xz * 1.8) * 0.03));
+        float oil = smoothstep(0.76, 0.94, wetNoise(vWetPos.xz * 0.15) * 0.8 + wetNoise(vWetPos.xz) * 0.2);
+        diffuseColor.rgb *= 0.9 + 0.2 * wetNoise(vWetPos.xz * 0.046) - repairs * 0.19 - oil * 0.32;
+      #endif
+      diffuseColor.rgb *= mix(1.0, 0.56, uWet);`)
     .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.17, uWet * mix(0.4, 1.0, wetPuddle(vWetPos.xz)));")
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + WET_ROAD_REFLECTION);
 };
@@ -423,7 +447,8 @@ const wallsAlt = [plasterBlotch, plasterStreak, plasterPeel].map(t => walls.map(
 const pickWall = seed => { const v = (seed >> 3) % 4; return v === 0 ? walls[seed % walls.length] : wallsAlt[v - 1][seed % walls.length]; };
 // Dettaglio fotografico (Poly Haven, CC0, assets/textures): rilievo reale su intonaci e tegole.
 // Solo con qualità media/alta: in "low" restano le texture procedurali (meno memoria su iPhone).
-if (quality !== "low") {
+function loadSurfaceDetails() {
+  if (quality === "low" || walls[0].normalMap) return;
   const TL = new THREE.TextureLoader(), ldr = (f, rep, srgb) => { const t = TL.load("assets/textures/" + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const apply = (list, props) => { for (const m of list) { Object.assign(m, props); m.needsUpdate = true; } };
   apply(walls, { normalMap: ldr("clay_plaster_nor_1k.jpg", 0.07), normalScale: new THREE.Vector2(0.7, 0.7) });
@@ -431,6 +456,7 @@ if (quality !== "low") {
   const roofNor = ldr("clay_roof_tiles_02_nor_1k.jpg", 0.11);
   apply(roofMats, { normalMap: roofNor, normalScale: new THREE.Vector2(0.8, 0.8) });
 }
+loadSurfaceDetails();
 const pipeMat = mat("#6b4a36", { metalness: 0.5, roughness: 0.55 });
 const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map((c, i) => mat(c, { roughness: 0.75, map: i % 2 ? plasterStreak : plasterBlotch }));
 const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
@@ -557,7 +583,6 @@ function rebuildEnv(night) {
   const old = envRT;
   envRT = pmrem.fromScene(envScene, 0.03, 0.1, 100);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = night ? 0.45 : 0.7;
   if (old) old.dispose();
 }
 const crownGeometry=new THREE.IcosahedronGeometry(9,1);
@@ -763,6 +788,46 @@ function ribbon(points, width, material, y) {
   const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; mesh.userData.flat = true; city.add(mesh);
 }
 const markMat = mat("#e6dfc7", { side: THREE.DoubleSide });
+const raisedMat = mat("#ffffff", { roughness: 0.95, envMapIntensity: 0.35 });
+const surfaces = createSurfaces({
+  road: roadMat, paint: markMat, raised: raisedMat, sidewalk: sidewalkMat, ground: groundMat,
+  centre: porfidoMat, pedestrian: porfidoRoadMat, plinth: stoneMat,
+  walls: [...walls, ...wallsAlt.flat(), ...modernWalls, ...shedWalls],
+  preserve: new Set([...wallsAlt[1], ...wallsAlt[2]]),
+  windows: [winGlass, winDim, winOff], shutters: shutterMats,
+}, renderer, proceduralTexture);
+surfaces.setEnabled(quality === "ultra");
+let raisedPavement = null;
+// Riusiamo le trasformazioni dei cordoli già ritagliati agli incroci.
+// Il cambio qualità non ricostruisce il quartiere né sposta le auto parcheggiate.
+function updatePavement() {
+  if (raisedPavement) {
+    city.remove(raisedPavement);
+    raisedPavement.dispose();
+    raisedPavement = null;
+  }
+  if (quality !== "ultra") return;
+  const curbs = city.children.find(o => o.isInstancedMesh && o.material === curbMat && !o.castShadow);
+  if (!curbs) return;
+  const slab = new THREE.InstancedMesh(sharedBox, raisedMat, curbs.count);
+  const transform = new THREE.Matrix4(), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scale = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+  let count = 0;
+  for (let i = 0; i < curbs.count; i++) {
+    curbs.getMatrixAt(i, transform);
+    transform.decompose(pos, rot, scale);
+    const side = curbs.userData.sides[i];
+    if (!side) continue;
+    offset.set(0, 0, side * 3.55).applyQuaternion(rot);
+    pos.add(offset); pos.y = 0.29;
+    scale.set(scale.x, 0.58, 5);
+    slab.setMatrixAt(count++, transform.compose(pos, rot, scale));
+  }
+  slab.count = count;
+  slab.receiveShadow = true;
+  city.add(slab);
+  raisedPavement = slab;
+}
 roadMat.side = curbMat.side = THREE.DoubleSide;
 function polyArea(flat) {
   let a = 0;
@@ -985,6 +1050,7 @@ function addFurniture(nearby, covered, nearRoads) {
   });
 }
 function buildCity(x, z) {
+  raisedPavement = null; // il ciclo seguente rilascia anche le istanze del marciapiede
   for (const child of [...city.children]) {
     child.traverse(o => {
       if (o.geometry && !SHARED_GEOMETRIES().includes(o.geometry)) o.geometry.dispose();
@@ -1061,6 +1127,7 @@ function buildCity(x, z) {
             if(from<0) continue;
             const mid=2+(from+k)*size/2;
             const curb=box(city,curbMat,a.x+dx*mid/len+nx*off,0.6,a.y+dz*mid/len+nz*off,(k-from)*size,1.2,2.2);
+            curb.userData.side = side;
             curb.rotation.y=yaw; curb.castShadow=false; from=-1;
           }
         }
@@ -1289,6 +1356,7 @@ function buildCity(x, z) {
   for(const meshes of batches.values()) {
     const first=meshes[0], batch=new THREE.InstancedMesh(first.geometry,first.material,meshes.length);
     batch.castShadow=first.castShadow; batch.receiveShadow=true;
+    if (first.material === curbMat && !batch.castShadow) batch.userData.sides = meshes.map(mesh => mesh.userData.side);
     meshes.forEach((mesh,i)=>{mesh.updateMatrix();batch.setMatrixAt(i,mesh.matrix);mesh.parent=null;});
     batch.computeBoundingSphere(); city.add(batch);
   }
@@ -1326,6 +1394,7 @@ function buildCity(x, z) {
     meshes.forEach(mesh=>{mesh.parent=null;mesh.geometry.dispose();});
     copies.forEach(geo=>geo.dispose());city.add(batch);
   }
+  updatePavement();
   updateGroundProps();
 }
 const trafficCarPaints = [];
@@ -1660,6 +1729,7 @@ function buildTaxi() {
   return group;
 }
 const taxi=buildTaxi();
+setCarQuality(quality === "ultra");
 // Fari del taxi: un faretto che illumina la strada davanti, acceso solo di notte.
 const taxiBeam=new THREE.SpotLight("#fff1cc",0,320,0.6,0.7,0);
 taxiBeam.position.set(6,5,0); taxi.add(taxiBeam); const taxiBeamTarget=new THREE.Object3D(); taxiBeamTarget.position.set(70,0,0); taxi.add(taxiBeamTarget); taxiBeam.target=taxiBeamTarget;
@@ -2273,12 +2343,18 @@ function parkedSolid(x, y, r) {
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
 const GradeShader = {
   uniforms: {
+    tOcclusion: { value: null }, tSceneDepth: { value: null }, uSunScreen: { value: new THREE.Vector3() },
     tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 },
     uGrain: { value: 0.03 }, uVignette: { value: 0.4 }, uAberr: { value: 0.0012 }, uNight: { value: 0 }, uRain: { value: 0 },
     uDrops: { value: 0 }, uWipe: { value: -1 }, uWipeRate: { value: 6 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, uFxaa: { value: 1 },
   },
   vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
   fragmentShader: `
+    #ifdef ULTRA_LIGHT
+      uniform sampler2D tOcclusion;
+      uniform highp sampler2D tSceneDepth;
+      uniform vec3 uSunScreen;
+    #endif
     uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uGrain, uVignette, uAberr, uNight, uRain;
     uniform float uDrops, uWipe, uWipeRate, uAspect, uFlash, uFxaa;
     uniform vec2 uTexel;
@@ -2329,6 +2405,24 @@ const GradeShader = {
         col.r = mix(col.r, texture2D(tDiffuse, 0.5 + c * (1.0 + ab)).r, 0.85 * edge);
         col.b = mix(col.b, texture2D(tDiffuse, 0.5 + c * (1.0 - ab)).b, 0.85 * edge);
       }
+      #ifdef ULTRA_LIGHT
+        // Contatto più forte nelle ombre; preserva le sorgenti luminose.
+        float shade = 1.0 - clamp(texture2D(tOcclusion, vUv).r, 0.0, 1.0);
+        col *= 1.0 - shade * 0.64 * (1.0 - smoothstep(0.55, 2.0, luma(col)));
+        // Raggi in spazio schermo: solo le aperture sul cielo lasciano filtrare luce.
+        if (uSunScreen.z > 0.001) {
+          vec2 ray = uSunScreen.xy - vUv;
+          float glow = max(0.0, 1.0 - length(ray * vec2(uAspect, 1.0)));
+          if (glow > 0.0) {
+            float light = 0.0, jitter = dropHash(gl_FragCoord.xy);
+            for (int i = 0; i < 12; ++i) {
+              float s = (float(i) + jitter) / 12.0;
+              light += step(0.99998, texture2D(tSceneDepth, vUv + ray * s).x) * (1.0 - s);
+            }
+            col += vec3(1.0, 0.69, 0.39) * light * glow * glow * uSunScreen.z * 0.036;
+          }
+        }
+      #endif
       // Gocce sul parabrezza (vista guida): due griglie di gocce che rifrangono la scena.
       // Il tergicristallo spazza la fascia centrale: ogni goccia rinasce piano dopo il passaggio.
       if (uDrops > 0.01) {
@@ -2383,12 +2477,20 @@ const GradeShader = {
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, 1.1 - 0.04 * uNight + 0.16 * uRain);
       col = mix(col, vec3(l), 0.12 * uRain);
+      #ifdef ULTRA_LIGHT
+        // Conserva il dettaglio nelle ombre bagnate e limita la curva alle basse luci HDR.
+        col = max(col, vec3(0.0));
+        float warmth = smoothstep(0.12, 0.82, l) * (1.0 - uRain) * (1.0 - uNight);
+        col *= mix(vec3(0.97, 1.0, 1.055), vec3(1.055, 1.01, 0.955), warmth);
+        col *= 0.92 + 0.11 * smoothstep(0.0, 0.6, l);
+      #else
       col = (col - 0.5) * (1.0 + 0.1 * uRain) + 0.5;
       // Curva a S leggera e toni separati: luci calde, ombre fredde (meno di notte e con la pioggia).
       float lc = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(col, col * col * (3.0 - 2.0 * min(col, vec3(1.0))), 0.22);
       col += (vec3(0.018, 0.010, -0.012) * smoothstep(0.35, 1.0, lc) + vec3(-0.012, 0.0, 0.020) * (1.0 - smoothstep(0.0, 0.35, lc))) * (1.0 - 0.5 * uNight) * (1.0 - 0.6 * uRain);
       col *= mix(mix(vec3(1.025, 1.0, 0.975), vec3(0.97, 0.995, 1.05), uNight), vec3(0.95, 1.0, 1.07), uRain * 0.6);
+      #endif
       // Lampo: schiarisce tutta la scena, più al centro.
       col += vec3(0.62, 0.72, 0.96) * uFlash * (0.35 + 0.45 * (1.0 - smoothstep(0.0, 0.5, r2)));
       // Vignettatura e grana cinematografica.
@@ -2420,16 +2522,25 @@ const DAY_VARIANTS = {
   punta: { sun: "#ffe4bd", sunI: 2.7, sunColor: "#ffe2b4", skyTop: "#4a80c0", skyMid: "#a9c3da", skyBot: "#ecdcc2", fog: "#d4d8d6", bg: "#c6d3dc",
     sunDir: new THREE.Vector3(-0.58, 0.46, -0.28).normalize() },
 };
+const ULTRA_SKY = {
+  mattina: { sun: "#ffdbac", sunI: 3.05, skyTop: "#396db1", skyBot: "#ffd1a0", fog: "#edd6be",
+    fogDensity: 0.00108, sunDir: new THREE.Vector3(0.71, 0.31, -0.32).normalize() },
+  punta: { sun: "#ffb471", sunI: 3.3, sunColor: "#ffc47c", skyMid: "#bfa9ac", skyBot: "#ff9860",
+    fog: "#efb193", sunDir: new THREE.Vector3(-0.74, 0.23, -0.25).normalize() },
+  notte: { skyTop: "#070e23", skyBot: "#714051", fog: "#243251", lamp: 3.4, win: 0.76, sunI: 0.46 },
+};
 const LIGHT_OFFSET = new THREE.Vector3(-0.505, 0.746, -0.433);
 const lightDir = LIGHT_OFFSET.clone();
 let lastShiftId = null;
 let composer = null, renderPass = null, bloomPass = null, gradePass = null;
+let aoPass = null;
+const projectedSun = new THREE.Vector3();
 let lastNight = null;
 function applyDayNight(night) {
   lastNight = night;
-  rebuildEnv(night);
   // Luci, cielo, materiali, bloom e grading passano da applyLook (meteo incluso).
   applyLook();
+  rebuildEnv(night);
 }
 function initPost() {
   if (composer || !Q.post) return;
@@ -2442,12 +2553,32 @@ function initPost() {
     composer.setSize(innerWidth, innerHeight);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
+    if (quality === "ultra") {
+      // RenderPass scrive nel readBuffer. GTAO e bloom non scambiano i buffer;
+      // grade e OutputPass li scambiano due volte, riportandoli all'ordine iniziale.
+      const source = composer.readBuffer;
+      source.depthTexture = new THREE.DepthTexture(source.width, source.height);
+      aoPass = new GTAOPass(scene, camera, 1, 1, { depthTexture: source.depthTexture },
+        { samples: 9, radius: 5.4, thickness: 3.2, distanceExponent: 1.7 },
+        { samples: 6, radius: 3, depthPhi: 1.2 });
+      aoPass.output = GTAOPass.OUTPUT.Off; // composizione direttamente nel grading
+      aoPass.needsSwap = false;
+      const setAOSize = aoPass.setSize.bind(aoPass);
+      aoPass.setSize = (w, h) => setAOSize(Math.ceil(w / 2), Math.ceil(h / 2));
+      composer.addPass(aoPass);
+    }
     bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.88);
     // Il bagliore è già sfocato: calcolarlo a metà risoluzione non si nota e costa un quarto.
     const fullBloomSize = bloomPass.setSize.bind(bloomPass);
     bloomPass.setSize = (w, h) => fullBloomSize(Math.ceil(w / 2), Math.ceil(h / 2));
     composer.addPass(bloomPass);
     gradePass = new ShaderPass(GradeShader);
+    if (aoPass) {
+      gradePass.material.defines.ULTRA_LIGHT = 1;
+      gradePass.uniforms.tOcclusion.value = aoPass.pdRenderTarget.texture;
+      gradePass.uniforms.tSceneDepth.value = composer.readBuffer.depthTexture;
+      gradePass.uniforms.uAberr.value = 0.00042;
+    }
     gradePass.uniforms.uGrain.value = Q.grain;
     gradePass.uniforms.uTexel.value.set(1 / Math.max(1, innerWidth * Q.pixelRatio), 1 / Math.max(1, innerHeight * Q.pixelRatio));
     composer.addPass(gradePass);
@@ -2463,6 +2594,11 @@ function initPost() {
   }
 }
 function disposePost() {
+  // r187: i pass sono di proprietà dell'applicazione.
+  aoPass?.gtaoMaterial.dispose();
+  aoPass?.blendMaterial.dispose();
+  for (const pass of composer?.passes || []) pass.dispose();
+  aoPass = null;
   if (composer) composer.dispose();
   composer = null; renderPass = null; bloomPass = null; gradePass = null;
   if (gradeOverlay) gradeOverlay.style.display = "";
@@ -2495,6 +2631,34 @@ function updateDrunkView() {
 function renderWorld(target) {
   if (composer) {
     renderPass.scene = target;
+    if (aoPass) {
+      // L'interno ha già luci calde proprie: niente alone della pioggia o gocce.
+      const indoors = target !== scene;
+      const streetBloom = bloomPass.strength;
+      const weather = gradePass.uniforms;
+      if (indoors) {
+        bloomPass.strength = 0.26;
+        weather.uDrops.value = 0;
+        weather.uRain.value = 0;
+        weather.uNight.value = 0;
+      } else {
+        weather.uRain.value = rainAmt;
+        weather.uNight.value = G.nightTint ? 1 : 0;
+      }
+      const u = gradePass.uniforms.uSunScreen.value;
+      u.set(0, 0, 0);
+      if (target === scene && !G.nightTint && rainAmt < 0.8) {
+        camera.updateMatrixWorld();
+        projectedSun.copy(lightDir).multiplyScalar(900).add(camera.position).project(camera);
+        const edge = Math.max(Math.abs(projectedSun.x), Math.abs(projectedSun.y));
+        if (projectedSun.z < 1 && edge < 1.15) {
+          u.set(projectedSun.x * 0.5 + 0.5, projectedSun.y * 0.5 + 0.5,
+            (1 - rainAmt / 0.8) * THREE.MathUtils.smoothstep(1.15 - edge, 0, 0.25));
+        }
+      }
+      try { composer.render(); } finally { bloomPass.strength = streetBloom; }
+      return;
+    }
     composer.render();
   } else {
     renderer.render(target, camera);
@@ -2736,10 +2900,15 @@ function currentShiftId() {
 }
 function applyLook() {
   const night = !!G.nightTint, r = rainAmt, fl = lightning.flash;
+  const ultra = quality === "ultra";
   const variant = night ? null : DAY_VARIANTS[currentShiftId()];
-  const P = night ? NIGHT : variant ? Object.assign({}, DAY, variant) : DAY;
+  const base = night ? NIGHT : variant ? Object.assign({}, DAY, variant) : DAY;
+  const P = ultra ? { ...base, ...ULTRA_SKY[night ? "notte" : currentShiftId()] } : base;
   lookRain = r;
-  if (variant) lightDir.copy(variant.sunDir); else lightDir.copy(LIGHT_OFFSET);
+  lightDir.copy(ultra || variant ? P.sunDir : LIGHT_OFFSET);
+  hemi.color.set(ultra ? (night ? "#a4bbef" : "#dfedff") : "#eef5ff");
+  hemi.groundColor.set(ultra ? (night ? "#bd8768" : "#e4ad85") : "#a68a62");
+  fill.color.set(ultra ? P.fill : "#9db8d8");
   sun.color.set(night ? NIGHT.sun : P.sun);
   skyUniforms.uFair.value = night ? 0.7 : 1;
   hemi.intensity = P.hemiI * (1 + 0.06 * r) * (1 + 1.8 * fl);
@@ -2762,8 +2931,11 @@ function applyLook() {
   tailMat.emissiveIntensity = P.tail * (1 + 0.45 * r);
   poolMat.opacity = night ? 0.62 * (1 + 0.25 * r) : 0;
   lampPoolMesh.visible = night;
-  beamMesh.visible = night;
-  taxiBeam.intensity = night ? 2.6 : 0;
+  beamMesh.visible = night || (ultra && r > .25);
+  beamMesh.material.opacity = ultra ? (night ? .68 : .36*r) : .8;
+  taxiBeam.intensity = ultra ? (night ? 4.6 : r * 1.4) : night ? 2.6 : 0;
+  taxiBeam.angle = ultra ? 0.46 : 0.6;
+  taxiBeam.penumbra = ultra ? 0.88 : 0.7;
   neonPoolMat.opacity = night ? 0.62 * (1 + 0.22 * r) : 0;
   neonPoolMesh.visible = night;
   // Carrozzeria bagnata: vernice e vetri più lucidi, riflettono meglio l'ambiente.
@@ -2779,10 +2951,10 @@ function applyLook() {
   parkedBodyMat.roughness = 0.32 - 0.18 * r;
   parkedBodyMat.envMapIntensity = 0.95 + 0.5 * r;
   for (const p of trafficCarPaints) {
-    p.roughness = 0.28 - 0.16 * r;
-    p.envMapIntensity = 0.7 + 0.6 * r;
+    p.roughness = ultra ? .245 - .095*r : 0.28 - 0.16 * r;
+    p.envMapIntensity = ultra ? 1.08 + .48*r : 0.7 + 0.6 * r;
   }
-  scene.environmentIntensity = P.env * (1 - 0.12 * r);
+  scene.environmentIntensity = P.env * (1 - 0.12 * r) * (ultra && !night ? 1.12 : 1);
   if (bloomPass) {
     bloomPass.strength = P.bloom * Q.bloom * (1 + 0.42 * r + 0.6 * fl);
     bloomPass.threshold = P.threshold * (1 - 0.24 * r);
@@ -2977,7 +3149,7 @@ function updateWeatherFrame(dt, inside) {
 }
 applyWeatherQuality();
 // ===== Qualità adattiva, selettore nella pausa e contatore FPS =====
-const QUALITY_LABELS = { high: "Alta", medium: "Media", low: "Bassa" };
+const QUALITY_LABELS = { ultra: "Ultra", high: "Alta", medium: "Media", low: "Bassa" };
 const perf = { fps: 60, last: performance.now(), warmup: performance.now() + 4500, window: 0, bad: 0, good: 0, chipAt: 0 };
 function toast3d(text, cls) {
   const box = document.getElementById("toasts");
@@ -3001,6 +3173,7 @@ qualityPicker.innerHTML = `
   <span class="quality-title">QUALITÀ 3D</span>
   <div class="quality-btns">
     <button type="button" class="btn btn-small q-btn" data-quality="auto">AUTO</button>
+    ${ultraAvailable ? '<button type="button" class="btn btn-small q-btn" data-quality="ultra">ULTRA</button>' : ""}
     <button type="button" class="btn btn-small q-btn" data-quality="high">ALTA</button>
     <button type="button" class="btn btn-small q-btn" data-quality="medium">MEDIA</button>
     <button type="button" class="btn btn-small q-btn" data-quality="low">BASSA</button>
@@ -3033,6 +3206,7 @@ function updatePerfChip() {
   if (!showPerf) return;
   const r = renderer.info.render;
   perfChip.textContent = Math.round(perf.fps) + " FPS · " + (qualityMode === "auto" ? "AUTO " : "") + QUALITY_LABELS[quality] +
+    (quality === "ultra" ? ` · ${renderer.domElement.width}×${renderer.domElement.height}` : "") +
     " · " + r.calls + " DC · " + Math.round(r.triangles / 1000) + "k TRI";
 }
 addEventListener("keydown", (e) => {
@@ -3047,6 +3221,16 @@ function perfFrame(now) {
   perf.window += delta;
   if (perf.window < 1.6) return;
   perf.window = 0;
+  if (quality === "ultra" && G.state === "playing" && !G.modal) {
+    // Ridimensiona solo su Retina/grandi finestre, dopo più finestre di misura.
+    const pixels = innerWidth * innerHeight * QUALITY_SETTINGS.ultra.pixelRatio ** 2;
+    const floor = Math.min(1, Math.max(0.72, Math.sqrt(3.6e6 / Math.min(pixels, Q.maxPixels))));
+    perf.bad = perf.fps < 49 ? perf.bad + 1 : 0;
+    perf.good = perf.fps > 58 ? perf.good + 1 : 0;
+    const next = Math.max(floor, Math.min(1, ultraScale + (perf.bad >= 2 ? -0.1 : perf.good >= 6 ? 0.05 : 0)));
+    if (ultraScale !== next) { ultraScale = next; resize(); perfReset(); }
+    return;
+  }
   if (qualityMode !== "auto") { perf.bad = perf.good = 0; return; }
   const order = ["low", "medium", "high"];
   const idx = order.indexOf(quality);
@@ -3077,6 +3261,13 @@ function perfFrame(now) {
 function applyQuality(name) {
   if (!QUALITY_SETTINGS[name] || name === quality) return false;
   quality = name;
+  ultraScale = 1;
+  perfReset();
+  tuneShadows();
+  loadSurfaceDetails();
+  surfaces.setEnabled(quality === "ultra");
+  setCarQuality(quality === "ultra");
+  updatePavement();
   Object.assign(Q, QUALITY_SETTINGS[name]);
   fitPixelRatio();
   renderer.setPixelRatio(Q.pixelRatio);
@@ -3201,6 +3392,12 @@ renderer.setAnimationLoop(()=>{
   }
   updateSkids();
   taxi.userData.brakeMat.emissiveIntensity=T._debug.input?.down?2:0.25;
+  if(quality==="ultra"){
+    const keys=T._debug.input;
+    const reverse=moving && keys.down && keys.reverse && !keys.up;
+    updateCarLights(taxi.userData.roll*(taxi.userData.wheelRadius||2.2)/(1.71*CAR_SCALE),
+      !!G.nightTint,rainAmt,moving && (keys.handbrake || (keys.down && !reverse)),reverse);
+  }
   const rivals=G.rivals.filter(r=>!r.hidden);
   while(gateMeshes.length<G.gates.length) {
     const material=new THREE.MeshBasicMaterial({color:"#ff4b3e"});
@@ -3288,10 +3485,10 @@ renderer.setAnimationLoop(()=>{
   fx.update(dt);
   extras.update();
   const night=!!G.nightTint;
-  if(night!==lastNight) applyDayNight(night);
   const sid=currentShiftId();
-  if(sid!==lastShiftId){ lastShiftId=sid; rebuildEnv(night); applyLook(); }
+  if(night!==lastNight || sid!==lastShiftId){ lastShiftId=sid; applyDayNight(night); }
   updateWeatherFrame(dt, inside);
+  surfaces.wetness(rainAmt);
   if (composer) {
     const speedN=(G.state==="playing"&&!onFoot)?THREE.MathUtils.clamp(p.speed/330,0,1):0;
     const u=gradePass.uniforms;

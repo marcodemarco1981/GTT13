@@ -9,7 +9,7 @@ mimetypes.add_type("audio/mp4", ".m4a")
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FILES = {"index.html", "manifest.webmanifest", "sw.js"}
-FOLDERS = ("css/", "js/", "icons/", "assets/models/")
+FOLDERS = ("css/", "js/", "icons/", "assets/models/", "assets/textures/")
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
