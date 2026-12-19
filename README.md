@@ -581,3 +581,5 @@ python3 tools/osm/bake_map.py
 - **Altezze dei palazzi dalla Carta Tecnica Regionale (CTRN 1:5000) + DTM 1 m** (Regione autonoma FVG, IRDAT, licenza IODL 2.0: citare la fonte). `tools/osm/bake_heights_ctrn.py` ricava l'altezza come quota media dell'edificio meno quota del terreno e riscrive `js/heights.js`: 5.498 edifici del centro e dintorni (elemento 066112) con misura regionale, 4.851 altezze corrette rispetto alle stime OSM (differenza mediana 0,7 m), 187 nuove. I dati scaricati (circa 35 MB) restano fuori dal progetto: nel gioco finiscono solo le altezze.
 
 - **Colle del Castello dal DTM 1 m (IRDAT FVG)**: altezza da 21 a 30 m, altopiano ovale (170x105 px) e versanti piu' lunghi a sud (430 px) che a nord (310) e est/ovest (380), come nel terreno vero. La spinta della salita sulla fisica dell'auto resta limitata (pendenza massima 0,36) per non rendere la guida piu' dura di prima. In `js/terrain.js`.
+
+- **Prezzi nei bar**: "Tai di vino" 1,50 € (Osteria, Dalla Stronza e bar nuovi) e "Birra grande" 5 € (Torriani e bar nuovi).

@@ -152,7 +152,7 @@ export function initBars(ctx) {
       friends: ["Marta", "Luca", "Ivan"],
       wall: "#b98756", accent: "#7d2f27",
       menu: [
-        { id: "vino", label: "Vino rosso della casa", desc: "Refosco del Friuli, calice generoso.", price: 4, alc: 0.5 },
+        { id: "vino", label: "Tai di vino", desc: "Refosco del Friuli, il classico tajut.", price: 1.5, alc: 0.5 },
         { id: "tagliere", label: "Tagliere di prosciutto S. Daniele", desc: "Con focaccia tiepida e formaggio latteria.", price: 9, alc: 0 },
         { id: "grappa", label: "Grappa friulana", desc: "Ammazzacaffè: meglio non esagerare.", price: 3.5, alc: 0.7 },
       ],
@@ -168,7 +168,7 @@ export function initBars(ctx) {
       wall: "#b26f4b", accent: "#8f352d",
       menu: [
         { id: "spritz", label: "Spritz veneziano", desc: "Aperitivo arancione con olive e arancio.", price: 5, alc: 0.45 },
-        { id: "birra", label: "Birra artigianale friulana", desc: "IPA locale alla spina, media.", price: 6, alc: 0.4 },
+        { id: "birra", label: "Birra grande", desc: "IPA artigianale friulana alla spina.", price: 5, alc: 0.4 },
         { id: "caffe", label: "Caffè espresso", desc: "Miscela del bar, tazzina calda.", price: 1.5, alc: 0 },
         { id: "tramezzino", label: "Tramezzino del bar", desc: "Prosciutto e formaggio, fatto al momento.", price: 3.5, alc: 0 },
       ],
@@ -199,7 +199,7 @@ export function initBars(ctx) {
       friends: ["Simonetta", "Dario", "Nadia"],
       wall: "#a8674a", accent: "#7a1f4a", sign: "DALLA STRONZA", subSign: "L'OSTERIA DI SIMONETTA VENIER",
       menu: [
-        { id: "vino", label: "Calice della casa", desc: "Rosso o bianco, versato da Simonetta.", price: 4, alc: 0.5 },
+        { id: "vino", label: "Tai di vino", desc: "Rosso o bianco, versato da Simonetta.", price: 1.5, alc: 0.5 },
         { id: "tagliere", label: "Tagliere misto", desc: "Salumi, formaggi e giardiniera.", price: 9, alc: 0 },
         { id: "spritz", label: "Spritz della Stronza", desc: "Aperol, prosecco e una fetta d'arancia.", price: 5, alc: 0.45 },
       ],
@@ -263,7 +263,7 @@ export function initBars(ctx) {
     bar: { color: "#ffb347", wall: "#b2764f", accent: "#7d2f27", tag: "Bar · caffè e aperitivi",
       intro: "«Ciao! Cosa ti porto?»", cheers: "Cin cin! A Udine si brinda sempre.", sober: "Un caffè e si riparte.", friends: ["Anna", "Paolo", "Elena"],
       menu: [{ id: "caffe", label: "Caffè espresso", desc: "Tazzina calda.", price: 1.3, alc: 0 }, { id: "spritz", label: "Spritz", desc: "Aperitivo con olive e arancia.", price: 4.5, alc: 0.45 },
-        { id: "birra", label: "Birra alla spina", desc: "Media, ben fredda.", price: 4.5, alc: 0.4 }, { id: "tramezzino", label: "Tramezzino", desc: "Fatto al momento.", price: 3, alc: 0 }] },
+        { id: "birra", label: "Birra grande", desc: "Alla spina, ben fredda.", price: 5, alc: 0.4 }, { id: "vino", label: "Tai di vino", desc: "Il classico tajut.", price: 1.5, alc: 0.5 }, { id: "tramezzino", label: "Tramezzino", desc: "Fatto al momento.", price: 3, alc: 0 }] },
     ristorante: { color: "#e07a5f", wall: "#a8674a", accent: "#6a2a2a", tag: "Ristorante · cucina e vino",
       intro: "«Benvenuto, c'è un tavolo libero.»", cheers: "Alla salute! Il vino della casa è buono.", sober: "Un piatto caldo e poi si guida.", friends: ["Maria", "Giorgio", "Lucia"],
       menu: [{ id: "piatto", label: "Piatto del giorno", desc: "Chiedi in sala.", price: 12, alc: 0 }, { id: "vino", label: "Calice di vino", desc: "Rosso o bianco della casa.", price: 4, alc: 0.5 },
