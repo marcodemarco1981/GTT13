@@ -1,20 +1,29 @@
 // ============================================================
 // RILIEVO: Udine è in pianura, ma il colle del Castello si alza di
-// una ventina di metri sopra Piazza Libertà. La stessa funzione
+// una trentina di metri sopra Piazza Libertà. La stessa funzione
 // serve alla grafica 3D (shader) e alla fisica (salite e discese).
 // Unità di gioco: 3 px per metro.
 // ============================================================
 (() => {
-  // Il colle: cima piatta (il piazzale del castello) e fianchi morbidi.
-  const HILLS = [{ x: 9290, y: 6390, rIn: 110, rOut: 410, h: 62 }];
+  // Il colle: altopiano piatto (il piazzale del castello) e fianchi che scendono fino alla pianura.
+  // Forma e quota dal modello del terreno a 1 m della Regione FVG (IRDAT): altopiano ovale (ai x bi),
+  // altezza 30 m (90 px), piede a circa 380 px est/ovest, 310 a nord e 430 a sud (verso Piazza Libertà).
+  const HILLS = [{ x: 9290, y: 6380, ai: 170, bi: 105, ao: 380, boN: 310, boS: 430, rOut: 430, h: 90 }];
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const hillT = (k, x, y) => {
+    const dx = x - k.x, dy = y - k.y;
+    const ri = Math.hypot(dx / k.ai, dy / k.bi), ro = Math.hypot(dx / k.ao, dy / (dy > 0 ? k.boS : k.boN));
+    if (ro >= 1) return 0;
+    if (ri <= 1) return 1;
+    const l = (ri - 1) / ((ri - 1) + (1 - ro));
+    return 1 - l; // 1 sull'altopiano, 0 al piede
+  };
   function heightAt(x, y) {
     let h = 0;
     for (const k of HILLS) {
-      const d = Math.hypot(x - k.x, y - k.y);
-      if (d >= k.rOut) continue;
-      const t = 1 - clamp01((d - k.rIn) / (k.rOut - k.rIn));
-      h += k.h * t * t * (3 - 2 * t);
+      if (Math.abs(x - k.x) >= k.rOut || Math.abs(y - k.y) >= k.rOut) continue;
+      const t = hillT(k, x, y);
+      h += k.h * (0.65 * t + 0.35 * t * t * (3 - 2 * t)); // quasi lineare come il colle vero, ammorbidito agli estremi
     }
     return h;
   }
@@ -35,7 +44,8 @@
   const f = (n) => n.toFixed(3);
   const glsl = () => `float hillH(vec2 p) {
   float h = 0.0;
-${HILLS.map((k) => `  { float d = length(p - vec2(${f(k.x)}, ${f(k.y)})); float t = 1.0 - clamp((d - ${f(k.rIn)}) / ${f(k.rOut - k.rIn)}, 0.0, 1.0); h += ${f(k.h)} * t * t * (3.0 - 2.0 * t); }`).join("\n")}
+${HILLS.map((k) => `  { vec2 dd = p - vec2(${f(k.x)}, ${f(k.y)}); float ri = length(vec2(dd.x / ${f(k.ai)}, dd.y / ${f(k.bi)})); float ro = length(vec2(dd.x / ${f(k.ao)}, dd.y / (dd.y > 0.0 ? ${f(k.boS)} : ${f(k.boN)})));
+    float t = ro >= 1.0 ? 0.0 : (ri <= 1.0 ? 1.0 : 1.0 - (ri - 1.0) / ((ri - 1.0) + (1.0 - ro))); h += ${f(k.h)} * (0.65 * t + 0.35 * t * t * (3.0 - 2.0 * t)); }`).join("\n")}
   return h;
 }`;
   // ---- Ponti e cavalcavia ----
@@ -85,6 +95,7 @@ ${HILLS.map((k) => `  { float d = length(p - vec2(${f(k.x)}, ${f(k.y)})); float 
   // Pendenza totale sotto un veicolo: colle + rampa del ponte.
   function slopeOf(e) {
     const g = gradient(e.x, e.y);
+    const m = Math.hypot(g.x, g.y); if (m > 0.36) { g.x *= 0.36 / m; g.y *= 0.36 / m; } // il colle vero è ripido: la fisica ne sente al massimo come prima
     if (e.onBridge && e.deck) { g.x += e.deck.dhds * e.deck.tx; g.y += e.deck.dhds * e.deck.ty; }
     return g;
   }
