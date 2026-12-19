@@ -207,7 +207,7 @@
 
   // ---------------- reputazione, soldi e vigili ----------------
   // La reputazione (0-100) scala le mance da -20% a +20%; a 50 non cambia nulla.
-  const tipFactor = () => (0.8 + save.rep / 250) * (hooks.career ? hooks.career.tipMul() : 1);
+  const tipFactor = () => (0.8 + save.rep / 250) * (hooks.career ? hooks.career.tipMul() : 1) * (carCond() < 60 ? 0.6 + carCond() / 150 : 1);
   function changeRep(delta) {
     if (!G.run || G.run.practice) return;
     save.rep = clamp(save.rep + delta, 0, 100);
@@ -224,6 +224,37 @@
     if (!run || run.practice) return false;
     run.income = Math.round((run.income + amount) * 100) / 100;
     audio.cash(); updateHUD(); return true;
+  }
+  // ---------------- stato dell'auto e benzinai ----------------
+  function carCond() { return G.run && G.run.cond != null ? G.run.cond : 100; }
+  function damageCar(amount) {
+    const run = G.run; if (!run || run.practice) return;
+    const before = carCond();
+    run.cond = Math.max(5, before - amount);
+    if (before >= 45 && run.cond < 45) toast("🔧 Il taxi è messo male e le mance calano: cerca un benzinaio per ripararlo.", "bad", 5200);
+  }
+  function repairCost() { return Math.max(1, Math.round((100 - carCond()) * 0.08 * 100) / 100); }
+  function updateStations(dt) {
+    const run = G.run, list = window.TaxiStations; if (!run || !list || G.onFoot || run.practice) return;
+    const p = G.player, cond = carCond();
+    // fumo dal cofano quando l'auto è molto danneggiata
+    if (cond < 35 && p.speed > 5 && Math.random() < dt * 5) addSmoke(p.x + Math.cos(p.angle) * 9, p.y + Math.sin(p.angle) * 9, rand(-10, 10), rand(-10, 10), "rgba(60,60,60,0.5)");
+    let near = null;
+    for (const s of list) if (Math.hypot(s.x - p.x, s.y - p.y) < 85) { near = s; break; }
+    if (!near || cond >= 100 || p.speed > 14) { run.repairT = 0; run.repairS = null; return; }
+    if (run.repairS !== near) { run.repairS = near; run.repairT = 0; toast("⛽ " + near.name + " · " + near.street + ": resta fermo per riparare il taxi (circa " + fmtEur(repairCost()) + ").", "info", 4000); }
+    run.repairT += dt;
+    if (run.repairT < 1) return;
+    const add = Math.min(14 * dt, 100 - run.cond);
+    run.cond += add; run.repairPaid = (run.repairPaid || 0) + add * 0.08;
+    if (Math.random() < dt * 6) addSparks(p.x, p.y, 2, "#9fdcff");
+    if (run.cond >= 99.9) {
+      run.cond = 100;
+      const cost = Math.max(1, Math.round(run.repairPaid * 100) / 100); run.repairPaid = 0;
+      run.fines = Math.round((run.fines + cost) * 100) / 100;
+      addPop(p.x, p.y - 24, "Riparato! -" + fmtEur(cost), "#6fe08a", 11, 1.6);
+      toast("🔧 Taxi riparato: spesa " + fmtEur(cost) + ".", "info", 4200);
+    }
   }
   function addFine(amount) { G.run.fines = Math.round((G.run.fines + amount) * 100) / 100; }
   // Tre infrazioni ravvicinate fanno intervenire i vigili.
@@ -645,6 +676,11 @@
     const run = G.run, s = run.shift;
     const ox = originLoc ? originLoc.x : G.player.x, oy = originLoc ? originLoc.y : G.player.y;
     const hot = s.hot || [];
+    // Gran parte dei clienti chiama da un indirizzo qualsiasi della città, non solo dai luoghi fissi.
+    if (Math.random() < 0.7) {
+      const a = M.randomAddress(ox, oy, 350, 2700);
+      if (a && a.id !== excludeId && (!originLoc || a.name !== originLoc.name) && M.routeTo(ox, oy, a.node)) return a;
+    }
     const pool = [];
     const lastDest = G.call && G.call.dest ? G.call.dest.id : -1;
     for (const l of M.locs) {
@@ -675,6 +711,14 @@
   }
 
   function chooseDestLoc(pick) {
+    if (Math.random() < 0.7) {
+      for (let i = 0; i < 6; i++) {
+        const l = M.randomAddress(pick.x, pick.y, 700, 3400);
+        if (!l) continue;
+        const a = M.aStar(pick.node, l.node, false);
+        if (a && a.dist >= 1500 && a.dist <= 4800) return l;
+      }
+    }
     const cands = shuffle(M.locs.filter((l) => l.id !== pick.id));
     let fallback = null;
     for (let i = 0; i < Math.min(14, cands.length); i++) {
@@ -729,7 +773,7 @@
     const story = hooks.story?.next(run);
     let pick = story ? story.pickup : run.nextPickup;
     run.nextPickup = null;
-    if (!pick || !M.locs.includes(pick)) pick = choosePickupLoc(null, false);
+    if (!pick || !(pick.dyn || M.locs.includes(pick))) pick = choosePickupLoc(null, false);
     let dest = story ? story.dest : chooseDestLoc(pick);
     if (!pick || !dest) { run.nextCallAt = run.elapsed + 1.2; return; }
     const tipTime = s.tipTime * 1.35 + 6 * (save.upgrades.radar || 0);
@@ -1154,6 +1198,7 @@
       const vn = p.vx * hit.nx + p.vy * hit.ny;
       if (vn < 0) {
         const impact = -vn, kn = hit.k == null ? 1 : hit.k;
+        if (impact > 75 && (G.dmgCd || 0) <= 0) { G.dmgCd = 0.4; damageCar(impact / 13); }
         p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
         if (impact > 75 && G.wallCd <= 0 && hit.k == null) {
           G.wallCd = 0.3;
@@ -1168,6 +1213,8 @@
         if (hit) bump(hit);
       }
     }
+    // Piazze pedonali rialzate: il taxi si ferma al gradino.
+    if (!aloft) for (const off of bodyOffs) { const z = M.collideZones(p.x + nfx * off, p.y + nfy * off, 3.5); if (z) bump(z); }
     // Volumi extra della vista 3D (locali, auto parcheggiate, folla, passaggi a livello).
     if (hooks.collideExtra && !aloft) {
       for (const off of bodyOffs) {
@@ -1266,8 +1313,13 @@
       const sPos = rand(10, r._total - 10);
       const base = pointAtRoad(r, sPos, dir, 0);
       const d = Math.hypot(base.x - p.x, base.y - p.y);
-      const near = force ? 380 : 780;
-      if (d < near || d > 1900) continue;
+      const near = force ? 650 : 1150;
+      if (d < near || d > 2100) continue;
+      // Non farle comparire davanti al muso del taxi: dentro il campo visivo, entro 1600 px, restano fuori.
+      if (d < 1600 && p.speed > 25) {
+        const da = Math.abs(((Math.atan2(base.y - p.y, base.x - p.x) - p.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (da < 1.15) continue;
+      }
       let tooClose = false;
       for (const c of G.traffic) if (Math.hypot(c.x - base.x, c.y - base.y) < 55) { tooClose = true; break; }
       if (tooClose) continue;
@@ -1321,7 +1373,7 @@
         const vn = p.vx * nx + p.vy * ny;
         if (vn < 0) { p.vx -= vn * nx * 1.15; p.vy -= vn * ny * 1.15; }
         if (rel > 55 && run.collideCd <= 0) {
-          run.collideCd = 1.4; run.collisions++;
+          run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
           run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
@@ -1379,7 +1431,7 @@
         if (vn > 0) { p.vx -= vn * nx * 1.1; p.vy -= vn * ny * 1.1; }
         r.stun = Math.max(r.stun || 0, 0.35);
         if (rel > 70 && run.collideCd <= 0) {
-          run.collideCd = 1.4; run.collisions++;
+          run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
           run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
@@ -1633,7 +1685,8 @@
       updateCityEvent();
       run.collideCd = Math.max(0, run.collideCd - dt);
       run.wrongCd = Math.max(0, run.wrongCd - dt);
-      G.wallCd = Math.max(0, G.wallCd - dt);
+      G.wallCd = Math.max(0, G.wallCd - dt); G.dmgCd = Math.max(0, (G.dmgCd || 0) - dt);
+      updateStations(dt);
       if (run.timeLeft <= 0) { run.timeLeft = 0; updateHUD(); endShift(); return; }
       updatePlayer(dt);
       updateCall(dt);
@@ -1747,6 +1800,7 @@
     const u = ui(), call = G.call, s = run.shift, p = G.player;
     const repEl = $("rep");
     if (repEl) repEl.textContent = "★ " + Math.round(save.rep);
+    const condEl = $("car-cond"); if (condEl) { const c = Math.round(carCond()); condEl.textContent = "🔧 " + c + "%"; condEl.style.color = c < 35 ? "#ff6b5e" : c < 65 ? "#ffd447" : ""; }
     const alarm = $("police-alert");
     if (alarm) {
       alarm.classList.toggle("hidden", !G.police);

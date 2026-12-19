@@ -172,6 +172,40 @@
     nodeX[i] = D.graph.pts[i][0]; nodeY[i] = D.graph.pts[i][1];
     keyToId.set(nodeX[i] + "," + nodeY[i], i);
   }
+  // Piazze pedonali rialzate (js/pedzones.js): vietate alle auto.
+  const zones = (window.TaxiPedZones || []).map((z) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < z.flat.length; i += 2) { x0 = Math.min(x0, z.flat[i]); x1 = Math.max(x1, z.flat[i]); y0 = Math.min(y0, z.flat[i + 1]); y1 = Math.max(y1, z.flat[i + 1]); }
+    return { name: z.name, flat: z.flat, x0, y0, x1, y1 };
+  });
+  function nearZone(x, y, m) {
+    for (const z of zones) {
+      if (x < z.x0 - m || x > z.x1 + m || y < z.y0 - m || y > z.y1 + m) continue;
+      if (pointInPoly(x, y, z.flat)) return true;
+      const f = z.flat;
+      for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) if (segDist2(x, y, f[j], f[j + 1], f[i], f[i + 1]).d2 <= m * m) return true;
+    }
+    return false;
+  }
+  // cerchio (x,y,r) contro le piazze: come collideBuildings, ritorna {nx, ny, push} per spingere fuori
+  function collideZones(x, y, r) {
+    let best = null;
+    for (const z of zones) {
+      if (x < z.x0 - r || x > z.x1 + r || y < z.y0 - r || y > z.y1 + r) continue;
+      const f = z.flat, inside = pointInPoly(x, y, f);
+      let qd2 = Infinity, qx = 0, qy = 0;
+      for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) {
+        const res = segDist2(x, y, f[j], f[j + 1], f[i], f[i + 1]);
+        if (res.d2 < qd2) { qd2 = res.d2; qx = res.qx; qy = res.qy; }
+      }
+      const d = Math.sqrt(qd2);
+      if (!inside && d >= r) continue;
+      const push = inside ? d + r : r - d;
+      let nx = inside ? qx - x : x - qx, ny = inside ? qy - y : y - qy; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      if (!best || push > best.push) best = { nx, ny, push };
+    }
+    return best;
+  }
   const adj = new Array(N), adjDir = new Array(N);
   for (let i = 0; i < N; i++) { adj[i] = []; adjDir[i] = []; }
   if (D.graph.edges) {
@@ -180,6 +214,7 @@
     const CLS_FACTOR = [1, 1.15, 3.0];
     for (const e of D.graph.edges) {
       const a = e[0], b = e[1], ow = e[2], code = e[3] || 0;
+      if (nearZone(nodeX[a], nodeY[a], 6) && nearZone(nodeX[b], nodeY[b], 6)) continue; // dentro le piazze pedonali rialzate il taxi non passa
       const d = Math.hypot(nodeX[b] - nodeX[a], nodeY[b] - nodeY[a]) * (CLS_FACTOR[code] || 1);
       const e1 = { to: b, d }, e2 = { to: a, d };
       adj[a].push(e1); adj[b].push(e2);
@@ -415,12 +450,33 @@
     };
   }
 
+  // Indirizzi casuali sulle strade con nome (Via X, 12): rendono diverse le corse oltre ai luoghi fissi.
+  const ADDR_CLS = new Set(["primary", "secondary", "tertiary", "residential", "unclassified"]);
+  const addrRoads = roads.filter((r) => r.name && ADDR_CLS.has(r.cls) && r.lvl === 0 && r.len > 70);
+  let addrSerial = 0;
+  function randomAddress(cx, cy, minD, maxD, tries = 60) {
+    for (let t = 0; t < tries; t++) {
+      const r = addrRoads[(Math.random() * addrRoads.length) | 0];
+      if (r.maxX < cx - maxD || r.minX > cx + maxD || r.maxY < cy - maxD || r.minY > cy + maxD) continue;
+      const si = (Math.random() * (r.pts.length - 1)) | 0, a = r.pts[si], b = r.pts[si + 1], u = 0.15 + Math.random() * 0.7;
+      const sl = Math.hypot(b.x - a.x, b.y - a.y); if (sl < 20) continue;
+      const x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u, d = Math.hypot(x - cx, y - cy);
+      if (d < minD || d > maxD) continue;
+      if (nearZone(x, y, 10) || collideBuildings(x, y, 6)) continue;
+      const node = nearestNode(x, y);
+      if (Math.hypot(nodeX[node] - x, nodeY[node] - y) > 160) continue;
+      const num = 1 + ((Math.abs(Math.round(x * 7 + y * 13)) % 90));
+      return { id: 10000 + (addrSerial++ % 100000), dyn: true, name: r.name + " " + num, x, y, node, nx: nodeX[node], ny: nodeY[node] };
+    }
+    return null;
+  }
+
   window.GameMap = {
     D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters, waterways: D.waterways || [],
-    ztl: D.ztl, gates: D.gates, locs,
+    ztl: D.ztl, gates: D.gates, locs, randomAddress,
     nodeX, nodeY, N,
     nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,
-    collideBuildings, pointInPoly, pointInZTL, polyLength,
+    collideBuildings, collideZones, nearZone, zones, pointInPoly, pointInZTL, polyLength,
     segDist2, mulberry32,
   };
 })();

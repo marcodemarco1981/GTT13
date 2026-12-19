@@ -103,7 +103,7 @@ LOCATIONS = [
     ("Piazza della Libertà", 46.06350, 13.23570),
     ("Via Mercatovecchio", 46.06390, 13.23450),
     ("Piazza San Cristoforo", 46.06580, 13.23350),
-    ("Piazza Matteotti", 46.06320, 13.23360),
+    ("Piazza Matteotti", 46.06333, 13.23331),
     ("Castello di Udine", 46.06440, 13.23620),
     ("Piazza Primo Maggio", 46.06596, 13.23778),
     ("Piazza del Duomo", 46.06273, 13.23716),
@@ -149,6 +149,17 @@ LOCATIONS = [
     ("Bar Tabaccheria Manhattan", 46.0532316, 13.2467589),
     ("Casa di Marco · Via Lauzacco 11", 46.0425466, 13.2558565),
     ("Tennis Città di Udine", 46.0841, 13.2404),  # Paderno, complesso "Carlo de Braida"
+    ("Gnagne Sese", 46.053145, 13.237963),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Da Michele", 46.061435, 13.229388),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Pieri Mortadele", 46.065063, 13.234368),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Da Pozzo", 46.055401, 13.229741),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Al Fagiano", 46.062898, 13.232163),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Al Marinaio", 46.059611, 13.233216),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Buonissimo Kebab", 46.057201, 13.241377),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Istanbul Kebab", 46.055956, 13.245844),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Casaupa", 46.076196, 13.209396),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Osteria da Lucia", 46.059861, 13.244381),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Tabacchi Fratelli Radio Marelli", 46.059716, 13.246004),  # locale reale (js/shopfronts3d.js VENUES)
 ]
 
 ZTL_LATLON = [

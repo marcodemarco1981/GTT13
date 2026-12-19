@@ -18,6 +18,8 @@ import { initFx } from "./fx3d.js?v=1";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=23";
+import { initPedZones } from "./pedzones3d.js?v=3";
+import { initStations } from "./stations3d.js?v=1";
 import { dressPerson, updateModels, modelsReady, PERSON_K } from "./models3d.js?v=18";
 import { dressCar, dressHeroTaxi, parkedGeometry, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights } from "./cars3d.js?v=6";
 
@@ -457,6 +459,11 @@ function loadSurfaceDetails() {
   apply(roofMats, { normalMap: roofNor, normalScale: new THREE.Vector2(0.8, 0.8) });
 }
 loadSurfaceDetails();
+// Stili dedicati alle facciate delle piazze pedonali (js/facadestyles.js).
+const styleCache = new Map();
+const styleWall = c => { const k = "w" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c, { map: plasterBlotch, bumpMap: plasterBump, bumpScale: 0.3 })); return styleCache.get(k); };
+const styleRoof = c => { const k = "r" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 })); return styleCache.get(k); };
+const styleShutter = c => { const k = "s" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c)); return styleCache.get(k); };
 const pipeMat = mat("#6b4a36", { metalness: 0.5, roughness: 0.55 });
 const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map((c, i) => mat(c, { roughness: 0.75, map: i % 2 ? plasterStreak : plasterBlotch }));
 const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
@@ -661,13 +668,68 @@ const PLATANI = (() => {
         const t = (k + 0.5) / steps, px = ax + (bx - ax) * t, py = ay + (by - ay) * t, ux = cx - px, uy = cy - py, ul = Math.hypot(ux, uy) || 1;
         const qx = px + ux / ul * 11, qy = py + uy / ul * 11;
         if (!M.pointInPoly(qx, qy, flat)) continue;
+        // Solo la circonferenza esterna: niente alberi lungo i viali che dividono gli spicchi o attorno alla rotonda centrale.
+        if (Math.hypot(px - 9680, py - 5990) < 110) continue;
+        let inner = false;
+        for (const [, other] of M.parks) { if (other === flat) continue; for (const dd of [8, 14, 20, 26]) if (M.pointInPoly(px - ux / ul * dd, py - uy / ul * dd, other)) { inner = true; break; } if (inner) break; }
+        if (inner) continue;
         const nr = M.nearestRoad(qx, qy);
         if (nr && nr.dist < nr.w / 2 + 4) continue;
-        out.push([Math.round(qx), Math.round(qy)]);
+        out.push([Math.round(qx), Math.round(qy), 1.85]);
       }
     }
   }
   return out;
+})();
+// Viale Trieste: fascia centrale alberata (foto: due filari di alti alberi con un sentiero in mezzo).
+// Le due carreggiate sono strade a senso unico separate: il centro è il punto di mezzo fra le loro assi.
+const TRIESTE = (() => {
+  const R = M.roads.filter(r => r.name === "Viale Trieste" && r.cls === "primary"), out = [], taken = new Map();
+  const nearestOther = (x, y, self) => {
+    let best = Infinity, bq = null;
+    for (const r of R) { if (r === self) continue; const p = r.pts;
+      for (let i = 0; i < p.length - 1; i++) { const dx = p[i + 1].x - p[i].x, dy = p[i + 1].y - p[i].y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - p[i].x) * dx + (y - p[i].y) * dy) / L2)), qx = p[i].x + t * dx, qy = p[i].y + t * dy, d = Math.hypot(x - qx, y - qy); if (d < best) { best = d; bq = [qx, qy]; } } }
+    return best < 90 ? { d: best, q: bq } : null;
+  };
+  for (const r of R) {
+    const p = r.pts;
+    for (let i = 0; i < p.length - 1; i++) {
+      const L = Math.hypot(p[i + 1].x - p[i].x, p[i + 1].y - p[i].y), tx = (p[i + 1].x - p[i].x) / (L || 1), ty = (p[i + 1].y - p[i].y) / (L || 1);
+      for (let s = 0; s < L; s += 13) {
+        const x = p[i].x + tx * s, y = p[i].y + ty * s, o = nearestOther(x, y, r);
+        if (!o || o.d < 40 || o.d > 70) continue;
+        const mx = (x + o.q[0]) / 2, my = (y + o.q[1]) / 2, k = Math.round(mx / 17) + "," + Math.round(my / 17);
+        if (taken.has(k)) continue; taken.set(k, 1);
+        out.push({ x: mx, y: my, yaw: -Math.atan2(ty, tx), gap: o.d });
+      }
+    }
+  }
+  return out;
+})();
+for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLATANI.push([Math.round(t.x), Math.round(t.y), 1.95]);
+// Parchi e giardini fitti di alberi alti e cespugli (Giardino Loris Fortuna e tutti gli altri).
+// Piazza Primo Maggio resta con i soli platani sulla circonferenza.
+(() => {
+  const skipNear = [[9700, 6050, 330]];
+  M.parks.forEach(([kind, f], pi) => {
+    if (kind !== "park" && kind !== "garden") return;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, cx = 0, cy = 0; const n = f.length / 2;
+    for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); y0 = Math.min(y0, f[i + 1]); y1 = Math.max(y1, f[i + 1]); cx += f[i] / n; cy += f[i + 1] / n; }
+    let area = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += f[i * 2] * f[j * 2 + 1] - f[j * 2] * f[i * 2 + 1]; } area = Math.abs(area) / 2;
+    if (area < 8000 || area > 500000) return;
+    if (skipNear.some(([sx, sy, r]) => Math.hypot(cx - sx, cy - sy) < r)) return;
+    let seed = (pi * 2654435761 + 1234567) >>> 0; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const want = Math.min(220, Math.round(area / 450)), pts = [];
+    for (let t = 0; t < want * 9 && pts.length < want; t++) {
+      const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
+      if (!M.pointInPoly(x, y, f)) continue;
+      const big = rnd() < 0.62, minD = big ? 19 : 11;
+      if (pts.some(q => Math.hypot(q[0] - x, q[1] - y) < (q[3] ? 19 : 11) * 0.5 + minD * 0.5)) continue;
+      const nr = M.nearestRoad(x, y); if (nr && nr.dist < nr.w / 2 + 8) continue;
+      pts.push([Math.round(x), Math.round(y), big ? 1.5 + rnd() * 0.65 : 0.55 + rnd() * 0.3, big]);
+    }
+    for (const [x, y, k] of pts) PLATANI.push([x, y, k]);
+  });
 })();
 const levels = initLevels({ THREE, scene });
 const rail = initRail({ THREE, scene, M });
@@ -1188,13 +1250,14 @@ function buildCity(x, z) {
     const real = window.BUILDING_HEIGHTS && window.BUILDING_HEIGHTS[b.i];
     const h = real > 0 ? Math.max(9, Math.round(real * 3)) : Math.round(baseH + Math.min(36, Math.sqrt(area) * 0.24) + (seed % 4) * 5);
     const pts = ringOf(b.flat);
+    const sty = window.TaxiFacadeStyle && window.TaxiFacadeStyle[b.i];
     // Portici nel centro storico, come in Mercatovecchio.
-    const inner = seed % 2 === 0 && M.pointInZTL(b.cx, b.cy) ? insetRing(pts, b.flat, 6) : null;
+    const inner = sty ? (sty.arcade ? insetRing(pts, b.flat, 6) : null) : seed % 2 === 0 && M.pointInZTL(b.cx, b.cy) ? insetRing(pts, b.flat, 6) : null;
     // Tre famiglie di edifici: moderni (alti o commerciali), capannoni bassi e case tradizionali.
-    const modern = !inner && ((h >= 42 && seed % 3 !== 0) || b.kind === 'commercial' && seed % 2 === 0 || b.kind === 'industrial' || b.kind === 'warehouse' || b.kind === 'office');
-    const shed = !inner && !modern && h <= 27;
-    const wallMat = modern ? modernWalls[seed % modernWalls.length] : shed ? shedWalls[seed % shedWalls.length] : pickWall(seed);
-    const roofM = modern ? flatRoofMat : (seed % 7 === 0 || (shed && seed % 3 === 0)) ? slateRoof : roofMats[seed % roofMats.length];
+    const modern = !sty && !inner && ((h >= 42 && seed % 3 !== 0) || b.kind === 'commercial' && seed % 2 === 0 || b.kind === 'industrial' || b.kind === 'warehouse' || b.kind === 'office');
+    const shed = !sty && !inner && !modern && h <= 27;
+    const wallMat = sty ? styleWall(sty.wall) : modern ? modernWalls[seed % modernWalls.length] : shed ? shedWalls[seed % shedWalls.length] : pickWall(seed);
+    const roofM = sty ? styleRoof(sty.roof) : modern ? flatRoofMat : (seed % 7 === 0 || (shed && seed % 3 === 0)) ? slateRoof : roofMats[seed % roofMats.length];
     const winStep = modern ? 12 : shed ? 18 : 15, rowStep = modern ? 14 : 16, ww = modern ? 5.6 : shed ? 2.4 : 3.2, wh = modern ? 5.2 : shed ? 3 : 4;
     if (inner) {
       occluders.push(polygon(inner.flat(), 15, wallMat));
@@ -1292,8 +1355,8 @@ function buildCity(x, z) {
           if((seed%3===0) && (ci*3+ri)%5===1){ const ac=box(city,whiteApp,wx+dx/len*3.6,y-1.4,wz+dz/len*3.6,1.8,1.2,1.3); ac.rotation.y=yaw; ac.castShadow=false; }
           if(seed%2===0){ const mu=box(city,metalMat,wx,y+3.2,wz,ww+0.6,0.4,1.0); mu.rotation.y=yaw; mu.castShadow=false; }
         }
-        if(seed%4!==0 && len>12 && !modern && !shed) for(const side of [-1,1]) {
-          const shutter=box(city,shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.9);
+        if((sty||seed%4!==0) && len>12 && !modern && !shed) for(const side of [-1,1]) {
+          const shutter=box(city,sty?styleShutter(sty.shutter):shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.9);
           shutter.rotation.y=yaw; shutter.castShadow=false;
         }
         if(balconyKind && !modern && !shed && ri>0 && (ci+ri+seed)%3===0 && len>16) {
@@ -1304,14 +1367,44 @@ function buildCity(x, z) {
         }
       }
     }
+    // Elementi dedicati dei palazzi di Piazza XX Settembre: timpano con colonne e torretta liberty.
+    if(sty && (sty.pediment || sty.tower)) {
+      if(sty.pediment) {
+        let bi=0,bd=1e9; for(let i=0;i<b.flat.length-2;i+=2){ const mx=(b.flat[i]+b.flat[i+2])/2,mz=(b.flat[i+1]+b.flat[i+3])/2,d=Math.hypot(mx-sty.cx,mz-sty.cy); if(d<bd){bd=d;bi=i;} }
+        const ax=b.flat[bi],az=b.flat[bi+1],bx=b.flat[bi+2],bz=b.flat[bi+3],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz)||1,mx=(ax+bx)/2,mz=(az+bz)/2;
+        let nx=-dz/len,nz=dx/len; if(nx*(sty.cx-mx)+nz*(sty.cy-mz)<0){nx=-nx;nz=-nz;}
+        const yaw=-Math.atan2(dz,dx), tx=dx/len, tz=dz/len, cmat=styleWall("#f4f1e8"), top=h;
+        for(let k=-1.5;k<=1.5;k+=1){ const col=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.0,top-18,12),cmat); col.position.set(mx+tx*k*4.2+nx*2.2,18+(top-18)/2,mz+tz*k*4.2+nz*2.2); col.castShadow=true; city.add(col); }
+        const arch=box(city,cmat,mx+nx*2.2,18,mz+nz*2.2,17,1.2,3.2); arch.rotation.y=yaw;
+        const bal=box(city,metalMat,mx+nx*3.6,24,mz+nz*3.6,15,1.6,0.3); bal.rotation.y=yaw;
+        const sh=new THREE.Shape([new THREE.Vector2(-9,0),new THREE.Vector2(9,0),new THREE.Vector2(0,4.6)]);
+        const pg=new THREE.ExtrudeGeometry(sh,{depth:2.6,bevelEnabled:false}); pg.translate(0,0,-1.3);
+        const ped=new THREE.Mesh(pg,cmat); ped.position.set(mx+nx*2.2,top-0.6,mz+nz*2.2); ped.rotation.y=yaw; ped.castShadow=true; city.add(ped);
+      }
+      if(sty.tower) {
+        let vi=0,vd=1e9; for(let i=0;i<b.flat.length;i+=2){ const d=Math.hypot(b.flat[i]-sty.cx,b.flat[i+1]-sty.cy); if(d<vd){vd=d;vi=i;} }
+        const vx=b.flat[vi],vz=b.flat[vi+1],ux=b.cx-vx,uz=b.cy-vz,ul=Math.hypot(ux,uz)||1,px=vx+ux/ul*4.4,pz=vz+uz/ul*4.4;
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(5.4,5.6,h+6,18),styleWall(sty.wall)); body.position.set(px,(h+6)/2,pz); body.castShadow=true; city.add(body);
+        const ringM=new THREE.Mesh(new THREE.CylinderGeometry(6.1,6.1,1.1,18),trimMat); ringM.position.set(px,h+3,pz); city.add(ringM);
+        const cap=new THREE.Mesh(new THREE.ConeGeometry(6.2,6.4,18),slateRoof); cap.position.set(px,h+6.8,pz); cap.castShadow=true; city.add(cap);
+        for(let a=0;a<6;a++){ const ang=a*Math.PI/3+0.2; for(let y=14;y<h+2;y+=15){ const wx=px+Math.cos(ang)*5.5,wz=pz+Math.sin(ang)*5.5; const w=box(city,lightWindow(wx,wz,y),wx,y,wz,2.6,4,0.6); w.rotation.y=-ang+Math.PI/2; w.castShadow=false; } }
+      }
+    }
   }
-  for(const [tx,tz] of PLATANI) {
+  const lawnMat = styleCache.get("lawn") || (styleCache.set("lawn", mat("#5e8a47", { roughness: 1 })), styleCache.get("lawn"));
+  for(const t of TRIESTE) {
+    if(Math.abs(t.x-x)>localRadius || Math.abs(t.y-z)>localRadius) continue;
+    const w=Math.max(6,t.gap-36-3);
+    const lw=box(city,lawnMat,t.x,0.5,t.y,25,0.9,w); lw.rotation.y=t.yaw; lw.castShadow=false;
+    for(const sd of [-1,1]){ const ox=Math.sin(t.yaw)*(w/2+0.6)*sd, oz=Math.cos(t.yaw)*(w/2+0.6)*sd; const cb=box(city,curbMat,t.x+ox,0.6,t.y+oz,25.4,1.2,1.2); cb.rotation.y=t.yaw; cb.castShadow=false; }
+  }
+  for(const [tx,tz,tk] of PLATANI) {
     if(Math.abs(tx-x)>localRadius || Math.abs(tz-z)>localRadius) continue;
-    const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=LEAVES[(hash>>3)%LEAVES.length], k=1.3;
-    box(city,trunkMat,tx,9*k,tz,3.2*k,18*k,3.2*k);
+    const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=LEAVES[(hash>>3)%LEAVES.length], k=tk||1.3, w=tk?0.78:1;
+    box(city,trunkMat,tx,9*k,tz,3.2*k*w,18*k,3.2*k*w);
     const part=(geometry,material,ox,py,oz,sx,sy,sz)=>{
       const m=new THREE.Mesh(geometry,material);
-      m.position.set(tx+ox*k,py*k,tz+oz*k); m.scale.set(sx*k,sy*k,sz*k); m.rotation.y=(hash%31)/5; m.castShadow=true; city.add(m);
+      m.position.set(tx+ox*k*w,py*k,tz+oz*k*w); m.scale.set(sx*k*w,sy*k,sz*k*w); m.rotation.y=(hash%31)/5; m.castShadow=true; city.add(m);
     };
     part(crownGeometry,leaf,0,21,0,1.2,0.95,1.2);
     part(crownGeometry,leafMat3,6,18,2.5,0.78,0.66,0.78);
@@ -1899,7 +1992,7 @@ carsReady.then(() => trafficCarPaints.push(...carPaints));
 function updateGroundPropsCars() { updateParkedModels(Math.min(parkedCars.length, PARKED_MAX)); }
 // LOD delle auto in sosta: vicino modello completo (con ombra), a media distanza scatole, lontano niente.
 // L'elenco si ricalcola quando la camera si sposta di una certa distanza o quando qualche auto si muove/si danneggia.
-const PARKED_NEAR2 = 300 * 300, PARKED_FAR2 = 780 * 780;
+const PARKED_NEAR2 = 300 * 300, PARKED_FAR2 = 1000 * 1000;
 let parkedLodX = 1e9, parkedLodZ = 1e9;
 const _pcm = new THREE.Matrix4(), _pce = new THREE.Euler(0, 0, 0, "YZX"), _pcq = new THREE.Quaternion(), _pcp = new THREE.Vector3(), _pcs = new THREE.Vector3();
 const _wh = new THREE.Color("#ffffff"), _dk = new THREE.Color("#2e2926"), _tint = new THREE.Color();
@@ -2289,6 +2382,8 @@ let serata;
 const fx = initFx({ THREE, scene });
 const shops = initShops({ THREE, scene, M, G, T, camera });
 const places = initPlaces({ THREE, scene, M, G, camera });
+initPedZones({ THREE, scene });
+initStations({ THREE, scene });
 const shopfronts = initShopfronts({ THREE, scene, M, G, camera, avoid: () => places.entries });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,

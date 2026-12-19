@@ -612,3 +612,22 @@ python3 tools/osm/bake_map.py
 - **Colle del Castello dal DTM 1 m (IRDAT FVG)**: altezza da 21 a 30 m, altopiano ovale (170x105 px) e versanti piu' lunghi a sud (430 px) che a nord (310) e est/ovest (380), come nel terreno vero. La spinta della salita sulla fisica dell'auto resta limitata (pendenza massima 0,36) per non rendere la guida piu' dura di prima. In `js/terrain.js`.
 
 - **Prezzi nei bar**: "Tai di vino" 1,50 € (Osteria, Dalla Stronza e bar nuovi) e "Birra grande" 5 € (Torriani e bar nuovi).
+
+- **Piazze pedonali rialzate** (Piazza Matteotti/San Giacomo e Piazza XX Settembre, `js/pedzones.js`, `js/pedzones3d.js`): il taxi non può salire sul rialzo (collisione al gradino in `map.js`/`game.js`, valida in 2D e 3D), il router non usa più le strade pedonali dentro le piazze, e in 3D il rialzo è reso con due gradini di pietra lungo il perimetro (l'interno resta a quota suolo, così pedoni e folla non cambiano quota). Il punto di partenza/arrivo "Piazza Matteotti" è stato spostato di pochi metri fuori dalla piazza. Fonte dei perimetri: anelli pedonali OSM.
+
+- **Piazze pedonali, arredi dalle foto** (Wikimedia Commons, solo come riferimento: nessuna foto nel gioco): Piazza Matteotti con fontana (posizione OSM), colonna con la Madonna (posizione approssimativa), lampioni di ghisa a due bracci, dissuasori bianchi con fascia arancione agli spigoli; Piazza XX Settembre con lampioni e pilastrini di pietra con catena lungo il lato sulla strada.
+
+- **Facciate delle due piazze pedonali** (`js/facadestyles.js`, letto da `js/view3d.js`): i palazzi entro 75 px dal bordo di Piazza Matteotti e Piazza XX Settembre hanno tinte pastello (ocra, giallo, salmone, crema, bianco; chiari e verde pallido in XX Settembre), imposte verdi/marroni, tetti in coppi e portici. A XX Settembre un palazzo neoclassico ha timpano e quattro colonne, e uno liberty ha una torretta d'angolo con cupola. Colori e forme dalle foto di Wikimedia Commons (nessuna foto nel gioco); i palazzi sono scelti per posizione, non per nome.
+
+- **Dehors in Piazza Matteotti** (`js/pedzones3d.js`): ombrelloni bianchi con tavolini e sedie lungo i due lati delle case, con spazio libero attorno a fontana e colonna. **Viale Trieste alberato** (`js/view3d.js`, `TRIESTE`): fra le due carreggiate a senso unico c'è ora un'aiuola erbosa con cordoli e una fila di alberi al centro (come nelle foto trovate sul web, solo consultate e non copiate).
+
+- **Alberi più alti**: platani di Viale Trieste e di Piazza Primo Maggio ora alti circa il doppio, con chioma più stretta; a Viale Trieste più fitti. A Piazza Primo Maggio restano solo sulla circonferenza esterna (tolti quelli lungo i viali interni e attorno alla rotonda centrale).
+
+- **Giardino Loris Fortuna** (`js/view3d.js`): il parco ha ora circa 200 alberi alti di taglie diverse e cespugli bassi, generati in modo deterministico dentro il poligono e lontano dalle strade.
+
+- **Tutti i parchi e giardini** (`js/view3d.js`): alberi alti e cespugli generati dentro ogni parco/giardino fra 8.000 e 500.000 px² (circa 120, fino a 220 alberi ciascuno), lontano dalle strade. Esclusa Piazza Primo Maggio (solo circonferenza) e i parchi enormi.
+
+- **Corse più varie** (`js/map.js` `randomAddress`, `js/game.js`): prima clienti e destinazioni venivano solo dai 59 luoghi fissi, quindi le strade si ripetevano. Ora il 70% dei clienti chiama da un indirizzo casuale su una via con nome ("Via Parenzo 17", numero civico inventato) e il 70% delle destinazioni è un indirizzo casuale (1,5–4,8 km di percorso). I luoghi fissi restano per il restante 30% e per le storie.
+
+- **Auto che compaiono dal nulla**: il traffico ora nasce ad almeno 1150 px (prima 780) e, se il taxi va forte, mai nel campo visivo davanti al muso entro 1600 px; le auto parcheggiate si vedono fino a 1000 px (prima 780).
+- **Benzinai e riparazioni** (`js/stations.js`, `js/stations3d.js`, `js/game.js`): 12 distributori reali di Udine (posizioni da OpenStreetMap: IP, Esso, Eni/Agip, Q8). Il taxi ha uno stato 🔧 (HUD): gli urti contro muri, auto in sosta, traffico e rivali lo riducono; sotto il 60% le mance calano, sotto il 35% esce fumo. Fermandosi entro 28 m da un distributore il taxi si ripara da solo (circa 7 s per 100 punti, 0,08 € al punto, aggiunto alle spese). Pensilina, colonnine, minimarket, cartello con marchio e alone azzurro in 3D.
