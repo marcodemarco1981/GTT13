@@ -202,7 +202,15 @@ autunno e inverno. La stagione viene ricordata e modifica chiome, prati, partice
 Il meteo è indipendente: per la neve sulla strada e sul tetto scegli anche **Neve**.
 Il profilo automatico e l’avvio su telefono rimangono invariati.
 
-[Immagini di guida e città](Udine-Extreme-2.jpg) · [Interni esplorabili](Udine-Interni.jpg)
+[Guida e garage](Udine-Extreme-Garage.jpg) · [Interni esplorabili](Udine-Interni.jpg)
+
+In Piazza della Libertà, la Loggia del Lionello ha due facciate fotografiche
+e un portico visitabile a piedi. Fotografie di Sara.costante13 e Geobia da
+Wikimedia Commons, rettificate e ritagliate, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+[Fonti e licenze delle texture](assets/textures/LICENSE.txt).
+In Piazza Primo Maggio, scegli **Ora: notte** per vedere tre artisti sul palco.
+Usano modelli originali e una sequenza di motion capture della Carnegie Mellon
+University, adattata a uno scheletro di 21 ossa. [Crediti](assets/models/people/License.txt).
 
 Extreme include le funzioni Ultra. Premi `C` tre volte dalla visuale iniziale per vedere
 il volante 3D e i tre specchi, aggiornati a turno. Prova Viale Trieste in autunno,
@@ -224,21 +232,46 @@ scenografiche. Balconi, dettagli stradali e spruzzi compaiono vicino al giocator
   presso i distributori. `W/S` avanti e indietro, `A/D` ruota, `F` cambia la schermata,
   `E` esce. Gli schermi e gli orari sono di fantasia. Nei bar e ristoranti già visitabili
   premi `N` per lasciare il banco ed esplorare la sala, poi di nuovo `N` per ordinare.
+- In garage `1–4` selezionano una livrea. Il primo acquisto usa i crediti della carriera;
+  le livree già possedute sono gratuite. `5` ripara il taxi per 5 crediti.
+- Al supermercato o davanti alle bancarelle di Piazza Matteotti `1` e `2` comprano
+  una merenda per il prossimo cliente. Costo: 1 o 2 crediti; alla consegna finale
+  si aggiungono rispettivamente 3 o 5 euro all’incasso. Vale per una sola corsa
+  del turno in corso. A casa e in hotel `1` permette di riposare e recuperare lucidità.
 - `O` apre la modalità foto; `F` cambia filtro, `A` varia la sfocatura, `T` avanza di due
   ore, `Invio` salva un PNG, `Esc` ripristina ora e visuale.
 
 Il renderer WebGL 2 usa due mappe d’ombra solari, una griglia locale della luce riflessa
-dalle facciate, riflessi in spazio schermo sul bagnato e ricostruzione temporale
+dalle facciate, riflessi in spazio schermo sul bagnato e sui veicoli vicini e ricostruzione temporale
 alla risoluzione di uscita. Il movimento è stimato dalla profondità, dalla camera e dalla
 traslazione del taxi e delle quattro auto più vicine. Le nuvole campionano un volume 3D
-calcolato con WebGPU quando disponibile, altrimenti sulla CPU. `taxi3d.cloudBackend`
-indica il percorso attivo. I volti vicini usano varianti dei 14 scheletri di base e
-morph target per espressioni e mani. Gli eventi di piazza, il palco, i mezzi di
-servizio e i cantieri sono scenografici e non aggiungono collisioni o missioni.
+aggiornato in WebGPU quando disponibile, con un volume iniziale calcolato sulla CPU
+negli altri casi. `taxi3d.cloudBackend` indica il percorso delle nuvole.
+Le sette tipologie di sala accessibili con `N` vengono disegnate da Three.js WebGPU
+quando supportato, con WebGL 2 di riserva. I bar restano in WebGL 2.
+
+Su desktop in Extreme, premi `P`, scegli **Sereno** e **Ora: 13:00**, poi
+attiva **WebGPU città**. L’anteprima è facoltativa e si azzera alla ricarica.
+La città usa una versione semplificata del cielo e dei materiali, senza le
+ombre dinamiche e la postproduzione di WebGL. Il colle del Castello usa la
+stessa curva di quota della simulazione. La modalità **attesa** indica che
+WebGPU si sta avviando o che la scena richiede WebGL (per esempio notte,
+pioggia, fotografia o abitacolo). Il ritorno all’anteprima è automatico.
+Test con Chrome e Playwright Core: `node tests/citta.cjs`.
+I due moduli locali aggiuntivi di Three.js r187 provengono dal pacchetto npm
+`three@0.187.0` (`build/three.webgpu.min.js` e `build/three.tsl.min.js`, quest’ultimo
+salvato come `three.tsl.js`), licenza MIT in `js/vendor/three/LICENSE`.
+
+I volti dei passanti vicini usano varianti dei 14 modelli di base. La forma della bocca è stimata
+dal testo e dai tempi della sintesi vocale. I portici generati sono attraversabili
+a piedi. Gli eventi di viabilità possono generare la chiamata successiva;
+le storie hanno la precedenza. Il concerto ha musica di prossimità. L’ambulanza
+che compare dopo un investimento è un’animazione locale, senza collisioni.
 
 Le due mappe fotografiche 4K locali di Extreme occupano circa 14 MB. Per l’uso offline
 con service worker carica prima Extreme con il server raggiungibile. Test facoltativo
 con Chrome e `playwright-core` disponibile in Node: `node tests/extreme.cjs`.
+Per provare anche il percorso senza WebGPU: `GTT_CPU=1 node tests/extreme.cjs`.
 Se il server è già attivo, viene riutilizzato. Altrimenti lascia aperto il
 Terminale durante la partita e premi Ctrl+C alla fine. Funziona senza Internet.
 
@@ -781,3 +814,5 @@ python3 tools/osm/bake_map.py
 - **Auto parcheggiate**: i modelli dettagliati ora si vedono fino a 1000 px in Ultra (650 in Alta, 400 in Media; su mobile 300 come prima); i parallelepipedi semplificati restano solo oltre questa distanza. **Viale Trieste**: alberi dello spartitraffico tolti dove una via laterale lo attraversa e vicino ai bordi delle carreggiate.
 
 - **Aggiornamenti di OpenCode (modalità Extreme e Ultra fasi D–Y), riletti e sincronizzati**: nuova qualità **Extreme** (`js/extreme.js`, `Avvia GTT Extreme.command`) con stagioni, ciclo orario, modalità foto, interni esplorabili (`js/interni.js`), eventi di piazza; **Città Ultra** (`js/cittaUltra.js`: alberi con tronchi ramificati e vento, pedoni, fontana), **flotta e persone** (`js/flottaUltra.js`, `js/vitaUltra.js`, `js/regiaUltra.js`), **atmosfera** (`js/atmosfera.js`), **guida Arcade+** (`js/arcade.js`, tasto in pausa per tornare alla classica), **audio** (`js/suono.js`, mixer, campioni CC0 in `assets/sounds` con crediti), mappe fotografiche 4K (`assets/textures/ultra/*4k*`, circa 15 MB solo per Extreme), test Node in `tests/`. Le mie modifiche (benzinai, danni, indirizzi casuali, alberi, facciate) sono rimaste intatte. Controllo: sintassi JS valida in tutti i file, nessun riferimento a file mancanti; non provato da me in browser.
+
+- **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: facciate fotografiche della Loggia del Lionello (`assets/textures/ultra/lionello-*.jpg`, foto Wikimedia Commons CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`), palco e artisti di Piazza Primo Maggio (`js/palco.js`, `assets/models/people/palco.json`, animazione CMU Mocap), esterni (`js/esterni.js`), garage con livree e riparazione, merende per il cliente, portici attraversabili, eventi di viabilità che generano chiamate, anteprima **WebGPU città** (moduli Three.js `three.webgpu.min.js` e `three.tsl.js`), test `tests/citta.cjs`. Sintassi JS valida e nessun file mancante; non provato da me in browser.

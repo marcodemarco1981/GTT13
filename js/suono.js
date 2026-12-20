@@ -122,8 +122,13 @@
       u.onstart=()=>{
         if(this.utterance!==u)return;
         this.speaker=role;this.set(this.duck.gain,.23,.055);this.pulse=this.c.currentTime;
+        this.syllables=text.toLowerCase();
       };
-      u.onboundary=()=>{this.pulse=this.c.currentTime;};
+      u.onboundary=e=>{
+        if(this.utterance!==u)return;
+        this.pulse=this.c.currentTime;
+        this.syllables=text.slice(e.charIndex).toLowerCase();
+      };
       u.onend=u.onerror=()=>{
         if(this.utterance===u){this.speaker=this.utterance=null;this.set(this.duck.gain,1,.28);}
       };

@@ -5,6 +5,7 @@ import * as THREE from "./vendor/three/three.module.js";
 // rotatorie. Le lastre mantengono le stesse dimensioni anche sui box istanziati.
 const frost={value:0};
 function planar(material, span, snow=false) {
+  material.userData.pavementSpan=span;
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
@@ -67,6 +68,11 @@ export function createSurfaces(m, renderer, draw) {
   const original = new Map(), textures = new Set();
   const paving = [m.sidewalk, m.raised, m.ground, m.centre, m.pedestrian];
   const loader = new THREE.TextureLoader();
+  const styles={};
+  function register(mat,kind){
+    m[kind].push(mat);
+    if(styles[kind])change(mat,styles[kind]);
+  }
   let generation = 0, active = false;
   function change(material, props) {
     const saved = {};
@@ -80,6 +86,7 @@ export function createSurfaces(m, renderer, draw) {
     material.needsUpdate = true;
   }
   function reset() {
+    delete styles.walls;delete styles.shutters;
     for (const [material, saved] of original) {
       material.setValues(saved);
       delete material.defines.UDINE_SURFACE;
@@ -108,28 +115,39 @@ export function createSurfaces(m, renderer, draw) {
     try {
       // Fino al caricamento completo restano visibili le superfici della qualità Alta.
       const sets = ["asfalto", "lastre", "porfido", "intonaco"];
-      const pending = sets.flatMap(name => ["color", "normal", "rough"].map(type =>
-        load(`${extreme&&type==="color"?({asfalto:"strada4k",intonaco:"facciata4k"}[name]||name):name}-${type}`, name === "intonaco" ? 1 / 19 : 1)));
+      const pending = sets.flatMap(name => ["color", "normal", "rough"].map(type =>{
+        const repeat=name==="intonaco"?1/19:1;
+        const hd=extreme&&type==="color"&&({asfalto:"strada4k",intonaco:"facciata4k"})[name];
+        const base=()=>load(`${name}-${type}`,repeat);
+        return hd?load(`${hd}-color`,repeat).catch(base):base();
+      }));
       pending.push(load("vernice"));
       const results = await Promise.allSettled(pending);
-      const failed = results.find(r => r.status === "rejected");
-      if (id !== generation || failed) {
+      if(extreme&&navigator.onLine&&navigator.serviceWorker){
+        navigator.serviceWorker.ready.then(r=>r.active?.postMessage("cache-extreme")).catch(()=>{});
+      }
+      if (id !== generation) {
         for (const r of results) r.value?.dispose();
-        if (failed && id === generation && extreme)return setEnabled(true,false);
-        if (failed && id === generation) throw failed.reason;
         return;
       }
-      const maps = results.map(r => keep(r.value));
+      const maps = results.map(r => r.value?keep(r.value):null);
       const [road, slabs, stone, plaster] = sets.map((_, i) => ({
         map: maps[i * 3], normalMap: maps[i * 3 + 1], roughnessMap: maps[i * 3 + 2], bumpMap: null,
         normalScale: new THREE.Vector2().setScalar([0.49, 0.42, 0.77, 0.52][i]),
       }));
-      change(m.road, { ...road, color: 0xffffff, roughness: 1, metalness: 0 });
-      for (const mat of paving) change(mat, { ...(mat === m.centre || mat === m.pedestrian ? stone : slabs), roughness: 0.96 });
-      change(m.paint, { alphaMap: maps[12], alphaTest: 0.44, color: 0xdcd7c7, roughness: 0.92 });
+      if(road.map){
+        change(m.road, { ...road, color: 0xffffff, roughness: 1, metalness: 0 });
+        change(m.stationSlab,{...road,color:0xeeeeea,roughness:.94});
+      }
+      for (const mat of paving){
+        const surface=mat===m.centre||mat===m.pedestrian?stone:slabs;
+        if(surface.map)change(mat,{...surface,color:mat===m.ground?0xc1bdb5:0xeeeeea,roughness:.96});
+      }
+      if(maps[12])change(m.paint, { alphaMap: maps[12], alphaTest: 0.44, color: 0xdcd7c7, roughness: 0.92 });
+      if(plaster.map)styles.walls={...plaster,roughness:.95};
       for (const mat of m.walls) {
         // Preserva le varianti con colature e mattoni a vista.
-        change(mat, { ...plaster, map: m.preserve.has(mat) ? mat.map : plaster.map, roughness: 0.95 });
+        if(styles.walls)change(mat, { ...styles.walls, map: m.preserve.has(mat) ? mat.map : plaster.map });
       }
       m.windows.forEach((mat, i) => {
         const map = keep(frameTexture(draw, i));
@@ -142,7 +160,26 @@ export function createSurfaces(m, renderer, draw) {
           c.fillStyle = "#fff"; c.fillRect(9, y + 2, 110, 2);
         }
       }));
-      for (const mat of m.shutters) change(mat, { map: slats });
+      styles.shutters={map:slats};
+      for (const mat of m.shutters) change(mat,styles.shutters);
+      const door=keep(draw(256,c=>{
+        c.fillStyle="#2a2520";c.fillRect(0,0,256,256);
+        for(const x of [10,131]){
+          c.fillStyle="#74543c";c.fillRect(x,6,115,246);
+          for(let i=0;i<115;i++){
+            c.fillStyle=`rgba(32,15,4,${.11+.08*Math.sin(i*17)})`;c.fillRect(x+i,6,1,246);
+          }
+          c.fillStyle="#293a41";c.fillRect(x+12,14,91,97);
+          c.fillStyle="#69797a";c.fillRect(x+15,17,85,32);
+          c.fillStyle="#453324";c.fillRect(x+55,14,6,97);
+          for(const y of [125,185]){
+            c.strokeStyle="#ac8360";c.lineWidth=3;c.strokeRect(x+13,y,89,51);
+            c.strokeStyle="#402e20";c.strokeRect(x+17,y+2,81,47);
+          }
+        }
+        c.fillStyle="#dabb71";c.fillRect(136,128,6,17);c.fillRect(136,130,24,3);
+      }));
+      change(m.door,{map:door,color:0xffffff,roughness:.68});
       const blocks = keep(draw(256, c => {
         c.fillStyle = "#ccc"; c.fillRect(0, 0, 256, 256);
         for (let y = 0; y < 256; y += 32) {
@@ -158,8 +195,9 @@ export function createSurfaces(m, renderer, draw) {
     }
   }
   planar(m.road, 33);
+  planar(m.stationSlab,28);
   planar(m.paint, 23);
-  for (const mat of paving) planar(mat, mat === m.centre || mat === m.pedestrian ? 8 : 13.5,true);
+  for (const mat of paving) planar(mat, mat === m.centre || mat === m.pedestrian ? 8 : 18,true);
   // Gli interni sono simulati sul vetro, senza aggiungere una stanza per finestra.
   for(const windowMat of m.windows){
     windowMat.onBeforeCompile=function(shader){
@@ -191,6 +229,7 @@ export function createSurfaces(m, renderer, draw) {
     };
   }
   return {
+    register,
     setEnabled,
     wetness(wet,snow=0) {
       frost.value=snow;

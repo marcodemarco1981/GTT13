@@ -5,8 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=1";
-import { dressPerson, PERSON_K } from "./models3d.js?v=24";
+import { entrances,room } from "./interni.js?v=2";
+import { dressPerson, PERSON_K } from "./models3d.js?v=25";
 import { initCrowd } from "./crowd3d.js?v=9";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
@@ -663,6 +663,44 @@ export function initBars(ctx) {
   const footKeys = { ShiftLeft: 1, ShiftRight: 1, KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1 };
   const keys = Object.create(null);
   const visits=entrances(M),rooms=new Map();
+  function stalls(){
+    const f=window.TaxiPedFurniture?.fountain;
+    return f&&window.taxi3d?.quality==="extreme"&&window.taxi3d.marketOpen&&
+      Math.abs(foot.x-f.x)<36&&Math.abs(foot.y-f.y-22)<19;
+  }
+  function products(type){
+    if(type==="garage")return T.LIVERIES.map(l=>({
+      label:l.name+(T.save.livery===l.id?" ✓":T.save.liveries.includes(l.id)?"":" · "+l.cost+" cr"),
+      use:()=>T.selectLivery(l.id)?"Livrea applicata: "+l.name:"Crediti insufficienti"
+    })).concat({label:"Ripara · 5 cr",use(){
+      if((G.run.cond??100)>=100&&!G.player.dmg)return "Taxi già in ordine";
+      if(!T.spendCredits(5))return "Crediti insufficienti";
+      G.run.cond=100;G.player.dmg=0;G.run.repairPaid=0;G.run.repairT=0;return "Taxi riparato";
+    }});
+    if(type==="casa"||type==="hotel")return [{label:"Riposa · recupera lucidità",use(){
+      foot.booze=G.tipsy=0;foot.soberTold=true;return "Riposo completato";
+    }}];
+    if(type==="market"||type==="stalls"){
+      return (type==="market"?["Acqua","Panino"]:["Mela","Frico"]).map((name,i)=>({
+        label:name+" · "+(i+1)+" cr",use(){
+          if(!G.run||G.run.practice)return "Acquisti disponibili durante il turno";
+          if(G.run.snack)return "Hai già una merenda per il prossimo cliente";
+          if(!T.spendCredits(i+1))return "Crediti insufficienti";
+          G.run.snack={name,bonus:3+2*i};return name+" · +"+G.run.snack.bonus+" € alla prossima consegna";
+        }
+      }));
+    }
+    return [];
+  }
+  function options(type){
+    return products(type).map((a,i)=>`${i+1} ${a.label}`).join("   /   ");
+  }
+  function roomInfo(){
+    const {name,id}=foot.inside;
+    const choices=options(id.slice(5));
+    roomHint.textContent=name+" · WASD cammina · F schermo · E esci"+
+      (choices?`  |  ${T.save.credits} cr · ${choices}`:"");
+  }
   let exploring=false,ix=0,iz=17,heading=0;
   function exploreBar(enabled){
     exploring=enabled;ix=0;iz=17;heading=0;
@@ -672,6 +710,7 @@ export function initBars(ctx) {
     for(const k in keys)keys[k]=false;
   }
   const roomHint=document.createElement("div");
+  roomHint.style.cssText="width:max-content;max-width:90%;white-space:normal;text-align:center;line-height:1.55";
   roomHint.className="foot-hint hidden";document.getElementById("app").append(roomHint);
   function visit(){
     if(window.taxi3d?.quality!=="extreme")return;
@@ -683,7 +722,7 @@ export function initBars(ctx) {
     r.reset(v.name);
     foot.inside={id:"room:"+v.type,name:v.name,room:r,door:{x:foot.x,y:foot.y},ry:0};
     barScene.add(r.group);playerFig.visible=false;hidePrompt();
-    roomHint.textContent=v.name+"   ·   WASD cammina   ·   F cambia schermo   ·   E esci";
+    roomInfo();
     document.documentElement.classList.add("inside-bar");
     for(const k in keys)keys[k]=false;
   }
@@ -893,6 +932,10 @@ export function initBars(ctx) {
   function updatePrompt() {
     const target = (G.onFoot && !foot.inside && G.state === "playing") ? currentTarget() : null;
     const v=G.onFoot&&!foot.inside&&G.state==="playing"&&visit();
+    if(G.onFoot&&!foot.inside&&G.state==="playing"&&stalls()){
+      promptKey="stalls";promptEl.className="interact-prompt";
+      promptEl.textContent="Mercato · "+options("stalls");return;
+    }
     if(v&&(!target||target.type==="taxi")){
       promptKey="visit";promptEl.className="interact-prompt";promptEl.textContent="N · Entra · "+v.name+(target?"   /   E · Taxi":"");return;
     }
@@ -1103,6 +1146,15 @@ export function initBars(ctx) {
       e.preventDefault(); interactKey(); return;
     }
     if(G.onFoot&&G.state==="playing"){
+      if(/^Digit[1-5]$/.test(e.code)&&!e.metaKey&&!e.ctrlKey&&!tabOpen&&!errands.dialogOpen()){
+        const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
+        const item=products(type)[Number(e.code.slice(-1))-1];
+        if(item){
+          e.preventDefault();const result=item.use();showToast(result,"info");
+          if(foot.inside)roomInfo();
+          return;
+        }
+      }
       if(foot.inside&&!foot.inside.room&&e.code==="KeyN"&&window.taxi3d?.quality==="extreme"){
         exploreBar(!exploring);return;
       }
@@ -1198,7 +1250,7 @@ export function initBars(ctx) {
     }
     footCamPos.lerp(footCamGoal, 1 - Math.exp(-9 * dt));
     camera.position.copy(footCamPos);
-    const hillLift = window.Terrain ? Terrain.heightAt(foot.x, foot.y) : 0;
+    const hillLift = (window.Terrain ? Terrain.heightAt(foot.x, foot.y) : 0)+ctx.loggiaLift(foot.x,foot.y);
     camera.position.y += hillLift;
     camera.fov = 55; camera.updateProjectionMatrix();
     const swell = tipsy > 0.02 ? Math.sin(t * 1.9) * 0.9 * tipsy : 0;
@@ -1266,7 +1318,7 @@ export function initBars(ctx) {
         nx = clamp(nx, M.X0 + 30, M.X1 - 30); nz = clamp(nz, M.Y0 + 30, M.Y1 - 30);
         for (let it = 0; it < 3; it++) {
           let pushed = false;
-          const bh = M.collideBuildings(nx, nz, 2.0);
+          const bh = M.collideBuildings(nx,nz,2,window.taxi3d?.quality==="extreme"?ctx.arcades:null);
           if (bh) { nx += bh.nx * bh.push; nz += bh.ny * bh.push; pushed = true; }
           const bb = barBlocked(nx, nz, 2.0);
           if (bb) { nx += bb.nx * bb.push; nz += bb.ny * bb.push; pushed = true; }
@@ -1309,11 +1361,12 @@ export function initBars(ctx) {
     if (!walking) foot.phase *= Math.max(0, 1 - dt * 9);
     const tipsy = Math.min(1, foot.booze);
     animateFoot(playerFig, walking, t);
+    playerFig.userData.ground=ctx.loggiaLift(foot.x,foot.y);
     playerFig.position.set(foot.x, 0.06 + (walking ? Math.abs(Math.sin(foot.phase)) * 0.5 : 0.05 + Math.sin(t * 1.4) * 0.05), foot.y);
     playerFig.rotation.set(0, -foot.angle, Math.sin(t * 2.0) * 0.055 * tipsy);
     playerFig.userData.guard=performance.now()<guardUntil?1:0;
     playerFig.rotation.x=tipsy*(.13*Math.sin(foot.phase)+.29*Math.pow(Math.max(0,Math.sin(t*1.43)),12));
-    footShadow.position.set(foot.x, 0.28, foot.y);
+    footShadow.position.set(foot.x, 0.28+playerFig.userData.ground, foot.y);
   }
 
   // ============================================================

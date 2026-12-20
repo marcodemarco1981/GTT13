@@ -1,4 +1,36 @@
 import * as T from "./vendor/three/three.module.js";
+import {dressPerson,PERSON_K} from "./models3d.js?v=25";
+import {carsReady,showroomCar} from "./cars3d.js?v=12";
+
+// Le sale autonome usano materiali standard condivisi dai due renderer.
+let gpu,starting=false,failed=false;
+export function drawRoom(roomScene,camera,canvas){
+  if(gpu)gpu.domElement.hidden=true;
+  if(!roomScene||failed||!navigator.gpu)return false;
+  function fallback(error){
+    failed=true;
+    if(gpu){gpu.domElement.remove();gpu.dispose();gpu=null;}
+    console.warn("Interni: ritorno a WebGL",error);
+  }
+  if(!starting){
+    starting=true;
+    import("./vendor/three/three.webgpu.min.js").then(async m=>{
+      const r=new m.WebGPURenderer({antialias:true});
+      await r.init();
+      if(!r.backend.isWebGPUBackend){r.dispose();failed=true;return;}
+      r.onDeviceLost=fallback;
+      r.toneMapping=T.ACESFilmicToneMapping;
+      r.domElement.style.cssText="position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none";
+      r.domElement.hidden=true;canvas.after(r.domElement);gpu=r;
+    }).catch(fallback);
+  }
+  if(!gpu)return false;
+  try{
+    const el=gpu.domElement;
+    if(el.width!==canvas.width||el.height!==canvas.height)gpu.setSize(canvas.width,canvas.height,false);
+    gpu.render(roomScene,camera);el.hidden=false;return true;
+  }catch(e){fallback(e);return false;}
+}
 
 export function entrances(map){
   const places=[
@@ -66,11 +98,12 @@ export function room(place){
     c.fillStyle="#fff";c.font="32px monospace";
     const lines=alt?["UDINE  ·  INFO CITTÀ","Mercato    Piazza Matteotti","Teatro     Via Trento"]:
       ({treni:["Venezia S.L.     08:15    3","Trieste C.le     08:42    1","Tarvisio         09:11    5"],
-        garage:["Officina   ·   Banco 1","Cambio gomme   /   Freni","Riparazioni al distributore"],
+        garage:["Officina   ·   Banco 1","1–4   Scegli la livrea","5     Ripara il taxi"],
         radio:["GTT    ·    RADIO TAXI","Zona 1    Centro storico","Zona 2    Stazione FS"],
         casa:["TV FRIULI    ·    Sport","Udine     2  :  1     Trieste","Secondo tempo"],
-        hotel:["Benvenuti a Udine","Reception   24 h","Colazione   7:00 – 10:00"]
-      }[type]||["Offerte del giorno","Acqua    € 0,80","Caffè    € 2,90"]);
+        hotel:["Benvenuti a Udine","Reception   24 h","Colazione   7:00 – 10:00"],
+        market:["Merenda per il cliente","1  Acqua   1 cr   +3 €","2  Panino  2 cr   +5 €"]
+      }[type]||["Servizi","Giornali e riviste","Biglietti urbani"]);
     lines.forEach((l,i)=>c.fillText(l,32,124+i*49,700));texture.needsUpdate=true;
   }
   channel();
@@ -126,8 +159,39 @@ export function room(place){
     }
     if(type==="hotel")for(let i=0;i<6;i++)box(0xc49242,-21,9+i*2.2,-26,5,1.5,1);
   }
+  // Raggruppa le parti immobili: una chiamata di disegno per finitura.
+  for(const mat of mats.values()){
+    const parts=group.children.filter(o=>o.geometry===cube&&o.material===mat);
+    if(parts.length<2)continue;
+    const batch=new T.InstancedMesh(cube,mat,parts.length);
+    parts.forEach((o,i)=>{o.updateMatrix();batch.setMatrixAt(i,o.matrix);group.remove(o);});
+    group.add(batch);
+  }
+  let mechanic,time=0,preview,paint;
+  if(type==="garage"){
+    blocks.push([0,-6,6,12]);
+    carsReady.then(()=>{
+      preview=showroomCar();
+      if(!preview)return;
+      preview.position.set(0,3.54,-6);
+      preview.scale.setScalar(.91);group.add(preview);
+      box(0xe5b633,0,10.22,-6,3,.99,1.34);
+    });
+    mechanic=new T.Group();mechanic.scale.setScalar(PERSON_K);
+    mechanic.position.set(13,.1,-5);mechanic.rotation.y=Math.PI;
+    group.add(mechanic);dressPerson(mechanic,7);blocks.push([13,-5,3,3]);
+  }
   let x=0,z=19,yaw=0;
   function walk(keys,dt){
+    time+=dt;
+    if(mechanic){
+      if(preview&&paint!==window.TaxiGame.taxiColor()){
+        paint=window.TaxiGame.taxiColor();
+        preview.userData.repaint(paint);
+      }
+      mechanic.userData.brace=.34+.21*Math.sin(time*2);
+      mechanic.userData.greet=.6+.45*Math.sin(time*4);
+    }
     yaw+=((keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0))*dt*2;
     const d=((keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0))*dt*15;
     const clear=(a,b)=>Math.abs(a)<29&&Math.abs(b)<25&&!blocks.some(([u,v,w,h])=>Math.abs(a-u)<w&&Math.abs(b-v)<h);

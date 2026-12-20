@@ -6,27 +6,29 @@ import { ShaderPass } from "./vendor/three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
-import { createSurfaces } from "./surfaces3d.js?v=3";
-import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=1";
-import { createLiberta, createLandmarks } from "./landmarks3d.js?v=4";
+import { createSurfaces } from "./surfaces3d.js?v=5";
+import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=2";
+import { createLiberta, createLandmarks } from "./landmarks3d.js?v=6";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=5";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=55";
-import { createStreetLife } from "./vitaUltra.js?v=4";
+import { initBars } from "./bars3d.js?v=56";
+import { createStreetLife } from "./vitaUltra.js?v=5";
 import { createDirector } from "./regiaUltra.js?v=4";
-import { createExtreme } from "./extreme.js?v=2";
+import { createExtreme } from "./extreme.js?v=4";
+import {drawRoom} from "./interni.js?v=2";
+import {drawOutdoor,outdoorFailed} from "./esterni.js?v=2";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=23";
 import { initPedZones } from "./pedzones3d.js?v=4";
-import { initStations } from "./stations3d.js?v=1";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=24";
+import { initStations } from "./stations3d.js?v=2";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=25";
 import { createCityDetails } from "./cittaUltra.js?v=3";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=11";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=12";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Ultra è esplicito: AUTO non aumenta il carico dei dispositivi esistenti.
@@ -68,7 +70,8 @@ const isNight=()=>extreme&&hour!==null ? hour<6||hour>=18 : !!G.nightTint;
 // Con ?q=... il profilo è manuale; senza parametro resta adattivo in base agli FPS.
 let qualityMode = QUALITY_SETTINGS[qualityParam] || MOBILE ? "manual" : "auto";
 const Q = { ...QUALITY_SETTINGS[profile] };
-let ultraScale = 1;
+const initialScale=()=>extreme&&innerWidth*innerHeight*devicePixelRatio**2>4e6 ? .82 : 1;
+let ultraScale = initialScale();
 // Il costo grafico cresce con i pixel disegnati: su schermi grandi o Retina si limita il totale.
 function fitPixelRatio() {
   Q.pixelRatio = Math.min(QUALITY_SETTINGS[quality].pixelRatio, Math.sqrt(Q.maxPixels / Math.max(1, innerWidth * innerHeight)));
@@ -524,9 +527,22 @@ function loadSurfaceDetails() {
 loadSurfaceDetails();
 // Stili dedicati alle facciate delle piazze pedonali (js/facadestyles.js).
 const styleCache = new Map();
-const styleWall = c => { const k = "w" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c, { map: plasterBlotch, bumpMap: plasterBump, bumpScale: 0.3 })); return styleCache.get(k); };
+const styleWall = c => {
+  const k="w"+c;
+  if(!styleCache.has(k)){
+    const wall=mat(c,{map:plasterBlotch,bumpMap:plasterBump,bumpScale:.3});
+    styleCache.set(k,wall);surfaces.register(wall,"walls");
+  }
+  return styleCache.get(k);
+};
 const styleRoof = c => { const k = "r" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 })); return styleCache.get(k); };
-const styleShutter = c => { const k = "s" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c)); return styleCache.get(k); };
+const styleShutter = c => {
+  const k="s"+c;
+  if(!styleCache.has(k)){
+    const shutter=mat(c);styleCache.set(k,shutter);surfaces.register(shutter,"shutters");
+  }
+  return styleCache.get(k);
+};
 const pipeMat = mat("#6b4a36", { metalness: 0.5, roughness: 0.55 });
 const modernWalls = ["#d9dcdf", "#c9ced2", "#e7e4dc", "#b9c3cc", "#a9b0b2", "#dfd6c6"].map((c, i) => mat(c, { roughness: 0.75, map: i % 2 ? plasterStreak : plasterBlotch }));
 const shedWalls = ["#b9b2a5", "#a89f90", "#c9c0b0", "#9d9588", "#bfa890", "#b4a99a"].map(c => mat(c, { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 }));
@@ -845,6 +861,7 @@ const PARKED_MAX = window.TAXI_TOUCH ? 80 : 260;
 // Auto un po' più piccole del reale: le strade risultano più larghe.
 const CAR_SCALE = 0.8;
 const liberta=createLiberta(M);
+liberta.photographic(extreme);
 scene.add(liberta.group);
 const landmarks=createLandmarks(M);
 scene.add(landmarks.group);
@@ -949,12 +966,14 @@ function ribbon(points, width, material, y) {
 }
 const markMat = mat("#e6dfc7", { side: THREE.DoubleSide });
 const raisedMat = mat("#ffffff", { roughness: 0.95, envMapIntensity: 0.35 });
+const stationSlab=mat("#8d8f92",{roughness:.95});
 const surfaces = createSurfaces({
+  stationSlab,door:doorMat,
   road: roadMat, paint: markMat, raised: raisedMat, sidewalk: sidewalkMat, ground: groundMat,
   centre: porfidoMat, pedestrian: porfidoRoadMat, plinth: stoneMat,
   walls: [...walls, ...wallsAlt.flat(), ...modernWalls, ...shedWalls],
   preserve: new Set([...wallsAlt[1], ...wallsAlt[2]]),
-  windows: [winGlass, winDim, winOff], shutters: shutterMats,
+  windows: [winGlass, winDim, winOff], shutters: [...shutterMats],
 }, renderer, proceduralTexture);
 surfaces.setEnabled(quality === "ultra",extreme);
 let raisedPavement = null;
@@ -1087,16 +1106,20 @@ function addRoof(b, pts, h, material) {
   return rise;
 }
 // Portico: colonne, architrave ad archi e vetrine sulla parete arretrata.
-function addPortico(pts, inner, wallMat) {
+const arcades=new Map();
+function addPortico(pts, inner, wallMat,id) {
+  const columns=[];
+  arcades.set(id,{columns,wall:inner.flat()});
   pts.forEach((a, i) => {
     const c = pts[(i + 1) % pts.length], dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz);
     if (len < 1) return;
     const yaw = -Math.atan2(dz, dx), n = Math.max(1, Math.round(len / 13)), step = len / n;
     const col = box(city, stoneMat, a[0] + dx * 0.6 / len, 4.5, a[1] + dz * 0.6 / len, 1.8, 9, 1.8);
     col.rotation.y = yaw;
+    columns.push([col.position.x,col.position.z]);
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n;
-      if (k) { const p = box(city, stoneMat, a[0] + dx * k / n, 4.5, a[1] + dz * k / n, 1.6, 9, 1.6); p.rotation.y = yaw; }
+      if (k) { const p = box(city, stoneMat, a[0] + dx * k / n, 4.5, a[1] + dz * k / n, 1.6, 9, 1.6); p.rotation.y = yaw; columns.push([p.position.x,p.position.z]); }
       const arch = new THREE.Mesh(archGeometry, wallMat);
       arch.position.set(a[0] + dx * t, 9, a[1] + dz * t); arch.rotation.y = yaw; arch.scale.set(step, 6, 1.4);
       arch.castShadow = true; arch.receiveShadow = true; city.add(arch);
@@ -1219,6 +1242,8 @@ function updateCityDetails() {
   cityDetails.bind();
 }
 function buildCity(x, z) {
+  arcades.clear();
+  arcades.set(...liberta.arcade);
   benches.length=stores.length=0;
   cityDetails?.restore();
   raisedPavement = null; // il ciclo seguente rilascia anche le istanze del marciapiede
@@ -1372,7 +1397,7 @@ function buildCity(x, z) {
     if (inner) {
       occluders.push(polygon(inner.flat(), 15, wallMat));
       const upper = polygon(b.flat, h - 15, wallMat); upper.position.y = 15; occluders.push(upper);
-      addPortico(pts, inner, wallMat);
+      addPortico(pts, inner, wallMat,b.i);
     } else occluders.push(polygon(b.flat, h, wallMat));
     let rise;
     if (modern) { const flatTop = polygon(b.flat, 1.2, roofM); flatTop.position.y = h; rise = 1.8; } else rise = addRoof(b, pts, h, roofM);
@@ -1384,8 +1409,10 @@ function buildCity(x, z) {
       if(seed%3===1 && M.pointInPoly(rx-9,rz,b.flat)) { const sp=box(city,solarMat,rx-9,h+2.4,rz,8,0.5,5); sp.rotation.z=0.4; }
     }
     // Finestre su tutte le facciate, con ritmo regolare e arretrate rispetto agli spigoli.
-    for(let i=0;i<b.flat.length-2;i+=2) {
-      const ax=b.flat[i],az=b.flat[i+1],bx=b.flat[i+2],bz=b.flat[i+3];
+    // OSM locale: l'ultimo lato torna al primo punto senza duplicarlo.
+    for(let i=0;i<b.flat.length;i+=2) {
+      const j=(i+2)%b.flat.length;
+      const ax=b.flat[i],az=b.flat[i+1],bx=b.flat[j],bz=b.flat[j+1];
       const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
       const yaw=-Math.atan2(dz,dx);
       // Zoccolatura in pietra alla base di ogni facciata.
@@ -2126,7 +2153,7 @@ function updateParkedLOD() {
   const cx = camera.position.x, cz = camera.position.z;
   const ultra=quality==="ultra";
   if (!parkedDirty && Math.hypot(cx - parkedLodX, cz - parkedLodZ) < (ultra?18:45)) return;
-  const near2=(MOBILE?300:ultra?1000:quality==="high"?650:400)**2;
+  const near2=(MOBILE?300:extreme?760:ultra?1000:quality==="high"?650:400)**2;
   parkedDirty = false; parkedLodX = cx; parkedLodZ = cz;
   for (const m of parkedModels.values()) m.count = 0;
   let nm = 0;
@@ -2136,7 +2163,7 @@ function updateParkedLOD() {
     if (d2 > PARKED_FAR2) continue;
     if (d2 < near2) {
       const model = PARKED_MODELS[(i + pc.color) % PARKED_MODELS.length];
-      const full=ultra && d2<120**2, key=full?model+":full":model;
+      const full=ultra && d2<(extreme?105:120)**2, key=full?model+":full":model;
       let mesh = parkedModels.get(key);
       if (!mesh) {
         mesh = full?parkedDetail(model,PARKED_MAX):new THREE.InstancedMesh(parkedGeometry(model), carMaterial, PARKED_MAX);
@@ -2528,11 +2555,11 @@ const fx = initFx({ THREE, scene });
 const shops = initShops({ THREE, scene, M, G, T, camera });
 const places = initPlaces({ THREE, scene, M, G, camera });
 initPedZones({ THREE, scene, terraces });
-initStations({ THREE, scene });
+initStations({ THREE, scene,slab:stationSlab });
 const shopfronts = initShopfronts({ THREE, scene, M, G, camera, avoid: () => places.entries });
 const bars3d = initBars({
   THREE, scene, camera, renderer, mat, box, sharedBox, proceduralTexture, plasterTex, blobTex, M, G, T,
-  occluders, parkedCars,
+  occluders, parkedCars,arcades,loggiaLift:(x,z)=>extreme?liberta.lift(x,z):0,
   getChase: () => chase,
   toggleChase: toggleCamera,
   startPractice,
@@ -2716,9 +2743,16 @@ const GradeShader = {
             float dz=abs(texture2D(tSceneDepth,tap).x-texture2D(tSceneDepth,vUv).x);
             col+=min(texture2D(tDiffuse,tap).rgb,vec3(.8))*shade*.18*exp(-dz*340.);
           }
-          // SSR solo sulle superfici orizzontali bagnate. Dove il raggio
-          // lascia lo schermo resta il riflesso planare.
-          if(uRain>.12&&dot(normalEye,uUp)>.91&&pos.z> -115.&&vUv.y<.65){
+          float facing=dot(normalEye,uUp);
+          bool vehicle=false;
+          if(pos.z> -95.&&uExterior>.5&&abs(facing)<.93){
+            vehicle=length(pos-uCar)<9.2&&abs(dot(pos-uCar,uUp))<2.6;
+            for(int i=0;i<4;i++){
+              vec3 dp=pos-uTraffic[i].xyz;
+              if(dot(dp,dp)<uTraffic[i].w&&abs(dot(dp,uUp))<2.45)vehicle=true;
+            }
+          }
+          if(vehicle||(uRain>.12&&facing>.91&&pos.z> -115.&&vUv.y<.65)){
             vec3 dir=reflect(normalize(pos),normalEye);
             for(int j=1;j<=12;j++){
               float stepLen=.53*float(j*j);
@@ -2727,7 +2761,8 @@ const GradeShader = {
               if(hit.w<=0.||any(greaterThan(abs(ndc.xy-.5),vec2(.495))))break;
               float diff=ndc.z-texture2D(tSceneDepth,ndc.xy).r;
               if(diff>0.&&diff*hit.w*hit.w<2.8){
-                col=mix(col,texture2D(tDiffuse,ndc.xy).rgb,.22*uRain*(1.-float(j)/14.));
+                float strength=vehicle?.09+.18*pow(1.-abs(dot(normalEye,normalize(pos))),2.):.22*uRain;
+                col=mix(col,texture2D(tDiffuse,ndc.xy).rgb,strength*(1.-float(j)/14.));
                 break;
               }
             }
@@ -3280,8 +3315,9 @@ const _rf = {
 function ensureReflection() {
   if (!Q.reflScale || refl.failed) return false;
   const pr = Q.pixelRatio;
-  const w = Math.max(64, Math.floor(innerWidth * pr * Q.reflScale));
-  const h = Math.max(64, Math.floor(innerHeight * pr * Q.reflScale));
+  const scale=extreme&&ultraScale<.9?.375:Q.reflScale;
+  const w = Math.max(64, Math.floor(innerWidth * pr * scale));
+  const h = Math.max(64, Math.floor(innerHeight * pr * scale));
   try {
     if (!refl.rt) {
       refl.rt = new THREE.WebGLRenderTarget(w, h, {
@@ -3294,6 +3330,7 @@ function ensureReflection() {
     } else if (w !== refl.w || h !== refl.h) {
       refl.rt.setSize(w, h);
     }
+    if(refl.w!==w||refl.h!==h)refl.valid=false;
     refl.w = w; refl.h = h;
     return true;
   } catch (err) {
@@ -3313,10 +3350,18 @@ function disableReflection(reason) {
   toast3d("Riflessi su strada non disponibili: continuo senza.", "info");
 }
 function renderReflection(inside) {
-  if (inside || !refl.rt || refl.failed || !Q.reflScale || rainAmt < 0.02) { roadUniforms.uReflOn.value = 0; return; }
+  refl.updated=false;
+  if (inside || !refl.rt || refl.failed || !Q.reflScale || rainAmt < 0.02) {
+    refl.valid=false;roadUniforms.uReflOn.value = 0;return;
+  }
   roadUniforms.uReflOn.value = 1;
   refl.frame++;
-  if (Q.reflEvery > 1 && refl.frame % Q.reflEvery !== 0) return;
+  const distance=camera.position.distanceToSquared(_rf.pos);
+  const turn=refl.rotation?camera.quaternion.angleTo(refl.rotation):Infinity;
+  const interval=extreme&&!director?.photo&&ultraScale<.9?(distance<1&&turn<.02?5:3):Q.reflEvery;
+  if(refl.valid&&!director?.photo&&distance<225&&turn<.14&&refl.frame%interval!==0)return;
+  refl.rotation??=new THREE.Quaternion();
+  refl.rotation.copy(camera.quaternion);refl.updated=refl.valid=true;
   camera.updateMatrixWorld();
   const f = _rf, vc = refl.cam;
   f.pos.setFromMatrixPosition(camera.matrixWorld);
@@ -3329,7 +3374,7 @@ function renderReflection(inside) {
   vc.up.copy(f.up);
   vc.lookAt(f.target);
   vc.near = camera.near;
-  vc.far = Math.min(camera.far, 560);
+  vc.far = Math.min(camera.far, extreme&&ultraScale<.9&&!director?.photo?365:560);
   vc.fov = camera.fov; vc.aspect = camera.aspect;
   vc.updateProjectionMatrix();
   vc.updateMatrixWorld();
@@ -3353,6 +3398,8 @@ function renderReflection(inside) {
   const prevRT = renderer.getRenderTarget();
   const prevAutoClear = renderer.autoClear;
   const prevShadow = renderer.shadowMap.autoUpdate;
+  const volume=skyUniforms.uExtreme.value;
+  if(extreme&&!director?.photo)skyUniforms.uExtreme.value=0;
   for (const m of noReflectMeshes) m.visible = false;
   renderer.shadowMap.autoUpdate = false;
   let renderErr = null;
@@ -3365,6 +3412,7 @@ function renderReflection(inside) {
   renderer.setRenderTarget(prevRT);
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadow;
+  skyUniforms.uExtreme.value=volume;
   for (const m of noReflectMeshes) if (m.parent) m.visible = true;
   if (renderErr) disableReflection(renderErr);
 }
@@ -3710,6 +3758,12 @@ function setHour(value){
 timeButton.onclick=()=>setHour(times[(times.indexOf(cycle?"ciclo":hour)+1)%times.length]);
 const extremeButtons=document.createElement("div");
 extremeButtons.className="quality-btns";extremeButtons.append(seasonButton,timeButton);
+let gpuCity=false,cityActive=false;
+const cityButton=document.createElement("button");
+cityButton.type="button";cityButton.id="extreme-gpu";cityButton.className="btn btn-small";
+cityButton.title="Anteprima diurna con meteo sereno. Gli altri effetti usano WebGL.";
+cityButton.onclick=()=>{gpuCity=!gpuCity;updateQualityUI();};
+if(ultraAvailable&&navigator.gpu)extremeButtons.append(cityButton);
 qualityPicker.append(extremeButtons);
 if (pauseButtons) pauseButtons.append(qualityPicker);
 for (const b of qualityPicker.querySelectorAll("[data-quality]")) {
@@ -3729,6 +3783,9 @@ function updateQualityUI() {
   seasonButton.textContent="Stagione: "+seasons[season]+" ›";
   timeButton.style.display=seasonButton.style.display;
   extremeButtons.style.display=extreme?"flex":"none";
+  cityButton.disabled=outdoorFailed();
+  cityButton.setAttribute("aria-pressed",String(gpuCity&&!cityButton.disabled));
+  cityButton.textContent=cityButton.disabled?"WebGPU non disponibile":!gpuCity?"WebGPU città: OFF":cityActive?"WebGPU città: ON":"WebGPU città: attesa";
   timeButton.textContent="Ora: "+(cycle?"ciclo":hour===null?"turno":`${Math.floor(hour)}:${String(Math.round(hour%1*60)).padStart(2,"0")}`)+" ›";
 }
 updateQualityUI();
@@ -3760,7 +3817,7 @@ function perfFrame(now) {
   if (quality === "ultra" && G.state === "playing" && !G.modal) {
     // Ridimensiona solo su Retina/grandi finestre, dopo più finestre di misura.
     const pixels = innerWidth * innerHeight * QUALITY_SETTINGS.ultra.pixelRatio ** 2;
-    const floor = Math.min(1, Math.max(0.72, Math.sqrt(3.6e6 / Math.min(pixels, Q.maxPixels))));
+    const floor = Math.min(1, Math.max(0.72, Math.sqrt((extreme?2.45e6:3.6e6) / Math.min(pixels, Q.maxPixels))));
     perf.bad = perf.fps < 49 ? perf.bad + 1 : 0;
     perf.good = perf.fps > 58 ? perf.good + 1 : 0;
     const next = Math.max(floor, Math.min(1, ultraScale + (perf.bad >= 2 ? -0.1 : perf.good >= 6 ? 0.05 : 0)));
@@ -3798,6 +3855,7 @@ function applyQuality(name) {
   if (!Object.hasOwn(QUALITY_SETTINGS,name) || name === profile) return false;
   profile=name;extreme=name==="extreme";quality=extreme?"ultra":name;
   roadUniforms.uExtreme.value=+extreme;
+  liberta.photographic(extreme);
   if(!extreme){detailsX?.hide();cityDetails?.season(1);}
   if(quality!=="ultra"){
     if(cameraMode>2)setCamera(0);
@@ -3805,7 +3863,7 @@ function applyQuality(name) {
     roadUniforms.uSnow.value=0;
   }
   updateWeatherUI();
-  ultraScale = 1;
+  ultraScale = initialScale();
   perfReset();
   tuneShadows();
   loadSurfaceDetails();
@@ -4071,7 +4129,18 @@ renderer.setAnimationLoop(()=>{
     solar(hour,skyUniforms,lightDir,sun,hemi,scene,rainAmt);
     sun.position.copy(sun.target.position).addScaledVector(lightDir,870);
   }
-  cascade(extreme&&!inside);
+  cascade(extreme&&!inside,refl.updated);
+  if(taxiBeam.castShadow){
+    const shadow=taxiBeam.shadow;
+    shadow.autoUpdate=false;
+    const moved=!shadow.map||Math.hypot(p.x-(refl.beamX??Infinity),p.y-(refl.beamZ??Infinity))>2||
+      Math.abs(p.angle-refl.beamYaw)>.025;
+    if(moved||director?.photo||!refl.beamAt||performance.now()-refl.beamAt>85){
+      shadow.needsUpdate=true;
+      refl.beamX=p.x;refl.beamZ=p.y;refl.beamYaw=p.angle;refl.beamAt=performance.now();
+    }
+  }else refl.beamAt=0;
+  if(extreme&&!inside)clouds.step(dt);
   surfaces.wetness(rainAmt,roadUniforms.uSnow.value);
   if (composer) {
     const speedN=(G.state==="playing"&&!onFoot)?THREE.MathUtils.clamp(p.speed/330,0,1):0;
@@ -4098,7 +4167,15 @@ renderer.setAnimationLoop(()=>{
   const showBody=taxiBody.visible;
   if(shot?.cockpit)taxiBody.visible=false;
   try{
-    renderWorld(inside?bars3d.barScene:scene);
+    const useGPU=drawRoom(extreme&&bars3d.inside()?.room?bars3d.barScene:null,camera,renderer.domElement);
+    const eligible=gpuCity&&extreme&&!inside&&!night&&!shot?.cockpit&&!director?.photo&&!G.tipsy&&
+      !shot?.doors&&!shot?.hood&&!shot?.trunk&&!shot?.wash&&!shot?.windowOpen&&
+      rainAmt<.01&&(weatherMode==="clear"||weatherMode==="auto");
+    const active=drawOutdoor(eligible,scene,camera,renderer.domElement,sky,taxi);
+    if(cityActive!==active||cityButton.disabled!==outdoorFailed()){
+      stable=0;cityActive=active;updateQualityUI();
+    }
+    if(!useGPU&&!active)renderWorld(inside?bars3d.barScene:scene);
     if(extreme&&shot?.cockpit)detailsX.cabin(renderer,p,night,rainAmt);
   }finally{taxiBody.visible=showBody;}
   director?.capture();
@@ -4120,7 +4197,9 @@ window.taxi3d={renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,sho
   startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},
   get hour(){return hour;},setHour,get cloudBackend(){return clouds.tex.name;},
+  get cityBackend(){return cityActive?"WebGPU":"WebGL";},
   get clockState(){return {hour,cycle};},
+  get marketOpen(){return extreme&&(!isNight()||season===3);},
   restoreTime(state){hour=state.hour;cycle=state.cycle;applyDayNight(isNight());updateQualityUI();},
   get quality(){return profile;},get season(){return seasons[season];},setSeason,setQuality, setAutoQuality, get qualityMode(){return qualityMode;}, get fps(){return perf.fps;},
   get autoQuality(){return autoQuality;}, get gpu(){return gpuName;}, get composer(){return composer;}, get post(){return !!composer;},

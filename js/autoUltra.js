@@ -93,7 +93,14 @@ function coat(base, lights,motion,rear,panels,hit) {
     shader.uniforms.uDoors=doors;
     shader.uniforms.uMotion=motion;shader.uniforms.uRear=rear;
     shader.uniforms.uPanels=panels;shader.uniforms.uHit=hit;
-    shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    shader.vertexShader="uniform vec4 uMotion;uniform vec2 uHit,uClimate;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      if(uClimate.x>.5&&uMotion.y>.01){
+        vec3 offset=position-vec3(-3.95*uHit.y,3.34,uHit.x);
+        float crush=uMotion.y*exp(-dot(offset,offset)*.083)*smoothstep(1.7,2.4,position.y);
+        transformed.x+=uHit.y*crush*(1.15+.12*sin(position.z*9.));
+        transformed.y-=crush*.38;
+        transformed.z-=sign(uHit.x)*crush*.64;
+      }
       if(position.y<.46)transformed.y+=.095*(1.-smoothstep(.0,.46,position.y));`);
     shader.fragmentShader = "uniform float uDoors; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + finish)
@@ -119,6 +126,10 @@ function makeWheel() {
   const ring = (r,t,z,c) => add(new THREE.TorusGeometry(r,t,8,56).translate(0,0,z),c);
   const disc = (r,z,c) => add(new THREE.CylinderGeometry(r,r,.055,48).rotateX(Math.PI/2).translate(0,0,z),c);
   ring(1.49,.215,-.139,0x23252a);
+  for(let i=0;i<48;i++)for(const s of [-1,1]){
+    add(new THREE.BoxGeometry(.145,.065,.185).rotateY(.34*s)
+      .translate(0,1.683,-.158+s*.105).rotateZ(i*Math.PI/24),0x212327);
+  }
   ring(1.49,.022,.079,0x424347);
   ring(1.32,.055,.049,0xbec4c9);
   disc(1.32,.006,0x171b22);

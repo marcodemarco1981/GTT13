@@ -187,7 +187,9 @@
 
   function selectLivery(id) {
     const l = LIVERIES.find(l => l.id === id);
-    if (!l || G.state !== "menu") return false;
+    const garage=G.state==="playing"&&G.onFoot&&window.taxi3d?.quality==="extreme"&&
+      window.taxi3d.bars.foot.inside?.id==="room:garage";
+    if (!l || (G.state !== "menu"&&!garage)) return false;
     if (!save.liveries.includes(id)) {
       if (save.credits < l.cost) return false;
       save.credits -= l.cost; save.liveries.push(id);
@@ -242,7 +244,13 @@
     let near = null;
     for (const s of list) if (Math.hypot(s.x - p.x, s.y - p.y) < 85) { near = s; break; }
     if (!near || cond >= 100 || p.speed > 14) { run.repairT = 0; run.repairS = null; return; }
-    if (run.repairS !== near) { run.repairS = near; run.repairT = 0; toast("⛽ " + near.name + " · " + near.street + ": resta fermo per riparare il taxi (circa " + fmtEur(repairCost()) + ").", "info", 4000); }
+    if (run.repairS !== near) {
+      run.repairS = near; run.repairT = 0;
+      if(run.elapsed>=(run.repairHintAt||0)){
+        run.repairHintAt=run.elapsed+6;
+        toast("⛽ " + near.name + " · " + near.street + ": resta fermo per riparare il taxi (circa " + fmtEur(repairCost()) + ").", "info", 4000);
+      }
+    }
     run.repairT += dt;
     if (run.repairT < 1) return;
     const add = Math.min(14 * dt, 100 - run.cond);
@@ -781,6 +789,10 @@
     if (!run || run.finished) return;
     const story = hooks.story?.next(run);
     let pick = story ? story.pickup : run.nextPickup;
+    if(!story&&run.eventPickup!=null){
+      pick=M.locs.find(l=>l.id===run.eventPickup)||pick;
+      delete run.eventPickup;
+    }
     run.nextPickup = null;
     if (!pick || !(pick.dyn || M.locs.includes(pick))) pick = choosePickupLoc(null, false);
     let dest = story ? story.dest : chooseDestLoc(pick);
@@ -890,10 +902,16 @@
     }
     if (call.story) hooks.story.picked(call);
     for (const r of G.rivals) if (r.state === "wait" || r.state === "drive") { r.state = "giveup"; r.giveT = 0.8 + Math.random() * 0.6; }
-    if ((save.upgrades.radar || 0) > 0) {
-      // la prossima chiamata non riparte dallo stesso luogo dove abbiamo appena caricato il passeggero
-      run.nextPickup = choosePickupLoc(call.stops?.[call.stops.length - 1] || call.dest, true, call.pickup.id);
-      G.previewPickup = run.nextPickup;
+    const radar=(save.upgrades.radar||0)>0;
+    if (radar||window.taxi3d?.quality==="extreme") {
+      const end=call.stops?.[call.stops.length - 1] || call.dest;
+      const event=G.cityEvent;
+      if(window.taxi3d?.quality==="extreme"&&event&&run.eventPhase!==event.phase&&
+          event.loc!==call.pickup&&Math.hypot(event.loc.x-end.x,event.loc.y-end.y)>160&&
+          M.routeTo(end.x,end.y,event.loc.node)){
+        run.nextPickup=event.loc;run.eventPhase=event.phase;
+      }else if(radar)run.nextPickup = choosePickupLoc(end, true, call.pickup.id);
+      if(radar)G.previewPickup = run.nextPickup;
     }
     G.routeT = 0;
     recomputeRoute();
@@ -933,7 +951,11 @@
     if (call.driftStyle && run.collisions === call.collisionStart) bonus += Math.min(2, Math.round(call.driftStyle * 5) / 10); // stile di guida: derapate pulite
     call.bonus = bonus;
 
-    const total = Math.round((ride + tip + bonus) * 100) / 100;
+    const snack=run.snack?.bonus||0;
+    delete run.snack;
+    const total = Math.round((ride + tip + bonus + snack) * 100) / 100;
+    if(snack)addPop(p.x,p.y-48,"Merenda +"+fmtEur(snack),"#ffd447",12,2);
+    if(run.nextPickup===G.cityEvent?.loc&&run.nextPickup)run.eventPickup=run.nextPickup.id;
     run.income = Math.round((run.income + total) * 100) / 100;
     run.fares++;
     changeRep(run.collisions === call.collisionStart ? 3 : 1);
@@ -946,7 +968,7 @@
     addSparks(call.dest.x, call.dest.y, 16, "#ffe38a");
     addPop(p.x, p.y - 26, "+" + fmtEur(total), "#7dff8a", 14, 1.7);
     if (tip >= 1) addPop(call.dest.x, call.dest.y - 34, "Mancia " + fmtEur(tip), "#ffd447", 9, 1.4);
-    toast("✦ Corsa conclusa: " + fmtEur(total) + " (corsa " + fmtEur(ride) + " + mancia " + fmtEur(tip) + (bonus ? " + bonus " + fmtEur(bonus) : "") + ")", "good");
+    toast("✦ Corsa conclusa: " + fmtEur(total) + " (corsa " + fmtEur(ride) + " + mancia " + fmtEur(tip) + (bonus ? " + bonus " + fmtEur(bonus) : "") + (snack ? " + merenda " + fmtEur(snack) : "") + ")", "good");
     const vDest = venueOf(call.dest);
     if (vDest) {
       const talk = window.TaxiVenueTalk && window.TaxiVenueTalk[vDest.kind];

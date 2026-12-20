@@ -1,3 +1,12 @@
+Loggia del Lionello — fotografie di Udine da Wikimedia Commons.
+ultra/lionello-fronte.jpg: Sara.costante13, Foto Loggia1.jpg
+https://commons.wikimedia.org/wiki/File:Foto_Loggia1.jpg
+ultra/lionello-fianco.jpg: Geobia, 4560UdineLoggiaLionello.jpg
+https://commons.wikimedia.org/wiki/File:4560UdineLoggiaLionello.jpg
+Entrambe le immagini e le due texture derivate (ritaglio, correzione della
+prospettiva e della luminosità, ridimensionamento) sono CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+
 Texture fotografiche di Poly Haven — CC0 1.0 Universal
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/

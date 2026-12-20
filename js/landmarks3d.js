@@ -100,15 +100,48 @@ export function createLiberta(M) {
   box(L.group,roof,0,48,0,L.w+4,2.5,L.d+4);
   box(L.group,ivory,0,12,L.d/2-1,L.w,21,2);
   arcade(L.group,L.w,L.d,10,13);
+  const wood=stone("#623823");
+  const tiles=canvasTexture((ctx,w,h)=>{
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+      ctx.fillStyle=(i+j)%2?"#a25647":"#dcc9b6";
+      ctx.fillRect(i*w/8,j*h/8,w/8,h/8);
+      ctx.strokeStyle="#786259";ctx.strokeRect(i*w/8,j*h/8,w/8,h/8);
+    }
+  });
+  tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping;tiles.repeat.set(L.w/24,L.d/24);
+  const floor=new THREE.MeshStandardMaterial({map:tiles,roughness:.48});
+  box(L.group,floor,0,2.81,0,L.w,.05,L.d);
+  for(let i=0;i<15;i++)box(L.group,wood,(i-7)*L.w/15,21.8,0,.8,1.42,L.d);
+  for(let j=0;j<7;j++)box(L.group,pink,0,4+j*2.7,L.d/2-2,L.w,1.28,.32);
+  box(L.group,wood,0,11,L.d/2-2.25,12,16,.55);
+  for(let i=-1;i<=1;i++)box(L.group,ivory,i*6,11,L.d/2-2.58,.44,16,.45);
+  for(const s of [-1,1]){
+    const wing=new THREE.Group();L.group.add(wing);
+    wing.rotation.y=-s*Math.PI/2;
+    arcade(wing,L.d,L.w,5,13);
+  }
+  const co=Math.cos(L.group.rotation.y),si=Math.sin(L.group.rotation.y);
+  const point=(x,z)=>[L.group.position.x+x*co+z*si,L.group.position.z-x*si+z*co];
+  const columns=[];
+  for(let i=0;i<=10;i++)columns.push(point((i/10-.5)*L.w,-L.d/2));
+  for(const s of [-1,1])for(let i=1;i<5;i++)columns.push(point(s*L.w/2,(i/5-.5)*L.d));
+  const wall=[point(-L.w/2,L.d/2-2.7),point(L.w/2,L.d/2-2.7),point(L.w/2,L.d/2),point(-L.w/2,L.d/2)].flat();
+  function lift(x,z){
+    const u=x-L.group.position.x,v=z-L.group.position.z;
+    const edge=Math.min(L.w/2-Math.abs(u*co-v*si),L.d/2-Math.abs(u*si+v*co));
+    return 2.8*THREE.MathUtils.smoothstep(edge,-3,.2);
+  }
   for(let i=0;i<30;i++){
     const x=(i-14.5)*L.w/30;
     box(L.group,i%2?ivory:pink,x,44.9,-L.d/2-.65,L.w/34,1.3,1.3);
     if(i%3===0)mesh(L.group,cylinderGeo,ivory,x,48,-L.d/2,.67,4,.67);
   }
+  const firstWindow=L.group.children.length;
   for(const center of [-L.w*0.31,0,L.w*0.31]){
     const count=center===0?5:3;
     for(let i=0;i<count;i++)window(L.group,center+(i-(count-1)/2)*4.1,34,-L.d/2,3.2,9);
   }
+  for(const item of L.group.children.slice(firstWindow))item.userData.drawn=true;
   box(L.group,ivory,0,28,-L.d/2-2.7,24,1.4,6);
   for(let i=-11;i<=11;i+=2)box(L.group,ivory,i,30,-L.d/2-5,0.6,4,0.6);
   box(L.group,ivory,0,32,-L.d/2-5,24,0.6,0.8);
@@ -120,6 +153,14 @@ export function createLiberta(M) {
   },512,128);
   const title=new THREE.Mesh(new THREE.PlaneGeometry(25,6),new THREE.MeshBasicMaterial({map:titleTexture,transparent:true}));
   title.rotation.y=Math.PI;title.position.set(0,42,-L.d/2-0.8);L.group.add(title);
+  title.userData.drawn=true;
+  const front=stone(0xffffff),side=stone(0xf4eee7);
+  const face=mesh(L.group,new THREE.PlaneGeometry(L.w,20.7),front,0,34.1,-L.d/2-.17);
+  face.rotation.y=Math.PI;
+  for(const sign of [-1,1]){
+    const flank=mesh(L.group,new THREE.PlaneGeometry(L.d,21.3),side,sign*(L.w/2+.17),34.45,0);
+    flank.rotation.y=sign*Math.PI/2;
+  }
 
   const S=footprint(giovanni);
   S.group.name="Loggia di San Giovanni";
@@ -189,11 +230,11 @@ export function createLiberta(M) {
   const batches=new Map();
   root.traverse(o=>{
     if(!o.isMesh)return;
-    const key=o.material.uuid;
+    const key=o.material.uuid+(o.userData.drawn?":drawn":"");
     if(!batches.has(key))batches.set(key,[]);
     batches.get(key).push(o);
   });
-  const final=new THREE.Group();final.name=root.name;
+  const final=new THREE.Group(),original=[],photos=[];final.name=root.name;
   for(const objects of batches.values()){
     const geos=objects.map(o=>(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrixWorld));
     const geo=new THREE.BufferGeometry();
@@ -206,10 +247,28 @@ export function createLiberta(M) {
     }
     geo.computeBoundingSphere();
     const o=new THREE.Mesh(geo,objects[0].material);o.castShadow=objects.some(o=>o.castShadow);o.receiveShadow=true;final.add(o);
+    if(objects[0].userData.drawn)original.push(o);
+    if(o.material===front||o.material===side){photos.push(o);o.castShadow=false;o.visible=false;}
     geos.forEach(g=>g.dispose());
   }
   const originalGeos=new Set();root.traverse(o=>{if(o.geometry)originalGeos.add(o.geometry);});originalGeos.forEach(g=>g.dispose());
-  return {group:final,replaced,plaza};
+  let loading=false,enabled=false;
+  function photographic(active){
+    enabled=active;
+    if(active&&!loading){
+      loading=true;
+      const loader=new THREE.TextureLoader();
+      for(const [mat,name] of [[front,"fronte"],[side,"fianco"]]){
+        loader.load("assets/textures/ultra/lionello-"+name+".jpg",texture=>{
+          texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
+          mat.map=texture;mat.needsUpdate=true;photographic(enabled);
+        });
+      }
+    }
+    for(const o of original)o.visible=!(active&&front.map);
+    for(const o of photos)o.visible=active&&!!o.material.map;
+  }
+  return {group:final,replaced,plaza,photographic,lift,arcade:[lionello.i,{columns,wall}]};
 }
 
 export function createLandmarks(M) {
@@ -427,6 +486,15 @@ export function createLandmarks(M) {
     // Foyer vetrato e portico.
     const fz = -depth * 0.39 + 18;
     box(T.group, glassWarm, 0, 24, fz - 1, width * 0.66, 42, 3);
+    for(let i=-9;i<=9;i++)box(T.group,darkMat,i*width*.036,24,fz-2.7,.45,42,.53);
+    for(let j=0;j<5;j++)box(T.group,roofCopper,0,8+j*8,fz-2.9,width*.66,.5,.75);
+    for(const s of [-1,1]){
+      for(let j=0;j<3;j++){
+        const x=s*(.356+j*.052)*width;
+        box(T.group,stoneLight,x,17,fz+depth*.08,6,26,2);
+        box(T.group,glassMat,x,17,fz+depth*.08-1.1,4,24,.6);
+      }
+    }
     for (let i = -4; i <= 4; i++) {
       cyl(T.group, cream, i * width * 0.072, 22, fz - 9, 2.5, 42, 16);
       box(T.group, stoneWarm, i * width * 0.072, 1.5, fz - 9, 6.4, 3, 6.4);

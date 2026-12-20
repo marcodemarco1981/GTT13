@@ -5,7 +5,7 @@ export function cloudVolume(){
   const tex=new T.Data3DTexture(new Uint8Array(1),1,1,1);
   tex.format=T.RedFormat;tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping;
   tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true;
-  let started=false;
+  let started=false,refresh,busy=false,time=0,next=0;
   async function load(){
     if(started)return;
     started=true;
@@ -17,22 +17,31 @@ export function cloudVolume(){
       device=await adapter.requestDevice();
       const module=device.createShaderModule({code:`
         @group(0) @binding(0) var<storage,read_write> density:array<f32>;
+        @group(0) @binding(1) var<uniform> phase:f32;
         @compute @workgroup_size(4,4,4) fn main(@builtin(global_invocation_id) id:vec3<u32>){
           let p=vec3<f32>(id)*.09817477;
-          density[id.x+64u*(id.y+64u*id.z)]=128.+48.*sin(p.x+sin(p.z*2.))+39.*cos(p.y*2.+p.z)
+          density[id.x+64u*(id.y+64u*id.z)]=128.+48.*sin(p.x+sin(p.z*2.+phase))+39.*cos(p.y*2.+p.z-phase*.71)
             +32.*sin(p.z*3.+p.y+p.x*2.)+18.*cos(p.x*7.+p.y*5.+sin(p.z*8.))+10.*sin(p.x*15.+p.y*14.+p.z*11.);
         }`});
       const pipe=await device.createComputePipelineAsync({layout:"auto",compute:{module,entryPoint:"main"}});
       storage=device.createBuffer({size:n*4,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
       read=device.createBuffer({size:n*4,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+      const uniform=device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+      const group=device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[
+        {binding:0,resource:{buffer:storage}},{binding:1,resource:{buffer:uniform}}]});
+      async function compute(){
+      device.queue.writeBuffer(uniform,0,new Float32Array([time*.065]));
       const enc=device.createCommandEncoder(),pass=enc.beginComputePass();
       pass.setPipeline(pipe);
-      pass.setBindGroup(0,device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:storage}}]}));
+      pass.setBindGroup(0,group);
       pass.dispatchWorkgroups(16,16,16);pass.end();enc.copyBufferToBuffer(storage,0,read,0,n*4);
       device.queue.submit([enc.finish()]);await read.mapAsync(GPUMapMode.READ);
       const a=new Float32Array(read.getMappedRange());
       for(let i=0;i<n;i++)data[i]=Math.max(0,Math.min(255,a[i]));
-      read.unmap();tex.name="WebGPU";
+      read.unmap();
+      }
+      await compute();tex.name="WebGPU";refresh=compute;
+      device.lost.then(()=>{refresh=null;tex.name="CPU";});
     }catch{
       const {sin,cos}=Math;
       for(let i=0;i<n;i++){
@@ -40,10 +49,16 @@ export function cloudVolume(){
         data[i]=Math.max(0,Math.min(255,128+48*sin(x+sin(z*2))+39*cos(y*2+z)+32*sin(z*3+y+x*2)+18*cos(x*7+y*5+sin(z*8))+10*sin(x*15+y*14+z*11)));
       }
       tex.name="CPU";
-    }finally{storage?.destroy();read?.destroy();device?.destroy();}
+    }finally{if(!refresh){storage?.destroy();read?.destroy();device?.destroy();}}
     tex.dispose();tex.image={data,width:64,height:64,depth:64};tex.needsUpdate=true;
   }
-  return {tex,load};
+  return {tex,load,step(dt){
+    time+=dt;
+    if(!refresh||busy||time<next||dt===0)return;
+    next=time+.36;busy=true;
+    refresh().then(()=>{tex.needsUpdate=true;}).catch(()=>{refresh=null;tex.name="CPU";})
+      .finally(()=>{busy=false;});
+  }};
 }
 
 // Le due luci solari sono coassiali. La seconda copre l'area vicina;
@@ -56,6 +71,8 @@ export function cascades(scene,sun){
   near.shadow.camera.updateProjectionMatrix();
   Object.assign(near.shadow,{normalBias:.11,bias:-.00005,radius:1.75});
   scene.add(near,near.target);
+  let tick=0;
+  const last=new T.Vector3(Infinity,Infinity,Infinity);
   const key="directionalLightShadow = directionalLightShadows[ i ];";
   T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.replace(key,`${key}
     #if NUM_DIR_LIGHT_SHADOWS == 2
@@ -65,7 +82,15 @@ export function cascades(scene,sun){
         directLight.color *= smoothstep(.37,.48,max(abs(vDirectionalShadowCoord[1].x-.5),abs(vDirectionalShadowCoord[1].y-.5)));
       #endif
     #endif`);
-  return enabled=>{
+  return (enabled,reflecting)=>{
+    // La mappa lontana copre un'area molto più ampia. Dopo un salto
+    // di camera o una variazione della luce va rigenerata subito.
+    sun.shadow.autoUpdate=!enabled;
+    if(enabled&&(!near.visible||!sun.shadow.map||(++tick>=3&&!reflecting)||last.distanceToSquared(sun.position)>100)){
+      tick=0;
+      sun.shadow.needsUpdate=true;
+      last.copy(sun.position);
+    }
     if(!enabled&&near.visible){near.shadow.dispose();near.shadow.map=null;}
     near.visible=enabled;
     if(enabled){

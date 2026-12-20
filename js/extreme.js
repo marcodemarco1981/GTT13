@@ -1,6 +1,7 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=24";
-import {dressCar} from "./cars3d.js?v=11";
+import {dressPerson,PERSON_K} from "./models3d.js?v=25";
+import {dressCar} from "./cars3d.js?v=12";
+import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
 // Non aggiungiamo ostacoli alle strade o alle aree delle missioni.
@@ -34,6 +35,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   const tracks=batch(root,cube,700,new T.MeshStandardMaterial({transparent:true,opacity:.46,depthWrite:false}));
   const moving=batch(root,cube,480),beacons=batch(root,cube,124,new T.MeshBasicMaterial());
   const ruts=[],past=new WeakMap(),crowd=[];
+  const show=company(root);
   const events=["Stadio Friuli","Piazza Primo Maggio","Ospedale S. M. della Misericordia"].map(n=>map.locs.find(l=>l.name===n));
   const ambulance=new T.Group();ambulance.scale.setScalar(.8);root.add(ambulance);
   const ambulanceBase=new T.Group();ambulance.add(ambulanceBase);
@@ -70,7 +72,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   for(let j=0;j<11;j++)put(stone,0x8b432e,0,45+.58*j,0,38-j*2.9,.7,21-j*1.72);
   stone.castShadow=true;sync(stone);
   const brushes=batch(root,new T.CylinderGeometry(1,1,.48,18),24);
-  let eventRun;
+  let eventRun,beat=-1,aid;
   function street(G,x,z,night){
     moving.count=beacons.count=tracks.count=brushes.count=0;
     gate.visible=Math.hypot(x-gate.position.x,z-gate.position.z)<390;
@@ -117,14 +119,47 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     }
     for(const g of crowd)g.visible=false;
     ambulance.visible=false;
+    if(aid&&(aid.run!==G.run||t-aid.t>11))aid=null;
+    if(!aid){
+      const hurt=G.peds.find(pd=>pd.down>1.5&&Math.hypot(pd.x-x,pd.y-z)<130);
+      if(hurt){
+        const road=map.nearestRoad(hurt.x,hurt.y);
+        if(road){
+          const a=Math.atan2(hurt.y-road.y,hurt.x-road.x)-Math.PI/2;
+          aid={run:G.run,t,x:road.x,z:road.y,a};
+        }
+      }
+    }
+    if(aid){
+      const u=t-aid.t,d=-72*(1-T.MathUtils.smoothstep(u,0,2.4))+92*T.MathUtils.smoothstep(u,7,11);
+      const ax=aid.x+d*Math.cos(aid.a),az=aid.z+d*Math.sin(aid.a);
+      ambulance.position.set(ax,.5,az);ambulance.rotation.y=-aid.a;ambulance.visible=true;
+      put(beacons,t%.4<.2?0x279eff:0x1b3661,ax,8.7,az,1,.62,4,-aid.a);
+      const mix=window.TaxiGame.audio.mix;
+      if(mix&&u<2.4&&u>=(aid.siren||0)){
+        aid.siren=u+.48;
+        mix.tone(680,990,.44,.085/(1+Math.hypot(ax-x,az-z)/36),0,0,mix.buses.street);
+      }
+    }
     const event=events.findIndex(l=>l&&Math.hypot(l.x-x,l.y-z)<210);
+    const stage=event===1&&(night||G.run?.shift.id==="movida");
+    const performing=show(stage,t,events[1].x+28,events[1].y-28);
     if(event>=0){
       const l=events[event],px=event===0&&stand?stand.x:l.x+28,pz=event===0&&stand?stand.z-18:l.y-28;
-      if(event===2){
+      if(event===2&&!aid){
+        ambulance.rotation.y=0;
         ambulance.visible=true;ambulance.position.set(px,.5,pz);
         put(beacons,t%.6<.3?0x2d98ff:0x152048,px+6,8.7,pz,1,.62,4);
-      }else if(!event||night||G.run?.shift.id==="movida"){
+      }else if(event!==2&&(!event||night||G.run?.shift.id==="movida")){
         if(event){
+          const step=Math.floor(t*4),mix=window.TaxiGame.audio.mix;
+          if(mix&&beat!==step&&G.state==="playing"){
+            beat=step;
+            const level=.13/(1+((x-px)**2+(z-pz)**2)/2200);
+            const note=[220,330,440,392,262,330,294,247][step%8];
+            mix.tone(note,note,.22,level,0,0,mix.buses.street,"triangle");
+            if(step%2===0)mix.tone(138,48,.15,level*1.6,0,0,mix.buses.street);
+          }
           put(moving,0x2a2533,px,1.35,pz,45,2.7,17);
           put(moving,0x1c192b,px,13,pz-8,45,23,.5);
           for(let j=0;j<14;j++){
@@ -132,7 +167,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
             put(beacons,j%2?0xff597b:0x49bfea,px-19.5+j*3,9+h*.5,pz-7.5,1.3,h,.4);
           }
         }
-        for(let i=0;i<(event?21:18);i++){
+        for(let i=0;i<(event&&!performing?21:18);i++){
           if(!crowd[i]){
             const g=new T.Group();g.userData.streetWalker=true;dressPerson(g,i%14);root.add(g);crowd.push(g);
           }
@@ -286,7 +321,25 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     }
     sync(hard,plants,lights,iron,litter,labels,holes,cones,roadworks);
   }
-  const flakes=batch(root,new T.CircleGeometry(.14,5),190,new T.MeshBasicMaterial({side:T.DoubleSide}));
+  const fall=new T.ShaderMaterial({
+    uniforms:{clock:{value:0},origin:{value:new T.Vector3()},tint:{value:new T.Color()},radius:{value:1}},
+    vertexShader:`uniform float clock,radius;uniform vec3 origin;
+      void main(){
+        float i=float(gl_InstanceID);
+        vec3 q=vec3(i*41.54+clock*3.,i*1.3-clock*(1.+mod(i,3.)),i*78.24);
+        q=mod(q-origin*vec3(1.,0.,1.),vec3(220.,45.,220.))-vec3(110.,0.,110.);
+        q.x+=sin(clock+i);
+        vec4 eye=viewMatrix*vec4(q+origin,1.);
+        eye.xy+=position.xy*radius*(.75+.25*sin(i+clock));
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`uniform vec3 tint;void main(){gl_FragColor=vec4(tint,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+  });
+  const flakes=new T.InstancedMesh(new T.CircleGeometry(.14,5),fall,2400);
+  flakes.frustumCulled=false;root.add(flakes);
   const spray=batch(root,new T.OctahedronGeometry(.14),220,new T.MeshBasicMaterial({transparent:true,opacity:.54,depthWrite:false}));
   const wardrobe=batch(root,cube,130);
   function frame(dt,G,season,rain,inside,night,peds,cockpit){
@@ -302,13 +355,11 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     glow.intensity=nearest&&night?103:0;
     red.position.set(p.x-9*Math.cos(p.angle),2.1+hill(p.x,p.y)+(p.lift||0),p.y-9*Math.sin(p.angle));
     red.intensity=(night||rain>.15)&&!G.onFoot?6+55*(p.brakeP||0):0;
-    flakes.count=spray.count=wardrobe.count=0;
-    if(season!==1)for(let i=0;i<145;i++){
-      const u=T.MathUtils.euclideanModulo(i*41.54+t*3-x,106)-53;
-      const w=T.MathUtils.euclideanModulo(i*78.24-z,106)-53;
-      const h=T.MathUtils.euclideanModulo(i*1.3-t*(1+i%3),30);
-      put(flakes,[0xffd6e7,0xffffff,0xdf882d,0xe3edf7][season],x+u+Math.sin(t+i),h,z+w,season===2?2:1,1,1,t+i,0,t*.73+i);
-    }
+    spray.count=wardrobe.count=0;
+    flakes.count=[820,0,940,2400][season];flakes.visible=flakes.count>0;
+    fall.uniforms.origin.value.set(x,hill(x,z),z);
+    fall.uniforms.clock.value=t;fall.uniforms.radius.value=season===2?1.7:1;
+    fall.uniforms.tint.value.set([0xffd6e7,0xffffff,0xdf882d,0xe3edf7][season]);
     if(rain>.14)for(const car of [p,...G.traffic]){
       if(car.speed<19||Math.hypot(car.x-x,car.y-z)>130||car===p&&cockpit)continue;
       const sn=Math.sin(car.angle),cs=Math.cos(car.angle);
@@ -325,7 +376,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         put(wardrobe,season===3?0x9f3241:0x94662a,pd.x,10.56*s+.28,pd.y,2.65*s,.8*s,3.34*s,-pd.angle);
       }
     }
-    sync(flakes,spray,wardrobe);
+    sync(spray,wardrobe);
   }
   let dashboard;
   return {frame,hide(){root.visible=interior.visible=false;lastX=Infinity;ruts.length=0;},
@@ -357,6 +408,10 @@ function makeCockpit(){
   const sun=new T.DirectionalLight(0xffedcd,2.1);sun.position.set(-2,3,1);
   scene.add(sun,new T.HemisphereLight(0xcbe5ff,0x715949,1.45));
   const panel=part(rig,leather,0,-.99,-2.36,6,.94,.33);
+  const strip=new T.MeshBasicMaterial({color:0x42c9ee});
+  const glow=new T.PointLight(0x54b8ff,0,2.4);
+  glow.position.set(.2,-.37,-1.7);scene.add(glow);
+  for(const s of [-1,1])part(rig,strip,s*1.06,-.6,-2.105,1.36,.008,.01);
   panel.rotation.x=-.19;
   for(const s of [-1,1]){
     const pillar=part(rig,leather,s*1.7,.1,-2,.12,2.9,.13);
@@ -369,6 +424,8 @@ function makeCockpit(){
     wheel.scale.setScalar(scale);wheel.position.set(-.08*camera.aspect*1.91,-.97,-1.88);
     wheel.rotation.set(-.19,0,-p.steer*1.35);
     sun.intensity=night?.28:2.1-rain;
+    glow.intensity=night?.33:.03;
+    strip.color.set(night?0x42c9ee:0x455b67);
     const clear=renderer.autoClear;
     try{renderer.autoClear=false;renderer.clearDepth();renderer.render(scene,camera);}
     finally{renderer.autoClear=clear;}

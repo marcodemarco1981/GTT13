@@ -1,1 +1,11 @@
 Ultimate Modular Men / Women Pack by Quaternius (quaternius.com) - CC0 1.0
+
+Palco di Piazza Primo Maggio: modelli procedurali originali di GTT (js/palco.js).
+palco.json: animazione adattata da pirouette.bvh, CMU Graphics Lab Motion
+Capture Database, tramite l'esempio BVHLoader di Three.js.
+https://github.com/mrdoob/three.js/blob/dev/examples/models/bvh/pirouette.bvh
+https://threejs.org/examples/webgl_loader_bvh.html
+Ritaglio e ricampionamento a 30 Hz, riduzione a 21 ossa, conversione delle
+rotazioni in quaternioni quantizzati e adattamento della traslazione al palco.
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.

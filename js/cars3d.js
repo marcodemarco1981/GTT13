@@ -6,7 +6,7 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { detailTaxi } from "./autoUltra.js?v=5";
+import { detailTaxi } from "./autoUltra.js?v=6";
 import { fleetFrame, measureCar } from "./flottaUltra.js?v=2";
 
 const MOBILE = !!window.TAXI_TOUCH;
@@ -261,6 +261,31 @@ export function dressCar(group, kind, color, hide, variant = 0) {
 // Geometria leggera per le auto in sosta, rivolta verso +x.
 export function parkedGeometry(name) {
   return cars.has(name) ? cars.get(name).low.clone().rotateY(Math.PI / 2) : null;
+}
+export function showroomCar(){
+  const car=cars.get(HERO);
+  if(!car)return;
+  const material=car.material.clone(),source=material.map.image;
+  const canvas=document.createElement("canvas");
+  canvas.width=source.width;canvas.height=source.height;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=material.map.colorSpace;map.flipY=material.map.flipY;
+  material.map=map;delete material.defines.GTT_TRAFFIC;
+  const mesh=new THREE.Mesh(car.geometry,material);
+  mesh.userData.repaint=hex=>{
+    ctx.drawImage(source,0,0);
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height),a=image.data;
+    const c=new THREE.Color(hex).convertLinearToSRGB();
+    for(let i=0;i<a.length;i+=4){
+      const hi=Math.max(a[i],a[i+1],a[i+2]),lo=Math.min(a[i],a[i+1],a[i+2]);
+      if(hi<104||lo<hi*.74||hi>244)continue;
+      const blend=THREE.MathUtils.smoothstep(hi,104,155);
+      a[i]+=(hi*c.r-a[i])*blend;a[i+1]+=(hi*c.g-a[i+1])*blend;a[i+2]+=(hi*c.b-a[i+2])*blend;
+    }
+    ctx.putImageData(image,0,0);map.needsUpdate=true;
+  };
+  return mesh;
 }
 export function parkedDetail(name,max){
   const car=cars.get(name);

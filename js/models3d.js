@@ -7,7 +7,7 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=11";
+import { carsReady } from "./cars3d.js?v=12";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
@@ -130,20 +130,30 @@ function portrait(base,style){
       }
     }
     if(style===2)detail(.019*s,1.635,.171,.023,.007,.008,black);
-    for(let i=0;i<4;i++)detail(s*(.825+.008*Math.sin(i)),1.406,.01+i*.024,.04,.013,.012,null,true);
+    for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+      detail(s*(.803+j*.024+.008*Math.sin(i)),1.406-j*.002,.01+i*.024,.017,.011,.011,null,true);
+    detail(.047*s,1.728,.151,.032,.006,.007,black);
+    if(style===2)for(let j=0;j<8;j++)detail(s*(.012+j*.01),1.578+j*.004,.146-j*.004,.015,.022,.012,black);
   }
   if(style%2)detail(0,1.7,.177,.012,.004,.004,black);
   detail(0,1.654,.171,.012,.017,.009,null,true);
+  detail(0,1.608,.166,.035,.009,.006,[.11,.03,.021]);
+  for(let i=-3;i<=3;i++)detail(i*.007,1.611,.172,.0036,.003,.002,[.89,.83,.76]);
   const geo=mergeGeometries(parts),v=geo.attributes.position;
-  const targets=Array.from({length:3},()=>new THREE.BufferAttribute(new Float32Array(v.count*3),3));
+  const targets=Array.from({length:4},()=>new THREE.BufferAttribute(new Float32Array(v.count*3),3));
   for(let i=0;i<v.count;i++){
     const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
     if(y>1.55&&z>.1&&Math.abs(x)<.096){
       targets[0].setY(i,-.021*Math.exp(-((y-1.6)**2/.0018+x*x/.003)));
+      const lips=Math.exp(-((y-1.606)**2/.00032+x*x/.0016));
+      targets[3].setXYZ(i,-x*.68*lips,0,.012*lips);
       const eyes=Math.abs(x)>.025&&Math.abs(x)<.069&&y>1.672&&y<1.713&&z<.174;
       if(eyes)targets[1].setY(i,(1.695-y)*.94);
     }
-    if(Math.abs(x)>.8)targets[2].setXYZ(i,-.025*Math.sign(x),-.026,.014);
+    if(Math.abs(x)>.8){
+      const curl=THREE.MathUtils.smoothstep(Math.abs(x),.8,.862);
+      targets[2].setXYZ(i,-.052*Math.sign(x)*curl*curl,-.046*curl,.006*curl);
+    }
     const width=[.91,1.09,1.16,.98][style];
     if(y>.88&&y<1.55&&Math.abs(x)<.3)v.setX(i,x*(1+(width-1)*Math.sin(Math.PI*(y-.88)/.67)));
   }
@@ -382,7 +392,11 @@ export function updateModels(dt) {
       f.outfit.userData.mood.value.set(mouth,Math.abs(data.react||0)+(+!!data.guard)*.8);
       if(f.hero){
         const w=f.mesh.morphTargetInfluences;
-        w[0]=mouth;w[1]=Math.pow(Math.max(0,Math.cos(t*1.83+f.phase)),220);
+        const letter=talking?mix.syllables?.[Math.floor((mix.c.currentTime-mix.pulse)*13)]:"";
+        const rounded=/[oòóuù]/.test(letter||"");
+        w[0]=letter?(/[mpb ]/.test(letter)?0:rounded?.55:/[aàèe]/.test(letter)?.95:.31):mouth;
+        w[3]=rounded?1:0;
+        w[1]=Math.pow(Math.max(0,Math.cos(t*1.83+f.phase)),220);
         w[2]=Math.min(1,Math.max(f.carry,data.guard||0,+(punch>0),data.cheer||0));
       }
       f.head?.rotateY((data.look||0)+ (talking ? .12*Math.sin(5*t) : 0));

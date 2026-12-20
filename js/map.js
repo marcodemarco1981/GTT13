@@ -116,7 +116,7 @@
   }
 
   // cerchio (x,y,r) contro edifici: ritorna {nx, ny, push} per spingere fuori, oppure null
-  function collideBuildings(x, y, r) {
+  function collideBuildings(x, y, r, arcades=null) {
     if (x - r < X0 || y - r < Y0 || x + r > X1 || y + r > Y1) {
       // bordi del mondo
       let nx = 0, ny = 0, push = 0;
@@ -139,7 +139,14 @@
           seen.add(bi);
           const b = buildings[bi];
           if (x < b.x0 - r || x > b.x1 + r || y < b.y0 - r || y > b.y1 + r) continue;
-          const f = b.flat, n = f.length;
+          const arcade=arcades?.get(b.i);
+          if(arcade)for(const [cx,cy] of arcade.columns){
+            const d=Math.hypot(x-cx,y-cy),overlap=r+1-d;
+            if(overlap>bestPush){
+              bestPush=overlap;bnx=d?(x-cx)/d:1;bny=d?(y-cy)/d:0;
+            }
+          }
+          const f = arcade?.wall||b.flat, n = f.length;
           const inside = pointInPoly(x, y, f);
           // punto piu' vicino sul bordo
           let qd2 = Infinity, qx = 0, qy = 0;

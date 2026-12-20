@@ -8,7 +8,8 @@
   const forced = new URLSearchParams(location.search).get("touch") === "1";
   const touch = forced || (matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0);
   window.TAXI_TOUCH = touch;
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:"||["localhost","127.0.0.1"].includes(location.hostname)))
+    navigator.serviceWorker.register("sw.js").catch(() => {});
   if (!touch) return;
   document.documentElement.classList.add("touch");
 
