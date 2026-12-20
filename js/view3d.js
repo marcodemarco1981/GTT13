@@ -6,18 +6,18 @@ import { ShaderPass } from "./vendor/three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
-import { createSurfaces } from "./surfaces3d.js?v=5";
+import { createSurfaces } from "./surfaces3d.js?v=6";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=2";
-import { createLiberta, createLandmarks } from "./landmarks3d.js?v=6";
+import { createLiberta, createLandmarks } from "./landmarks3d.js?v=7";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=5";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=56";
-import { createStreetLife } from "./vitaUltra.js?v=5";
+import { initBars } from "./bars3d.js?v=57";
+import { createStreetLife } from "./vitaUltra.js?v=6";
 import { createDirector } from "./regiaUltra.js?v=4";
-import { createExtreme } from "./extreme.js?v=4";
-import {drawRoom} from "./interni.js?v=2";
+import { createExtreme } from "./extreme.js?v=5";
+import {drawRoom} from "./interni.js?v=3";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=2";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=1";
@@ -26,9 +26,9 @@ import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=23";
 import { initPedZones } from "./pedzones3d.js?v=4";
 import { initStations } from "./stations3d.js?v=2";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=25";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=26";
 import { createCityDetails } from "./cittaUltra.js?v=3";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=12";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=13";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Ultra è esplicito: AUTO non aumenta il carico dei dispositivi esistenti.
@@ -535,7 +535,14 @@ const styleWall = c => {
   }
   return styleCache.get(k);
 };
-const styleRoof = c => { const k = "r" + c; if (!styleCache.has(k)) styleCache.set(k, mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 })); return styleCache.get(k); };
+const styleRoof = c => {
+  const k="r"+c;
+  if(!styleCache.has(k)){
+    const tile=mat(c,{map:roofTex,bumpMap:roofBump,bumpScale:.55});
+    styleCache.set(k,tile);surfaces.register(tile,"roofs");
+  }
+  return styleCache.get(k);
+};
 const styleShutter = c => {
   const k="s"+c;
   if(!styleCache.has(k)){
@@ -969,6 +976,8 @@ const raisedMat = mat("#ffffff", { roughness: 0.95, envMapIntensity: 0.35 });
 const stationSlab=mat("#8d8f92",{roughness:.95});
 const surfaces = createSurfaces({
   stationSlab,door:doorMat,
+  roofs:[...roofMats,slateRoof,...liberta.tiles,...landmarks.tiles],flat:flatRoofMat,curb:curbMat,
+  trim:[trimMat,trimWarm,trimDark,parapetMat,...liberta.masonry,...landmarks.masonry],
   road: roadMat, paint: markMat, raised: raisedMat, sidewalk: sidewalkMat, ground: groundMat,
   centre: porfidoMat, pedestrian: porfidoRoadMat, plinth: stoneMat,
   walls: [...walls, ...wallsAlt.flat(), ...modernWalls, ...shedWalls],

@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=25";
-import {dressCar} from "./cars3d.js?v=12";
+import {dressPerson,PERSON_K} from "./models3d.js?v=26";
+import {dressCar} from "./cars3d.js?v=13";
 import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -390,6 +390,18 @@ function makeCockpit(){
   const rig=new T.Group(),wheel=new T.Group();
   scene.add(rig);rig.add(wheel);
   const cube=new T.BoxGeometry(),leather=new T.MeshStandardMaterial({color:0x242936,roughness:.57});
+  const c=document.createElement("canvas");c.width=c.height=512;
+  const pen=c.getContext("2d"),grain=pen.createImageData(512,512);
+  let seed=812;
+  for(let i=0;i<grain.data.length;i+=4){
+    seed=Math.imul(seed,1664525)+1013904223>>>0;
+    const v=160+(seed>>>24)*.36;
+    grain.data.set([v,v,v,255],i);
+  }
+  pen.putImageData(grain,0,0);
+  const texture=new T.CanvasTexture(c);texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.repeat.set(5,1);texture.anisotropy=4;
+  leather.map=texture;leather.bumpMap=texture;leather.bumpScale=.0006;
   const satin=new T.MeshStandardMaterial({color:0xa8a9af,metalness:.42,roughness:.32});
   function part(parent,mat,x,y,z,w,h,d,geo=cube){
     const m=new T.Mesh(geo,mat);parent.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);return m;
@@ -398,6 +410,15 @@ function makeCockpit(){
   part(wheel,leather,0,0,0,1,1,1,ring);
   part(wheel,satin,0,0,0,1,1,1,new T.TorusGeometry(.425,.006,6,64));
   part(wheel,leather,0,0,0,.88,.12,.05);
+  const stitching=new T.InstancedMesh(new T.BoxGeometry(.012,.003,.003),new T.MeshStandardMaterial({color:0xcfa77a}),120);
+  const stitch=new T.Object3D();
+  for(let i=0;i<120;i++){
+    const a=i*Math.PI/60;
+    stitch.position.set(Math.sin(a)*.441,Math.cos(a)*.441,.031);
+    stitch.rotation.z=-a;stitch.updateMatrix();stitching.setMatrixAt(i,stitch.matrix);
+  }
+  wheel.add(stitching);
+  part(wheel,leather,0,.45,.033,.026,.057,.015);
   const palm=new T.MeshStandardMaterial({color:0xc28464});
   for(const s of [-1,1]){
     part(wheel,satin,s*.31,.07,0,.28,.014,.057).rotation.z=s*.16;
@@ -418,6 +439,12 @@ function makeCockpit(){
     pillar.rotation.z=s*.29;
   }
   for(let j=0;j<8;j++)part(rig,j===0?satin:leather,.8,-.645-j*.019,-2.11,.62,.011,.09);
+  for(const s of [-1,1]){
+    const vent=part(rig,satin,s*1.41,-.712,-2.08,.32,.172,.037);
+    part(rig,leather,vent.position.x,-.712,-2.058,.301,.152,.023);
+    for(let i=0;i<5;i++)part(rig,satin,vent.position.x,-.765+i*.026,-2.042,.28,.006,.02);
+    part(rig,leather,vent.position.x,-.712,-2.025,.045,.057,.02);
+  }
   return (renderer,p,night,rain)=>{
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     const scale=Math.min(1,camera.aspect/(16/9));

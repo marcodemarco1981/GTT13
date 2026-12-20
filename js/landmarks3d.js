@@ -1,6 +1,23 @@
 // Modelli originali e stilizzati; sagome e collocazione dal dataset OSM locale.
 import * as THREE from "./vendor/three/three.module.js";
 
+// Proiezione in scala metrica sulle facce dei volumi già uniti in spazio mondo.
+// Conserva le UV dipinte di insegne, orologi e facciate fotografiche.
+function projectStone(group,materials){
+  for(const o of group.children){
+    if(!materials.includes(o.material))continue;
+    const {position:p,normal:n}=o.geometry.attributes;
+    const uv=new THREE.BufferAttribute(new Float32Array(p.count*2),2);
+    for(let i=0;i<p.count;i++){
+      const top=Math.abs(n.getY(i))>.72;
+      const u=top?p.getX(i):p.getX(i)*n.getZ(i)-p.getZ(i)*n.getX(i);
+      uv.setXY(i,u,top?p.getZ(i):p.getY(i));
+    }
+    o.geometry.setAttribute("uv",uv);
+  }
+  return materials;
+}
+
 export function createLiberta(M) {
   const root=new THREE.Group();
   root.name="Piazza della Libertà · architetture dedicate";
@@ -170,6 +187,15 @@ export function createLiberta(M) {
   box(S.group,roof,0,35,0,S.w+3,2,S.d+2);
   box(S.group,ivory,0,14,S.d/2-1,S.w,26,2);
   arcade(S.group,S.w,S.d,12,16);
+  for(const y of [26,32.8,34.4])box(S.group,pink,0,y,-S.d/2-.49,S.w+1,.52,1);
+  for(let i=0;i<=12;i++){
+    const x=(i/12-.5)*S.w;
+    box(S.group,ivory,x,29.4,-S.d/2-.44,1.4,6.2,1.2);
+    if(i<12){
+      box(S.group,pink,x+S.w/24,29.45,-S.d/2-.14,S.w/12-2.6,4.2,.45);
+      box(S.group,ivory,x+S.w/24,29.45,-S.d/2-.32,S.w/12-3.3,3.55,.29);
+    }
+  }
   const A=footprint(tower);A.group.name="Torre dell'Orologio";
   box(A.group,ivory,0,38,0,A.w,76,A.d);
   for(const y of [5,25,53,70,77])box(A.group,pink,0,y,0,A.w+2,1.7,A.d+2);
@@ -252,14 +278,60 @@ export function createLiberta(M) {
     geos.forEach(g=>g.dispose());
   }
   const originalGeos=new Set();root.traverse(o=>{if(o.geometry)originalGeos.add(o.geometry);});originalGeos.forEach(g=>g.dispose());
+  const torre=stone(0xfaf5eb),chiesa=stone(0xffffff),campana=stone(0xffffff);
+  const towerPhoto=new THREE.Mesh(new THREE.PlaneGeometry(A.w+.2,53),torre);
+  towerPhoto.rotation.y=Math.PI;
+  towerPhoto.position.set(0,51,-A.d/2-1.6);
+  towerPhoto.applyMatrix4(A.group.matrixWorld);
+  towerPhoto.name="Torre dell'Orologio · quadrante e leone";
+  towerPhoto.receiveShadow=true;final.add(towerPhoto);
+  // San Giacomo e cappella del Suffragio. Il lato corto orientale del poligono
+  // guarda Piazza Matteotti; l'edificio interno è rimosso insieme alla sagoma.
+  const church=new THREE.Group();church.name="San Giacomo · Piazza Matteotti";
+  const footprintM=M.buildings.find(b=>b.i===3127).flat;
+  const dx=footprintM[0]-footprintM.at(-2),dz=footprintM[1]-footprintM.at(-1);
+  const width=Math.hypot(dx,dz),height=width*.57;
+  church.position.set(footprintM[0]-dx/2,0,footprintM[1]-dz/2);
+  church.rotation.y=Math.atan2(dz,-dx);final.add(church);
+  replaced.add(3127);replaced.add(3048);
+  const outline=new THREE.Shape();
+  for(let i=0;i<footprintM.length;i+=2){
+    const x=footprintM[i]-church.position.x,z=footprintM[i+1]-church.position.z;
+    outline[i?"lineTo":"moveTo"]((-dx*x-dz*z)/width,(dx*z-dz*x)/width);
+  }
+  const nave=mesh(church,new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:false}),ivory,0,0,0);
+  nave.rotation.x=-Math.PI/2;
+  const facade=mesh(church,new THREE.PlaneGeometry(width,height),chiesa,0,height/2,.14);
+  facade.name="San Giacomo · facciata";facade.castShadow=false;
+  const bellWidth=width*.568,bellHeight=bellWidth*396/520,cx=(bellWidth-width)/2;
+  const profile=[[0,396],[0,377],[30,371],[30,352],[53,343],[56,362],[107,341],[110,312],
+    [94,300],[104,280],[123,307],[148,303],[177,254],[169,200],[186,197],[182,0],[363,0],
+    [344,72],[343,199],[367,201],[355,242],[389,302],[413,306],[432,277],[443,299],
+    [423,315],[439,346],[480,365],[482,343],[500,352],[495,377],[520,381],[520,396]];
+  const contour=new THREE.Shape(profile.map(([x,y])=>new THREE.Vector2((x/520-.5)*bellWidth,(1-y/396)*bellHeight)));
+  const relief=new THREE.ShapeGeometry(contour),pos=relief.attributes.position;
+  for(let i=0;i<pos.count;i++)relief.attributes.uv.setXY(i,pos.getX(i)/bellWidth+.5,pos.getY(i)/bellHeight);
+  const bell=mesh(church,relief,campana,cx,height,.18);bell.castShadow=false;
+  mesh(church,new THREE.ExtrudeGeometry(contour,{depth:2,bevelEnabled:false}),ivory,cx,height,-2);
+  box(church,ivory,cx+.6,height+bellHeight/2,-6,9,bellHeight,9);
+  box(church,roof,cx+.6,height+bellHeight+.3,-5,11,.65,10);
+  box(church,bronze,cx+.6,height+bellHeight+2.3,-4,.19,4,.2);
+  box(church,bronze,cx+.6,height+bellHeight+3,-4,2,.19,.2);
+  for(const [x,w] of [[-.225,6.6],[.292,5.3]])for(let i=0;i<3;i++)
+    box(church,ivory,width*x,.2+i*.32,1.3-i*.36,w+2-i*.6,.36,2.5-i*.72);
+  const fallback=new THREE.Group();church.add(fallback);
+  for(const x of [-.225,.292])box(fallback,dark,x*width,6,.25,6,12,.5);
+  for(const x of [-.39,-.06,.15,.41])for(const y of [8,21])window(fallback,x*width,y,.2,3.8,6);
+  const fallbackClock=new THREE.Mesh(new THREE.CircleGeometry(3.2,32),clockMaterial);
+  fallbackClock.position.set(cx+.5,height+5,.4);church.add(fallbackClock);
   let loading=false,enabled=false;
   function photographic(active){
     enabled=active;
     if(active&&!loading){
       loading=true;
       const loader=new THREE.TextureLoader();
-      for(const [mat,name] of [[front,"fronte"],[side,"fianco"]]){
-        loader.load("assets/textures/ultra/lionello-"+name+".jpg",texture=>{
+      for(const [mat,name] of [[front,"lionello-fronte"],[side,"lionello-fianco"],[torre,"torre"],[chiesa,"giacomo"],[campana,"campanile"]]){
+        loader.load("assets/textures/ultra/"+name+".jpg",texture=>{
           texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
           mat.map=texture;mat.needsUpdate=true;photographic(enabled);
         });
@@ -267,8 +339,12 @@ export function createLiberta(M) {
     }
     for(const o of original)o.visible=!(active&&front.map);
     for(const o of photos)o.visible=active&&!!o.material.map;
+    towerPhoto.visible=active&&!!torre.map;
+    facade.visible=active&&!!chiesa.map;fallback.visible=!facade.visible;
+    bell.visible=active&&!!campana.map;fallbackClock.visible=!bell.visible;
   }
-  return {group:final,replaced,plaza,photographic,lift,arcade:[lionello.i,{columns,wall}]};
+  return {group:final,replaced,plaza,photographic,lift,arcade:[lionello.i,{columns,wall}],
+    masonry:projectStone(final,[ivory,pink]),tiles:projectStone(final,[roof])};
 }
 
 export function createLandmarks(M) {
@@ -661,5 +737,7 @@ export function createLandmarks(M) {
     geos.forEach(g => g.dispose());
   }
   const originalGeos = new Set(); root.traverse(o => { if (o.geometry) originalGeos.add(o.geometry); }); originalGeos.forEach(g => g.dispose());
-  return { group: final, replaced };
+  return { group: final, replaced,
+    masonry:projectStone(final,[stoneLight,stoneWarm,stonePink,stoneGrey,stoneDark,brick,cream]),
+    tiles:projectStone(final,[roofRed,roofDark]) };
 }

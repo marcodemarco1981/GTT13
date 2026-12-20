@@ -5,8 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=2";
-import { dressPerson, PERSON_K } from "./models3d.js?v=25";
+import { entrances,room } from "./interni.js?v=3";
+import { dressPerson, PERSON_K } from "./models3d.js?v=26";
 import { initCrowd } from "./crowd3d.js?v=9";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";

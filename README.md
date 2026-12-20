@@ -204,6 +204,21 @@ Il profilo automatico e l’avvio su telefono rimangono invariati.
 
 [Guida e garage](Udine-Extreme-Garage.jpg) · [Interni esplorabili](Udine-Interni.jpg)
 
+[San Giacomo e Torre dell’Orologio](Udine-Monumenti-HD.jpg) · [Taxi e abitacolo](Udine-Taxi-HD.jpg)
+
+In Extreme la facciata e il campanile di San Giacomo in Piazza Matteotti
+usano una fotografia di GiorgioGaleotti. Il quadrante e il leone della
+Torre dell’Orologio sono ricavati da una fotografia di Claconvr. Le immagini
+rettificate e ritagliate mantengono la licenza CC BY-SA 4.0
+([fonti e modifiche](assets/textures/LICENSE.txt)). Le volumetrie sono approssimate.
+Tetti, marciapiedi e monumenti condividono le mappe di materiale locali.
+Le sei nuove immagini occupano circa 4,7 MB su disco.
+
+Da fermo, premi `U` per vedere sedili, poggiatesta e finiture interne.
+La visuale abitacolo (`C` tre volte dalla visuale iniziale) ha volante
+con cuciture e bocchette laterali. Per vedere tutti gli effetti sui vetri e
+sulla carrozzeria, lascia disattivata l’anteprima WebGPU città.
+
 In Piazza della Libertà, la Loggia del Lionello ha due facciate fotografiche
 e un portico visitabile a piedi. Fotografie di Sara.costante13 e Geobia da
 Wikimedia Commons, rettificate e ritagliate, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
@@ -816,3 +831,6 @@ python3 tools/osm/bake_map.py
 - **Aggiornamenti di OpenCode (modalità Extreme e Ultra fasi D–Y), riletti e sincronizzati**: nuova qualità **Extreme** (`js/extreme.js`, `Avvia GTT Extreme.command`) con stagioni, ciclo orario, modalità foto, interni esplorabili (`js/interni.js`), eventi di piazza; **Città Ultra** (`js/cittaUltra.js`: alberi con tronchi ramificati e vento, pedoni, fontana), **flotta e persone** (`js/flottaUltra.js`, `js/vitaUltra.js`, `js/regiaUltra.js`), **atmosfera** (`js/atmosfera.js`), **guida Arcade+** (`js/arcade.js`, tasto in pausa per tornare alla classica), **audio** (`js/suono.js`, mixer, campioni CC0 in `assets/sounds` con crediti), mappe fotografiche 4K (`assets/textures/ultra/*4k*`, circa 15 MB solo per Extreme), test Node in `tests/`. Le mie modifiche (benzinai, danni, indirizzi casuali, alberi, facciate) sono rimaste intatte. Controllo: sintassi JS valida in tutti i file, nessun riferimento a file mancanti; non provato da me in browser.
 
 - **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: facciate fotografiche della Loggia del Lionello (`assets/textures/ultra/lionello-*.jpg`, foto Wikimedia Commons CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`), palco e artisti di Piazza Primo Maggio (`js/palco.js`, `assets/models/people/palco.json`, animazione CMU Mocap), esterni (`js/esterni.js`), garage con livree e riparazione, merende per il cliente, portici attraversabili, eventi di viabilità che generano chiamate, anteprima **WebGPU città** (moduli Three.js `three.webgpu.min.js` e `three.tsl.js`), test `tests/citta.cjs`. Sintassi JS valida e nessun file mancante; non provato da me in browser.
+
+- **Musica del menu** (`js/menumusic.js`, `audio/menu.m4a`, 3,4 MB, ricavata da `audio/dub.flac` con AAC a 160 kb/s): suona in loop nel menu principale dopo il primo tocco o tasto (limite dei browser), si dissolve quando inizia un turno e rispetta il tasto muto. L'originale `dub.flac` (33 MB) non viene pubblicato.
+- **Aggiornamenti di OpenCode (monumenti e abitacolo)**: foto di San Giacomo e della Torre dell'Orologio (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`), texture coppi e facciate 4K con normali, interni del taxi con `U`.

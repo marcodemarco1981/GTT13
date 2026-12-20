@@ -18,6 +18,29 @@ const finish = `
   diffuseColor.rgb *= 1.0 - 0.21 * enamel;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012,0.029,0.046), glass * 0.92);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.013), tire * 0.96);
+  if(uClimate.x>.5){
+    // Lunotto termico, guarnizioni e riflesso radente sui cristalli.
+    float pane=smoothstep(3.35,4.2,-along)*(1.-smoothstep(2.55,3.15,lateral))
+      *smoothstep(4.94,5.13,height)*(1.-smoothstep(6.26,6.48,height));
+    float wires=1.-smoothstep(.015,.05,abs(fract(height*7.)-.5));
+    float fresnel=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
+    vec3 tintGlass=mix(vec3(.016,.039,.061),vec3(.23,.36,.48),fresnel);
+    diffuseColor.rgb=mix(diffuseColor.rgb,tintGlass+wires*vec3(.068,.034,.013),pane*.92);
+    glass=max(glass,pane);enamel*=1.-pane;
+    float seam=min(abs(along+.2),abs(abs(along)-4.14));
+    float panelLine=(1.-smoothstep(.012,.036,seam))*smoothstep(3.45,3.85,lateral)
+      *smoothstep(1.33,1.68,height)*(1.-smoothstep(4.49,4.65,height));
+    diffuseColor.rgb*=1.-.78*panelLine;
+    float chrome=smoothstep(3.78,4.,lateral)*(1.-smoothstep(.033,.065,abs(height-4.58)))
+      *(1.-smoothstep(4.15,4.64,abs(along)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.62,.65),chrome);
+    metalnessFactor=mix(metalnessFactor,.88,chrome);
+    if(along>9.7&&lateral<2.22&&abs(height-3.54)<.46){
+      float rib=step(.73,fract(height*8.));
+      diffuseColor.rgb=mix(vec3(.009,.011,.014),vec3(.28,.31,.33),rib);
+      metalnessFactor=.65;
+    }
+  }
   float grime=sin(along*53.+sin(height*29.))*sin(height*46.);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.14,.075),uPanels.z*enamel*(1.-smoothstep(1.,3.6,height+grime*.43))*.7);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94),uPanels.w*clamp(.65+grime,0.,1.));
@@ -103,7 +126,7 @@ function coat(base, lights,motion,rear,panels,hit) {
       }
       if(position.y<.46)transformed.y+=.095*(1.-smoothstep(.0,.46,position.y));`);
     shader.fragmentShader = "uniform float uDoors; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + finish)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + finish)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
         material.clearcoat *= (1.0-tire);
         material.clearcoatRoughness = max(0.065, material.clearcoatRoughness - uLights.w*0.055);`);
@@ -135,14 +158,22 @@ function makeWheel() {
   disc(1.32,.006,0x171b22);
   disc(1.02,.042,0x61646a);
   ring(.93,.018,.074,0x989ba0);
+  ring(.73,.014,.063,0xa5abb2);
+  ring(1.23,.032,.107,0xd1d7de);
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12;
+    add(new THREE.CircleGeometry(.033,6).translate(0,.84,.069).rotateZ(a),0x21242a);
+    add(new THREE.CircleGeometry(.027,6).translate(0,.65,.069).rotateZ(a+.07),0x22262b);
+  }
   for(let i=0;i<5;i++){
     const a=2*Math.PI*i/5;
     for(const s of [-1,1]) add(new THREE.BoxGeometry(.115,1.1,.084)
       .rotateZ(s*.17).translate(-s*.16,.79,.128).rotateZ(a),0xd2d7da);
-    add(new THREE.CircleGeometry(.046,8).translate(0,.235,.215).rotateZ(a),0x212327);
+    add(new THREE.CylinderGeometry(.056,.06,.062,6).rotateX(Math.PI/2).translate(0,.245,.201).rotateZ(a),0x343a42);
   }
   disc(.35,.174,0xafb3b7);
   disc(.15,.207,0x282e37);
+  ring(.145,.013,.221,0xd2d8de);
   return mergeGeometries(parts);
 }
 
@@ -197,11 +228,26 @@ export function detailTaxi(holder, body, oldParts) {
     if(y>3)m.rotation.x=-.26;
   }
   part(new THREE.BoxGeometry(.09,.105,1.95),stop,-10.73,4.52,0);
-  const glass=new THREE.MeshPhysicalMaterial({color:0x496683,transparent:true,opacity:.32,depthWrite:false,roughness:.16,side:THREE.DoubleSide});
+  const glass=new THREE.MeshPhysicalMaterial({color:0x57758c,transparent:true,opacity:.37,depthWrite:false,roughness:.09,clearcoat:1,clearcoatRoughness:.06,side:THREE.DoubleSide});
+  for(const m of door.children)if(m.position.y>3)m.material=glass;
   const panes=[],mirrors=[],lids=[];
   const salon=new THREE.Group(),extraDoors=[];
   kit.add(salon);
-  const fabric=new THREE.MeshStandardMaterial({color:0x544842,roughness:.89});
+  const cover=document.createElement("canvas");cover.width=cover.height=512;
+  const pen=cover.getContext("2d");
+  pen.fillStyle="#393436";pen.fillRect(0,0,512,512);
+  for(let x=0;x<512;x+=8)for(let y=0;y<512;y+=8){
+    pen.fillStyle="#18181c";pen.fillRect(x+(y%16?4:0),y,3,3);
+  }
+  for(const x of [0,414]){
+    const gradient=pen.createLinearGradient(x,0,x+98,0);
+    gradient.addColorStop(0,"#221f20");gradient.addColorStop(.5,"#5d5050");gradient.addColorStop(1,"#282427");
+    pen.fillStyle=gradient;pen.fillRect(x,0,98,512);
+    pen.fillStyle="#d2ac7a";
+    for(let i=0;i<512;i+=12)pen.fillRect(x+(x?10:86),i,2,7);
+  }
+  const upholstery=new THREE.CanvasTexture(cover);upholstery.colorSpace=THREE.SRGBColorSpace;
+  const fabric=new THREE.MeshStandardMaterial({map:upholstery,roughness:.78});
   const steel=new THREE.MeshStandardMaterial({color:0xbabbb9,metalness:.67,roughness:.31});
   function block(parent,mat,x,y,z,w,h,d){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
@@ -215,10 +261,22 @@ export function detailTaxi(holder, body, oldParts) {
   const wheel=new THREE.Mesh(new THREE.TorusGeometry(.79,.095,9,36),trim);
   wheel.position.set(2.75,4.18,-1.7);wheel.rotation.y=1.28;salon.add(wheel);
   block(wheel,steel,0,0,0,1.48,.13,.09);
+  block(wheel,trim,0,0,0,.61,.41,.19);
+  const red=new THREE.MeshStandardMaterial({color:0xac2214,metalness:.27,roughness:.39});
+  const calipers=new THREE.InstancedMesh(new THREE.BoxGeometry(.265,.74,.072),red,4);
+  calipers.frustumCulled=false;salon.add(calipers);
+  const mirrorGlass=new THREE.MeshStandardMaterial({color:0x96a6b0,metalness:.87,roughness:.085});
+  for(const s of [-1,1]){
+    block(salon,steel,3.14,4.12,s*1.72,.05,.11,2.52);
+    block(salon,trim,3.09,4.25,s*1.69,.13,.49,.93);
+    for(let i=0;i<4;i++)block(salon,steel,3.01,4.1+i*.091,s*1.69,.044,.024,.84);
+  }
   for(const s of [-1,1])for(const x of [-2,1.43]){
     block(salon,fabric,x,2.39,1.86*s,2.46,.75,2.81);
     block(salon,fabric,x-1.19,3.58,1.86*s,.48,2.81,2.77).rotation.z=.15;
-    block(salon,trim,x-1.4,5.25,1.86*s,.55,.72,1.48);
+    block(salon,fabric,x-1.4,5.39,1.86*s,.59,.78,1.5);
+    for(const k of [-1,1])block(salon,steel,x-1.36,5,1.86*s+.38*k,.073,.43,.073);
+    block(salon,red,x-.39,2.85,.54*s,.31,.13,.21);
     block(salon,trim,x-1.53,3.75,1.86*s,.13,3.35,.2).rotation.x=.64*s;
     if(x<0&&s>0)continue;
     const pivot=new THREE.Group();kit.add(pivot);extraDoors.push(pivot);
@@ -235,7 +293,9 @@ export function detailTaxi(holder, body, oldParts) {
       const pane=part(new THREE.PlaneGeometry(3.9,1.94),glass,x,5.48,3.83*s);
       pane.rotation.x=-s*.32;panes.push(pane);
     }
-    mirrors.push(part(new THREE.BoxGeometry(.83,.47,.95),trim,3.55,4.93,4.49*s));
+    const mirror=part(new THREE.BoxGeometry(.83,.47,.95),trim,3.55,4.93,4.49*s);
+    block(mirror,mirrorGlass,-.421,0,0,.025,.375,.84);
+    mirrors.push(mirror);
     const lid=new THREE.Group();kit.add(lid);lid.position.set(s>0?5.5:-6.3,s>0?4.37:4.91,0);
     const len=s>0?4.4:3.85;
     const top=new THREE.Mesh(new THREE.BoxGeometry(len,.18,6.65),panel);
@@ -339,8 +399,14 @@ export function detailTaxi(holder, body, oldParts) {
         dummy.scale.set(1,1,1);dummy.position.set(x,1.71+suspension,side*4.375);
         dummy.rotation.set(0,(side>0?0:Math.PI)-(x>0?steer*.36:0),-roll*side);
         dummy.updateMatrix(); wheels.setMatrixAt(i++,dummy.matrix);
+        if(salon.visible){
+          dummy.rotation.z=0;
+          dummy.translateX(-.83*side);dummy.translateZ(.086);
+          dummy.updateMatrix();calipers.setMatrixAt(i-1,dummy.matrix);
+        }
       }
       wheels.instanceMatrix.needsUpdate=true;
+      if(salon.visible)calipers.instanceMatrix.needsUpdate=true;
     },
   };
 }

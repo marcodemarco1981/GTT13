@@ -86,7 +86,7 @@ export function createSurfaces(m, renderer, draw) {
     material.needsUpdate = true;
   }
   function reset() {
-    delete styles.walls;delete styles.shutters;
+    delete styles.walls;delete styles.shutters;delete styles.roofs;
     for (const [material, saved] of original) {
       material.setValues(saved);
       delete material.defines.UDINE_SURFACE;
@@ -117,11 +117,12 @@ export function createSurfaces(m, renderer, draw) {
       const sets = ["asfalto", "lastre", "porfido", "intonaco"];
       const pending = sets.flatMap(name => ["color", "normal", "rough"].map(type =>{
         const repeat=name==="intonaco"?1/19:1;
-        const hd=extreme&&type==="color"&&({asfalto:"strada4k",intonaco:"facciata4k"})[name];
+        const hd=extreme&&(name==="intonaco"?"facciata4k":name==="asfalto"&&type==="color"?"strada4k":null);
         const base=()=>load(`${name}-${type}`,repeat);
-        return hd?load(`${hd}-color`,repeat).catch(base):base();
+        return hd?load(`${hd}-${type}`,repeat).catch(base):base();
       }));
       pending.push(load("vernice"));
+      if(extreme)pending.push(load("coppi-color",.11));
       const results = await Promise.allSettled(pending);
       if(extreme&&navigator.onLine&&navigator.serviceWorker){
         navigator.serviceWorker.ready.then(r=>r.active?.postMessage("cache-extreme")).catch(()=>{});
@@ -135,6 +136,15 @@ export function createSurfaces(m, renderer, draw) {
         map: maps[i * 3], normalMap: maps[i * 3 + 1], roughnessMap: maps[i * 3 + 2], bumpMap: null,
         normalScale: new THREE.Vector2().setScalar([0.49, 0.42, 0.77, 0.52][i]),
       }));
+      if(extreme){
+        if(maps[13]){
+          styles.roofs={map:maps[13],normalMap:m.roofs[0].normalMap,bumpMap:null,roughness:.83};
+          for(const mat of m.roofs)change(mat,styles.roofs);
+        }
+        if(slabs.map)change(m.curb,{...slabs,color:0xe9e5db,roughness:.91});
+        if(road.map)change(m.flat,{...road,color:0xa4a8ae,roughness:.87});
+        if(plaster.map)for(const mat of m.trim)change(mat,{...plaster,roughness:.82});
+      }
       if(road.map){
         change(m.road, { ...road, color: 0xffffff, roughness: 1, metalness: 0 });
         change(m.stationSlab,{...road,color:0xeeeeea,roughness:.94});
@@ -188,6 +198,15 @@ export function createSurfaces(m, renderer, draw) {
           c.fillStyle = "#eee"; c.fillRect(0, y + 2, 256, 2);
         }
       }));
+      if(extreme){
+        const c=blocks.image.getContext("2d");
+        let seed=217;
+        for(let i=0;i<13000;i++){
+          seed=Math.imul(seed,1664525)+1013904223>>>0;
+          c.fillStyle=seed&1?"#48332330":"#ffffff49";
+          c.fillRect(seed>>>24,seed>>>12&255,1,1);
+        }
+      }
       change(m.plinth, { map: blocks, bumpMap: blocks, bumpScale: 0.18 });
     } catch (error) {
       reset();
@@ -196,6 +215,7 @@ export function createSurfaces(m, renderer, draw) {
   }
   planar(m.road, 33);
   planar(m.stationSlab,28);
+  planar(m.curb,8);planar(m.flat,24);
   planar(m.paint, 23);
   for (const mat of paving) planar(mat, mat === m.centre || mat === m.pedestrian ? 8 : 18,true);
   // Gli interni sono simulati sul vetro, senza aggiungere una stanza per finestra.

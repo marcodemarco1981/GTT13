@@ -21,6 +21,19 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
       assert.equal(await page.evaluate(()=>taxi3d.quality),"extreme");
     }
     await page.goto(url);await play();
+    const hdReady=()=>page.waitForFunction(()=>{
+      const loaded=new Set();
+      taxi3d.scene.traverseVisible(o=>{
+        const m=o.material;
+        if(m?.map?.image?.width)loaded.add(m.map.image.src?.split("/").pop());
+      });
+      return ["torre.jpg","giacomo.jpg","campanile.jpg","coppi-color.jpg"].every(n=>loaded.has(n));
+    });
+    await hdReady();
+    await page.evaluate(()=>{for(let i=0;i<3;i++)taxi3d.toggleCamera();});
+    await frames(7);
+    assert.equal(await page.evaluate(()=>taxi3d.renderer.getContext().getError()),0);
+    await page.evaluate(()=>{for(let i=0;i<2;i++)taxi3d.toggleCamera();});
     console.log("Nuvole:",await page.evaluate(()=>taxi3d.cloudBackend));
     await key("p");await page.click("#extreme-time");await page.click("#extreme-season");await key("p");
     await frames(4);
@@ -49,7 +62,9 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
     await page.waitForFunction(async()=>!!(await caches.match("assets/textures/ultra/facciata4k-color.jpg")));
     await page.waitForFunction(async()=>!!(await caches.match("js/vendor/three/three.tsl.js")));
     await page.waitForFunction(async()=>!!(await caches.match("assets/textures/ultra/lionello-fianco.jpg")));
+    await page.waitForFunction(async()=>!!(await caches.match("assets/textures/ultra/coppi-color.jpg")));
     await page.context().setOffline(true);await page.reload();await play();
+    await hdReady();
     assert.equal(await page.evaluate(()=>taxi3d.season),"autunno");
     await key("e");await frames(4);
     await page.evaluate(()=>{TaxiGame.save.credits=40;TaxiGame.run.cond=50;});

@@ -1,3 +1,12 @@
+Torre dell'Orologio e San Giacomo — fotografie da Wikimedia Commons.
+ultra/torre.jpg: Claconvr, DSC 0344a-Torre Orologio1.jpg
+https://commons.wikimedia.org/wiki/File:DSC_0344a-Torre_Orologio1.jpg
+ultra/giacomo.jpg e ultra/campanile.jpg: GiorgioGaleotti,
+Chiesa di San Giacomo - Udine, Italia - 1 Novembre 2022.jpg
+https://commons.wikimedia.org/wiki/File:Chiesa_di_San_Giacomo_-_Udine%2C_Italia_-_1_Novembre_2022.jpg
+Originali e texture derivate (ritaglio, correzione prospettica, ridimensionamento):
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
 Loggia del Lionello — fotografie di Udine da Wikimedia Commons.
 ultra/lionello-fronte.jpg: Sara.costante13, Foto Loggia1.jpg
 https://commons.wikimedia.org/wiki/File:Foto_Loggia1.jpg
@@ -14,6 +23,8 @@ https://creativecommons.org/publicdomain/zero/1.0/
 Extreme (sottocartella ultra/), diffuse 4096 × 4096, luminanza ribilanciata:
   strada4k-color.jpg     https://polyhaven.com/a/asphalt_02
   facciata4k-color.jpg   https://polyhaven.com/a/rough_plaster_03
+  facciata4k-normal.jpg e facciata4k-rough.jpg (2K e 1K) dallo stesso materiale.
+  coppi-color.jpg        https://polyhaven.com/a/clay_roof_tiles_02 (luminanza 2K)
 
 Superfici Ultra (sottocartella ultra/):
   asfalto   https://polyhaven.com/a/asphalt_02

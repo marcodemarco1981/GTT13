@@ -6,7 +6,7 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { detailTaxi } from "./autoUltra.js?v=6";
+import { detailTaxi } from "./autoUltra.js?v=7";
 import { fleetFrame, measureCar } from "./flottaUltra.js?v=2";
 
 const MOBILE = !!window.TAXI_TOUCH;
@@ -80,6 +80,13 @@ function trafficFinish(material, length) {
       roughnessFactor = mix(mix(clamp(roughnessFactor,.18,.38),.105,topGlass),.72,rubber);
       metalnessFactor = mix(.29,.12,topGlass)*(1.-rubber);
       diffuseColor.rgb *= mix(vec3(1.),vec3(.32,.54,.73),topGlass);
+      float shoulder=smoothstep(.145,.18,abs(vVehicle.x))*(1.-smoothstep(.17,.22,abs(vVehicle.z)));
+      float molding=shoulder*(1.-smoothstep(.0012,.0038,abs(vVehicle.y-.213)));
+      float seam=shoulder*(1.-smoothstep(.0005,.0018,abs(vVehicle.z+.008)))*smoothstep(.066,.09,vVehicle.y);
+      diffuseColor.rgb*=1.-.53*seam;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41,.44,.47),molding);
+      metalnessFactor=mix(metalnessFactor,.88,molding);
+      diffuseColor.rgb+=topGlass*vec3(.021,.045,.072)*smoothstep(.225,.285,vVehicle.y);
       diffuseColor.rgb *= .78+.22*smoothstep(.06,.23,vVehicle.y);
       roughnessFactor=mix(roughnessFactor,.205,.48*(1.-topGlass)*(1.-rubber));
       metalnessFactor+=.09*(1.-rubber);
