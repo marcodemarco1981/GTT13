@@ -151,7 +151,7 @@ passeggero può dimenticare qualcosa. Le ordinazioni nei locali costano crediti.
 abbassano; tre ravvicinate fanno arrivare i vigili: fermandoti paghi € 5, altrimenti € 12.
 La visuale predefinita è ora **inseguimento racing**, con camera prospettica dietro
 al taxi, sterzo delle ruote, pneumatici animati e inclinazione visiva della carrozzeria.
-Premi **C** o il pulsante in alto per alternare inseguimento e panoramica.
+Premi **C** o il pulsante in alto per cambiare visuale. In Ultra puoi scegliere anche abitacolo e cinema.
 La camera si avvicina al taxi quando una facciata blocca la visuale.
 Il percorso è indicato da grandi frecce gialle bordate, mentre il nome della via
 attuale compare in grande sotto il taxi. La guida facilitata limita la velocità
@@ -194,7 +194,51 @@ Aggiungendo `&q=high`, `&q=medium` o `&q=low` a `?view=3d` il profilo parte forz
 manuale. In pausa (`P` / `Esc`) il selettore **QUALITÀ 3D** permette di scegliere `AUTO`, `ALTA`,
 `MEDIA` o `BASSA` in qualsiasi momento; `AUTO` riporta al profilo adatto al dispositivo.
 
-**Avvio Mac**: doppio clic su `Avvia GTT Ultra.command` (richiede Python 3).
+**Avvio Mac**: doppio clic su `Avvia GTT Ultra.command` oppure `Avvia GTT Extreme.command` (richiede Python 3).
+
+**[Extreme · desktop](http://127.0.0.1:8791/index.html?view=3d&q=extreme)**: in pausa (`P`) scegli
+**Qualità 3D → Extreme**. Sotto i profili, premi **Stagione** per alternare primavera, estate,
+autunno e inverno. La stagione viene ricordata e modifica chiome, prati, particelle e arredi.
+Il meteo è indipendente: per la neve sulla strada e sul tetto scegli anche **Neve**.
+Il profilo automatico e l’avvio su telefono rimangono invariati.
+
+[Immagini di guida e città](Udine-Extreme-2.jpg) · [Interni esplorabili](Udine-Interni.jpg)
+
+Extreme include le funzioni Ultra. Premi `C` tre volte dalla visuale iniziale per vedere
+il volante 3D e i tre specchi, aggiornati a turno. Prova Viale Trieste in autunno,
+il mercato diurno vicino alla fontana di Piazza Matteotti o le vetrine illuminate di notte.
+In Via Aquileia trovi una ricostruzione stilizzata della porta; la sera in Piazza Primo
+Maggio compare un palco, mentre vicino allo stadio si riuniscono i tifosi.
+Le targhe usano la strada più vicina e numeri civici di fantasia. Le bancarelle sono
+scenografiche. Balconi, dettagli stradali e spruzzi compaiono vicino al giocatore.
+
+**Comandi Extreme**
+
+- `P` → **Ora**: luce del turno, ciclo continuo (24 ore in quattro minuti di gioco),
+  alba, mattina, pomeriggio, tramonto e notte. Cambia la luce, lasciando invariato
+  il tempo disponibile per le consegne. Per vedere il tramonto del meteo scegli **Ora: turno**.
+- `U` a taxi fermo apre e chiude le quattro portiere; si richiudono alla partenza.
+- `E` scende dal taxi, `N` entra nella sede vicina. Prova la centrale in Piazzale Oberdan,
+  il garage in Via Percoto, l’hotel in Piazzale Osoppo, la sala partenze della Stazione FS,
+  Eurospar o Panorama, Casa di Marco, Tabacchi Fratelli Radio Marelli e le officine
+  presso i distributori. `W/S` avanti e indietro, `A/D` ruota, `F` cambia la schermata,
+  `E` esce. Gli schermi e gli orari sono di fantasia. Nei bar e ristoranti già visitabili
+  premi `N` per lasciare il banco ed esplorare la sala, poi di nuovo `N` per ordinare.
+- `O` apre la modalità foto; `F` cambia filtro, `A` varia la sfocatura, `T` avanza di due
+  ore, `Invio` salva un PNG, `Esc` ripristina ora e visuale.
+
+Il renderer WebGL 2 usa due mappe d’ombra solari, una griglia locale della luce riflessa
+dalle facciate, riflessi in spazio schermo sul bagnato e ricostruzione temporale
+alla risoluzione di uscita. Il movimento è stimato dalla profondità, dalla camera e dalla
+traslazione del taxi e delle quattro auto più vicine. Le nuvole campionano un volume 3D
+calcolato con WebGPU quando disponibile, altrimenti sulla CPU. `taxi3d.cloudBackend`
+indica il percorso attivo. I volti vicini usano varianti dei 14 scheletri di base e
+morph target per espressioni e mani. Gli eventi di piazza, il palco, i mezzi di
+servizio e i cantieri sono scenografici e non aggiungono collisioni o missioni.
+
+Le due mappe fotografiche 4K locali di Extreme occupano circa 14 MB. Per l’uso offline
+con service worker carica prima Extreme con il server raggiungibile. Test facoltativo
+con Chrome e `playwright-core` disponibile in Node: `node tests/extreme.cjs`.
 Se il server è già attivo, viene riutilizzato. Altrimenti lascia aperto il
 Terminale durante la partita e premi Ctrl+C alla fine. Funziona senza Internet.
 
@@ -222,6 +266,105 @@ restano integrate nella scocca. Stop e luci di retromarcia rispondono ai comandi
 I fari delle auto vicine reagiscono alla notte e alla pioggia. I riflessi usano
 la mappa del cielo già presente. I dettagli sono generati localmente, senza
 scaricare modelli aggiuntivi.
+
+**Città Ultra (fase D)**: in Viale Trieste e nei parchi, i filari e gli alberi
+già presenti hanno tronchi ramificati, corteccia, chiome mosse dal vento e
+ciuffi d’erba. Di giorno, con tempo asciutto, cadono foglie vicino agli alberi.
+I pedoni sui marciapiedi hanno stature diverse, ombre di contatto, borse e
+ombrelli che compaiono con la pioggia. A Piazza Matteotti l’acqua scende
+dalla coppa della fontana. Le geometrie e le texture aggiuntive sono generate
+localmente solo in Ultra. Vedi il [confronto in Viale Trieste](Confronto-Udine-D.jpg).
+
+**Traffico e persone (fase E)**: in Ultra su desktop, i veicoli vicini hanno
+cerchi animati, targhe e stop in frenata. Anche le auto in sosta usano i modelli
+completi da vicino. Pelle, capelli e vestiti reagiscono diversamente alla luce.
+I personaggi muovono testa e busto durante le svolte e alzano il braccio per
+brindare. Su tutti i profili, il ritmo dei passi segue lo spostamento effettivo
+anche nella folla. [Confronto prima e dopo](Confronto-Traffico-Persone.jpg).
+
+### Guida Arcade+
+
+In pausa (`P`) premi **Guida: Arcade+** per tornare ad **Arcade classica** e viceversa.
+Arcade+ è inizialmente attiva. Il browser ricorda la scelta separatamente dalla carriera
+e dall’aiuto sterzo. Rimangono le derapate facilitate, la spinta in uscita di curva
+e l’assistenza alle fermate.
+
+- Il taxi allarga leggermente la traiettoria nelle curve veloci e riparte un po’ più
+  lentamente con una comitiva a bordo.
+- L’aderenza dei due assi dipende da dove poggiano le quattro ruote. I margini della
+  strada e il porfido (stimato dalla ZTL) sono più scivolosi. Nella vista 3D il fondo
+  si bagna e si asciuga gradualmente. Con la neve in Ultra conviene frenare prima.
+- Il traffico rallenta dietro al taxi, alle altre auto, ai ciclisti e ai pedoni sulla
+  traiettoria. Agli incroci stima il momento di arrivo dei veicoli vicini. Le auto
+  continuano a seguire le strade esistenti, con una distanza di sicurezza maggiore sul bagnato.
+
+Controllo dei coefficienti di frenata e della distanza di sicurezza: `node tests/arcade.cjs`.
+
+### GTT · Immersione (N–Y)
+
+**Per provarlo:** avvia il gioco in Ultra, premi `C` tre volte e seleziona la radio con `R`.
+Apri i finestrini con `V` per sentire il traffico più vicino. In pausa, **Volumi audio**
+regola separatamente musica, motore, ambiente, effetti e dialoghi. Le preferenze si
+salvano nel browser, separatamente dalla carriera.
+
+| Comando | Funzione |
+|---|---|
+| `V` | Alza o abbassa i finestrini anteriori in Ultra |
+| `H` / `B` | Apri o chiudi cofano e bagagliaio da fermo in Ultra |
+| `I` | Lavaggio cosmetico di quattro secondi presso un distributore, in Ultra |
+| `Q` | Breve parata durante la rissa a piedi; `F` per colpire |
+| `P` → Volumi audio | Mixer ed eventuale copia offline delle radio |
+
+- **N–O.** Sguardi, gesti delle coppie, movimento di abiti e capelli, postura su pendenze
+  e marciapiedi. Tassista e passeggero sono visibili dai finestrini. Nell’abitacolo le
+  mani disegnate seguono il volante e il cambio. In alcune corse per stazione, alberghi
+  e aeroporto compare un bagaglio da fermo. Ingresso e uscita raccordano due pose;
+  carte e contanti si alternano senza cambiare l’incasso.
+- **P–R.** Sporco, frammenti, oscillazioni delle ruote, serrande, porte, fermate degli
+  autobus, animali, carta al vento, rivoli e impronte. Nei locali il personaggio si siede,
+  il barista serve e gli amici si muovono a tempo. Le cadute usano una clip con impulsi
+  smorzati sulle articolazioni. Ruote, pedoni e pannelli usano animazioni procedurali:
+  non ci sono simulazioni fisiche complete di pneumatici, tessuti o corpi articolati.
+- **S–V.** Motore registrato e sintetizzato, marce, retromarcia, suoni di rotolamento e
+  passi. I materiali del fondo sono stimati dalla mappa. Il traffico vicino usa HRTF
+  su desktop (fino a sette sorgenti) e stereo su touch (tre). L’effetto Doppler,
+  l’attenuazione dietro gli edifici e l’eco sono approssimati. Campane, acqua, folla,
+  uccelli e musica cambiano in base alla zona, al meteo e al turno.
+- **W–Y.** Centrale, commenti dei passeggeri, brevi espressioni friulane, bollettini
+  fittizi, frecce, portiere, pagamento e ricevuta. Le voci richiedono un timbro italiano
+  locale esposto dal browser; il movimento delle labbra segue l’attività vocale, senza
+  riconoscimento dei fonemi. Le registrazioni ambientali sono illustrative.
+
+**Offline.** Il server avviato da `Avvia GTT Ultra.command` funziona senza Internet.
+Sul sito HTTPS la cache include gli effetti. Dopo il primo caricamento, per tenere
+anche le due stazioni M4A sul dispositivo usa **Volumi audio → Salva radio offline**
+(circa 32 MB, se Cache Storage è disponibile). Le stazioni sintetiche sono incluse nel gioco.
+
+**Campioni audio:** [fonti e licenze CC0](assets/sounds/CREDITI.md).
+
+**Ultra desktop · fasi F–M** — [Immagini di gioco](Udine-Ultra-F-M.jpg)
+
+- **F · Meteo.** In pausa seleziona **Nebbia**, **Neve** o **Tramonto**. Con la neve,
+  attendi qualche secondo per vedere l’accumulo su strada, pavimentazione e tetti.
+  La nebbia automatica dipende dal turno del mattino. In Arcade classica il meteo resta visivo.
+- **G · Taxi.** `J` e `L` comandano le frecce sinistra e destra, `K` le quattro frecce.
+  Ripremi lo stesso tasto per spegnerle. La portiera posteriore destra si apre al cambio
+  di passeggero. La salita e la discesa sono visibili a bassa velocità. La carrozzeria
+  segue i bordi della strada e mostra graffi e crepe in base ai danni.
+- **H · Animazioni.** Alcuni pedoni si voltano al clacson, guardano il telefono o
+  camminano in coppia. I clienti in attesa salutano. Le espressioni, i capelli grigi
+  e le diverse posture sono variazioni dei modelli già inclusi.
+- **I · Città.** Cerca i tavolini di Piazza Matteotti, le panchine occupate, gli stormi,
+  le tende al vento, le sagome alle finestre e gli scaffali simulati nelle vetrine.
+  Gli scooter sono varianti visive dei ciclisti e seguono gli stessi percorsi.
+- **L · Visuali.** `C` passa anche all’abitacolo con cruscotto disegnato e volante animato,
+  poi alla camera cinematografica. I tre specchi condividono una ripresa posteriore.
+  In taxi premi `O` per fermare il turno e nascondere l’interfaccia. Trascina il mouse
+  o usa le frecce per ruotare, la rotellina per avvicinarti e `Invio` per scaricare il PNG.
+  Il fuoco segue il taxi. `O` o `Esc` riprendono la guida.
+- **M · Luce.** Ombre morbide, fasci simulati nella foschia, riflesso della strada
+  sul lunotto e luci domestiche progressive. L’antialiasing temporale opera con la
+  camera ferma e senza pioggia; in movimento resta attivo il filtro spaziale.
 
 **Contatore prestazioni**: premi `F3` (oppure apri `?view=3d&fps=1`) per vedere FPS, profilo attivo,
 draw call e triangoli del frame. Da console sono disponibili `taxi3d.quality`, `taxi3d.qualityMode`,
@@ -322,6 +465,9 @@ La mappa OSM resta © OpenStreetMap contributors (ODbL).
 | `Spazio` (premi e tieni ≥ 0,3 s) | Freno a mano: derapata |
 | `M` o `Tab` | Apri / chiudi lo stradario di Udine (in pausa, con luoghi, chiamata e percorso) |
 | `P` o `Esc` | Pausa (Riprendi, Riavvia turno, Esci al menu, selettori meteo e qualità 3D) |
+| `C` | Cambia visuale 3D |
+| `J` / `K` / `L` | Ultra: freccia sinistra / quattro frecce / freccia destra |
+| `O` | Ultra: foto in taxi. `Invio` salva, `Esc` riprende la guida |
 | `F3` | Mostra / nascondi il contatore FPS, draw call e triangoli (3D) |
 | `E` (vista 3D, da fermo) | Scendi dal taxi / risali (solo se sobrio) / entra nel locale / esci dal locale |
 | `W A S D` o frecce (a piedi) | Cammina e gira; avvicinati al segnalino luminoso e premi `E` |
@@ -438,7 +584,7 @@ python3 tools/osm/bake_map.py
 ## Test e note tecniche
 
 - Il gioco è pensato per desktop con tastiera; il layout si adatta da 1024×600 in su.
-- La musica e gli effetti sono generati in tempo reale con Web Audio (nessun file audio).
+- Web Audio combina sintesi, registrazioni in `assets/sounds/` e radio locali in `audio/`.
 - Nessuna risorsa esterna viene caricata a runtime: il gioco funziona anche offline.
 
 ## Cielo e luce (grafica)
@@ -449,7 +595,7 @@ python3 tools/osm/bake_map.py
 - **Tombini e caditoie:** sparsi in modo deterministico sulle strade (tombini in carreggiata, griglie lungo i cordoli), un solo draw call ciascuno (`roadDetails` in `view3d.js`). Le vie pedonali restano in porfido.
 
 ## Radio con musica vera
-- Tasto **R** (o il pulsante radio) alterna **Radio 1**, **Radio 2** e **Radio spenta** (`audio/radio1.m4a`, `audio/radio2.m4a`: ogni stazione compare solo se il suo file esiste); le vecchie stazioni a sintesi sono state tolte. Radio 1 parte da sola all'inizio del turno e suona `audio/radio1.m4a` (AAC 64 kbps, ~0,5 MB/min), il file si prepara al primo tocco (sblocco dell'elemento audio, muto) così su iPhone parte subito; la radio si abbassa quando qualcuno parla.
+- **R** (o il pulsante radio) alterna **Radio 1**, **Radio 2**, **Radio Taxi**, **Friuli Dance**, **Rock Udine** e **Radio spenta**. Le prime due richiedono i file M4A. Le altre utilizzano i temi sintetici del gioco. Il volume si abbassa durante le battute.
 - La stazione compare **solo se il file esiste** (controllo con una richiesta HEAD): su GitHub Pages, senza il file, il gioco funziona come prima.
 - `audio/radio1.m4a` è anche in `GTT` (la musica è dell'autore del gioco), quindi Radio 1 funziona pure da GitHub Pages. In locale sull'iPhone: `python3 avvia-per-iphone.py` e apri l'indirizzo sulla stessa rete Wi-Fi (il server ora supporta le richieste Range che Safari richiede per l'audio; il video originale `Radio1.mp4` non è servito).
 - Per rifare il file: `ffmpeg -i Radio1.mp4 -vn -af loudnorm=I=-16:TP=-1.5 -c:a aac -b:a 64k -ar 44100 -movflags +faststart radio1.m4a`
@@ -631,3 +777,7 @@ python3 tools/osm/bake_map.py
 
 - **Auto che compaiono dal nulla**: il traffico ora nasce ad almeno 1150 px (prima 780) e, se il taxi va forte, mai nel campo visivo davanti al muso entro 1600 px; le auto parcheggiate si vedono fino a 1000 px (prima 780).
 - **Benzinai e riparazioni** (`js/stations.js`, `js/stations3d.js`, `js/game.js`): 12 distributori reali di Udine (posizioni da OpenStreetMap: IP, Esso, Eni/Agip, Q8). Il taxi ha uno stato 🔧 (HUD): gli urti contro muri, auto in sosta, traffico e rivali lo riducono; sotto il 60% le mance calano, sotto il 35% esce fumo. Fermandosi entro 28 m da un distributore il taxi si ripara da solo (circa 7 s per 100 punti, 0,08 € al punto, aggiunto alle spese). Pensilina, colonnine, minimarket, cartello con marchio e alone azzurro in 3D.
+
+- **Auto parcheggiate**: i modelli dettagliati ora si vedono fino a 1000 px in Ultra (650 in Alta, 400 in Media; su mobile 300 come prima); i parallelepipedi semplificati restano solo oltre questa distanza. **Viale Trieste**: alberi dello spartitraffico tolti dove una via laterale lo attraversa e vicino ai bordi delle carreggiate.
+
+- **Aggiornamenti di OpenCode (modalità Extreme e Ultra fasi D–Y), riletti e sincronizzati**: nuova qualità **Extreme** (`js/extreme.js`, `Avvia GTT Extreme.command`) con stagioni, ciclo orario, modalità foto, interni esplorabili (`js/interni.js`), eventi di piazza; **Città Ultra** (`js/cittaUltra.js`: alberi con tronchi ramificati e vento, pedoni, fontana), **flotta e persone** (`js/flottaUltra.js`, `js/vitaUltra.js`, `js/regiaUltra.js`), **atmosfera** (`js/atmosfera.js`), **guida Arcade+** (`js/arcade.js`, tasto in pausa per tornare alla classica), **audio** (`js/suono.js`, mixer, campioni CC0 in `assets/sounds` con crediti), mappe fotografiche 4K (`assets/textures/ultra/*4k*`, circa 15 MB solo per Extreme), test Node in `tests/`. Le mie modifiche (benzinai, danni, indirizzi casuali, alberi, facciate) sono rimaste intatte. Controllo: sintassi JS valida in tutti i file, nessun riferimento a file mancanti; non provato da me in browser.

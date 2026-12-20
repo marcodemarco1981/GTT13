@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <title>TAXI UDINE — Turni in città</title>
-  <link rel="stylesheet" href="css/style.css?v=8d-39">
+  <link rel="stylesheet" href="css/style.css?v=8d-40">
   <script type="importmap">
     { "imports": { "three": "./js/vendor/three/three.module.js" } }
   </script>
@@ -112,7 +112,7 @@
           <div class="menu-foot">
             <button id="btn-mute" class="btn btn-small" aria-pressed="false">AUDIO: ON</button>
             <span class="menu-hint">↑ ↓ naviga · Invio seleziona</span>
-            <span class="credits">Mappa: © OpenStreetMap contributors (ODbL) · pixel art e audio generati dal gioco</span>
+            <span class="credits">Mappa: © OpenStreetMap contributors (ODbL) · Web Audio e campioni CC0 da OpenGameArt</span>
           </div>
         </div>
       </section>
@@ -171,6 +171,17 @@
                 <tr><td><kbd>Spazio</kbd> (tocco)</td><td>Clacson: il traffico si scansa, il cliente ti nota</td></tr>
                 <tr><td><kbd>Spazio</kbd> (premi e tieni)</td><td>Freno a mano: derapata</td></tr>
                 <tr><td><kbd>M</kbd> / <kbd>Tab</kbd></td><td>Apri/chiudi lo stradario (in pausa)</td></tr>
+                <tr><td><kbd>C</kbd></td><td>Cambia visuale. Ultra ed Extreme includono abitacolo e cinema. I comandi Ultra valgono anche in Extreme.</td></tr>
+                <tr><td><kbd>P</kbd></td><td>In pausa scegli la guida Arcade+ o classica. Su desktop, con qualità Extreme puoi cambiare anche la stagione.</td></tr>
+                <tr><td><kbd>U</kbd></td><td>Extreme: apri o chiudi le quattro portiere a taxi fermo.</td></tr>
+                <tr><td><kbd>O</kbd> · Extreme</td><td>In modalità foto: F cambia filtro, A regola la sfocatura, T avanza di due ore. Esc ripristina la luce precedente.</td></tr>
+                <tr><td><kbd>N</kbd></td><td>Extreme, a piedi: visita la centrale a Piazzale Oberdan, il garage in Via Percoto o gli altri interni segnalati. WASD per muoverti, F per lo schermo, E per uscire.</td></tr>
+                <tr><td><kbd>J</kbd> / <kbd>K</kbd> / <kbd>L</kbd></td><td>Ultra: freccia sinistra, quattro frecce, freccia destra. Ripremi per spegnere.</td></tr>
+                <tr><td><kbd>O</kbd></td><td>Ultra: modalità foto. Trascina o usa le frecce, rotellina per lo zoom, Invio salva, Esc riprende la guida.</td></tr>
+                <tr><td><kbd>V</kbd> / <kbd>H</kbd> / <kbd>B</kbd></td><td>Ultra: finestrini, cofano e bagagliaio. Per i vani ferma il taxi.</td></tr>
+                <tr><td><kbd>I</kbd></td><td>Ultra: lavaggio da fermo presso un distributore.</td></tr>
+                <tr><td><kbd>Q</kbd></td><td>A piedi: para un colpo durante la rissa.</td></tr>
+                <tr><td><kbd>P</kbd></td><td>Volumi audio: radio, motore, ambiente, effetti e dialoghi.</td></tr>
                 <tr><td><kbd>P</kbd> / <kbd>Esc</kbd></td><td>Pausa (anche meteo e qualità 3D)</td></tr>
                 <tr><td><kbd>F3</kbd></td><td>Contatore FPS, draw call e triangoli (vista 3D)</td></tr>
               </table>
@@ -246,7 +257,8 @@
   </div>
 
   <script src="js/mapdata.js?v=13"></script>
-  <script src="js/audio.js?v=11"></script>
+  <script src="js/suono.js?v=1"></script>
+  <script src="js/audio.js?v=12"></script>
   <script src="js/furniture.js?v=4"></script>
   <script src="js/levels.js?v=4"></script>
   <script src="js/rail.js?v=5"></script>
@@ -258,13 +270,14 @@
   <script src="js/stations.js?v=1"></script>
   <script src="js/render.js?v=8"></script>
   <script src="js/venues.js?v=1"></script>
-  <script src="js/game.js?v=47"></script>
+  <script src="js/arcade.js?v=1"></script>
+  <script src="js/game.js?v=51"></script>
   <script src="js/story.js?v=9"></script>
   <script src="js/career.js?v=3"></script>
   <script src="js/padel.js?v=6"></script>
   <script src="js/main.js?v=9"></script>
   <script src="js/touch.js?v=4"></script>
-  <script src="js/view-switch.js?v=129"></script>
+  <script src="js/view-switch.js?v=139"></script>
   <script>
   // Parallasse leggera della locandina del menu (solo con mouse, non su touch né con "riduci movimento")
   (function () {

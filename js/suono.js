@@ -1,0 +1,402 @@
+// Paesaggio sonoro locale. Le sorgenti continue vengono riutilizzate anche
+// quando gli oggetti della simulazione cambiano o si esce dal taxi.
+(() => {
+  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+  const key="gtt-mixer-1";
+  const labels={music:"Radio e musica",engine:"Motore",street:"Ambiente",fx:"Effetti",voice:"Dialoghi"};
+  const levels={music:.78,engine:.86,street:.85,fx:.91,voice:.95};
+  try{
+    const saved=JSON.parse(localStorage.getItem(key));
+    for(const k in levels)if(Number.isFinite(saved?.[k]))levels[k]=clamp(saved[k]);
+  }catch{}
+  function mixer(){
+    const dialog=document.createElement("dialog");
+    dialog.id="gtt-mixer";
+    dialog.style.cssText="margin:auto;width:min(390px,91vw);max-height:85dvh;overflow:auto;background:#11202c;color:white;border:1px solid #6c8492;border-radius:16px;padding:20px;font:15px system-ui";
+    dialog.innerHTML='<form method="dialog"><button class="btn btn-small" style="float:right">CHIUDI</button><h2 style="margin:0 0 18px;font:700 19px system-ui;color:#ffd378">Volumi</h2></form>';
+    for(const k in labels){
+      const line=document.createElement("label");
+      line.style.cssText="display:grid;grid-template-columns:1fr 54px;gap:4px;padding:7px 0";
+      line.innerHTML=`${labels[k]}<output style="text-align:right"></output><input aria-label="${labels[k]}" type="range" min="0" max="100" style="grid-column:span 2;width:100%;accent-color:#ffc252">`;
+      const input=line.querySelector("input"),out=line.querySelector("output");
+      input.value=Math.round(levels[k]*100);out.value=input.value+"%";
+      input.oninput=()=>{
+        out.value=input.value+"%";levels[k]=input.valueAsNumber/100;
+        window.TaxiGame?.audio?.mix?.volume(k);
+        try{localStorage.setItem(key,JSON.stringify(levels));}catch{}
+      };
+      dialog.append(line);
+    }
+    if(window.caches){
+      const store=document.createElement("button");
+      store.className="btn btn-small";store.type="button";
+      store.style.marginTop="12px";
+      const caption=async()=>{
+        const saved=await caches.has("gtt-radio");
+        store.textContent=saved?"Rimuovi radio offline":"Salva radio offline · 32 MB";
+      };
+      caption().catch(()=>store.hidden=true);
+      store.onclick=async()=>{
+        store.disabled=true;
+        try{
+          if(await caches.has("gtt-radio"))await caches.delete("gtt-radio");
+          else{
+            store.textContent="Salvataggio…";
+            const paths=window.TaxiGame.audio._tracks.map(n=>"audio/"+n+".m4a");
+            if(!paths.length)throw Error("Radio non disponibili");
+            await (await caches.open("gtt-radio")).addAll(paths);
+          }
+          await caption();
+        }catch{
+          await caches.delete("gtt-radio").catch(()=>{});
+          store.textContent="Radio non disponibili · riprova";
+        }finally{store.disabled=false;}
+      };
+      dialog.append(store);
+    }
+    dialog.addEventListener("keydown",e=>e.stopPropagation());
+    document.body.append(dialog);
+    const btn=document.createElement("button");
+    btn.className="btn btn-small";btn.textContent="Volumi audio";btn.type="button";
+    btn.onclick=()=>dialog.showModal();
+    document.querySelector("#screen-pause .menu-buttons")?.append(btn);
+  }
+  document.addEventListener("DOMContentLoaded",mixer);
+  const samples="idle rpm start off brake door shut bonnet trunk slam horn birds crowd river".split(" ");
+  const kinds={truck:.54,bus:.61,fire:.67,sports:1.55,van:.78,ambulance:.84,city:1.17,hatch:1.11,pickup:.74,suv:.88};
+  class Soundscape{
+    constructor(a){
+      this.audio=a;
+      const c=this.c=a.ctx;
+      this.levels=levels;
+      this.buses={};
+      for(const k in labels){
+        const n=this.buses[k]=c.createGain();n.gain.value=levels[k]**2;n.connect(a.master);
+      }
+      this.radioFilter=c.createBiquadFilter();this.radioFilter.frequency.value=18000;
+      this.duck=c.createGain();this.radioFilter.connect(this.duck).connect(this.buses.music);
+      this.world=c.createGain();this.world.gain.value=0;
+      this.outside=c.createBiquadFilter();this.outside.frequency.value=14000;
+      this.world.connect(this.outside).connect(this.buses.street);
+      this.drive=c.createGain();this.drive.connect(this.buses.engine);
+      const delay=c.createDelay(.4),feedback=c.createGain();
+      this.echo=c.createGain();this.echo.gain.value=0;
+      this.world.connect(delay);this.drive.connect(delay);
+      delay.delayTime.value=.124;feedback.gain.value=.29;
+      delay.connect(feedback).connect(delay);delay.connect(this.echo).connect(this.outside);
+      this.buffers={};this.loops={};this.cars=[];this.pending=new Map();
+      this.time=0;this.next=0;this.playing=false;this.driving=false;this.lastSpeech=-30;
+      this.sinceRadio=0;this.report=0;this.step=0;this.nextHorn=0;this.beat=0;
+      for(const k of samples){
+        const path=`assets/sounds/${k}.${["birds","river","crowd"].includes(k)?"mp3":"wav"}`;
+        fetch(path).then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b)).then(b=>{
+          this.buffers[k]=b;
+          const once=this.pending.get(k);
+          if(once&&c.currentTime-once.time<1.6&&this.playing)this.sample(...once.args);
+          this.pending.delete(k);
+        }).catch(()=>this.pending.delete(k));
+      }
+    }
+    volume(k){
+      this.set(this.buses[k].gain,levels[k]**2);
+      if(k==="voice"&&!levels.voice)this.stopSpeech();
+    }
+    set(p,v,t=.055){if(Number.isFinite(v))p.setTargetAtTime(v,this.c.currentTime,t);}
+    stopSpeech(){
+      if(this.utterance)window.speechSynthesis?.cancel();
+      this.utterance=null;this.speaker=null;this.set(this.duck.gain,1,.18);
+    }
+    talk(text,force,role){
+      const synth=window.speechSynthesis;
+      if(!synth||this.audio.muted||!levels.voice||!text)return;
+      if(this.utterance||synth.speaking){if(!force)return;this.stopSpeech();}
+      const voices=synth.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith("it"));
+      if(!voices.length)return;
+      const u=this.utterance=new SpeechSynthesisUtterance(text);
+      const i=({driver:1,central:0,station:2,radio:3})[role]??(this.passenger||0);
+      if(voices.length)u.voice=voices[i%voices.length];
+      u.lang="it-IT";u.pitch=role==="driver" ? .86 : 1+.05*(i%3);
+      u.rate=role==="central"?1.09:1;u.volume=.88*levels.voice**2;
+      if(role==="radio")u.volume*=levels.music**2;
+      this.lastSpeech=this.time;
+      u.onstart=()=>{
+        if(this.utterance!==u)return;
+        this.speaker=role;this.set(this.duck.gain,.23,.055);this.pulse=this.c.currentTime;
+      };
+      u.onboundary=()=>{this.pulse=this.c.currentTime;};
+      u.onend=u.onerror=()=>{
+        if(this.utterance===u){this.speaker=this.utterance=null;this.set(this.duck.gain,1,.28);}
+      };
+      synth.speak(u);
+    }
+    sample(k,volume=.25,rate=1,pan=0,bus="fx",delay=0){
+      const c=this.c,buffer=this.buffers[k];
+      if(!buffer){this.pending.set(k,{time:c.currentTime,args:[k,volume,rate,pan,bus,delay]});return;}
+      const s=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner();
+      s.buffer=buffer;s.playbackRate.value=rate;g.gain.value=volume;p.pan.value=clamp(pan,-1,1);
+      s.connect(g).connect(p).connect(bus==="world"?this.world:this.buses[bus]);s.start(c.currentTime+delay);
+    }
+    loop(id,name,level,rate=1,pan=0,cut=12000,bus=this.world,depth=-1){
+      let n=this.loops[id];
+      const c=this.c;
+      if(!n){
+        const buffer=name==="noise"?this.audio.noiseBuffer:this.buffers[name];
+        if(!buffer||level<=0)return;
+        const spatial=id.startsWith("traffic")&&!window.TAXI_TOUCH;
+        const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),p=spatial?c.createPanner():c.createStereoPanner();
+        if(spatial){p.panningModel="HRTF";p.rolloffFactor=0;}
+        s.buffer=buffer;s.loop=true;g.gain.value=0;
+        s.connect(f).connect(g).connect(p).connect(bus);s.start(0,(id.length*.21)%buffer.duration);
+        n=this.loops[id]={s,f,g,p};
+      }
+      this.set(n.g.gain,level,.09);this.set(n.s.playbackRate,clamp(rate,.25,3.8));
+      if(n.p.pan)this.set(n.p.pan,clamp(pan,-1,1));
+      else {this.set(n.p.positionX,pan);this.set(n.p.positionZ,depth);}
+      this.set(n.f.frequency,cut);
+    }
+    tone(freq,to,len,gain,pan=0,delay=0,bus=this.world,type="sine"){
+      const c=this.c,o=c.createOscillator(),g=c.createGain(),p=c.createStereoPanner(),t=c.currentTime+delay;
+      o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(gain,t+.009);g.gain.exponentialRampToValueAtTime(.00001,t+len);
+      p.pan.value=clamp(pan,-1,1);o.connect(g).connect(p).connect(bus);o.start(t);o.stop(t+len+.01);
+    }
+    payment(card){
+      this.card=card;
+      if(card)this.tone(1780,1780,.19,.085,0,.24,this.buses.fx);
+      else for(let i=0;i<4;i++)this.tone(2900-i*260,2020,.13,.047,.35,i*.085,this.buses.fx);
+      for(let i=0;i<6;i++)this.audio._noise(.069,.05,"bandpass",1250,2,.5+i*.071);
+    }
+    state(playing){
+      if(!playing){
+        this.stopSpeech();this.pending.clear();
+        this.set(this.world.gain,0,.03);this.set(this.drive.gain,0,.03);this.set(this.echo.gain,0);
+      }
+      this.playing=playing;
+    }
+    motor(speed,throttle,gear,rpm){
+      if(this.gear!==undefined&&gear!==this.gear){
+        this.gearTime=this.c.currentTime;
+        this.tone(126,58,.12,.064,0,0,this.drive);
+        this.tone(570,290,.09,.019,0,.035,this.drive,"triangle");
+      }
+      this.gear=gear;
+      const bad=this.damage>.45&&Math.sin(this.time*22)<-.65 ? .44 : 1;
+      this.loop("idle","idle",.18*bad*(1-speed*.68),.81+.57*rpm+.08*gear,0,1400,this.drive);
+      this.loop("exhaust","rpm",(.017+speed*.04+(throttle ? .032 : 0))*bad,.64+.88*rpm+gear*.13,0,throttle?2900:970,this.drive);
+      this.loop("turbo","noise",throttle?speed*.035:0,1.3,0,2200+speed*4900,this.drive);
+      if(this.throttle&&!throttle&&speed>.23)this.tone(1200+speed*780,420,.36,.017,0,0,this.drive);
+      if(speed>.97&&this.time>(this.limit||0)){this.limit=this.time+.14;this.tone(172,105,.09,.055,0,0,this.drive);}
+      this.throttle=throttle;
+    }
+    spatial(x,y){
+      const dx=x-this.x,dy=y-this.y,d=Math.hypot(dx,dy);
+      const side=dy*this.cos-dx*this.sin,front=dx*this.cos+dy*this.sin;
+      const pan=side/Math.max(1,d);
+      return {d,pan,level:1/(1+(d/63)**2),front};
+    }
+    traffic(G,view,dt){
+      const sources=[];
+      for(const obj of [...G.traffic,...G.rivals,G.police]){
+        if(!obj||obj.hidden)continue;
+        const pos=this.spatial(obj.x,obj.y);
+        if(pos.d<260)sources.push({...pos,obj});
+      }
+      sources.sort((a,b)=>a.d-b.d);
+      const count=window.TAXI_TOUCH?3:7;
+      for(let i=0;i<count;i++){
+        const s=sources[i],id="traffic"+i;
+        if(!s){this.loop(id,"rpm",0);this.cars[i]=null;continue;}
+        const old=this.cars[i],type=view?.trafficType?.(s.obj);
+        const doppler=old?.obj===s.obj?clamp(1+(old.d-s.d)/Math.max(dt,.025)/1250,.72,1.37):1;
+        this.cars[i]=s;
+        const wall=window.GameMap.collideBuildings((s.obj.x+this.x)/2,(s.obj.y+this.y)/2,.4);
+        const volume=s.level*(wall ? .012 : .044);
+        this.loop(id,"rpm",volume,(kinds[type]||1)*(.64+(s.obj.speed||0)/105)*doppler,s.pan,wall?480:s.front<0?1020:3600,this.world,-s.front/Math.max(1,s.d));
+        if(s.obj.yield>1.5&&s.d<95&&this.nextHorn<this.time){
+          this.sample("horn",.22*s.level,.85+i*.045,s.pan,"world");this.nextHorn=this.time+3;
+        }
+        if((type==="ambulance"||type==="fire") && s.d<145 && this.time>(this.sirenAt||0)){
+          this.sirenAt=this.time+.82;
+          for(let k=0;k<2;k++)this.tone((660+k*220)*doppler,(660+k*220)*doppler,.51,.055*s.level,s.pan,k*.4,this.world,"triangle");
+        }
+      }
+      const train=view?.rail?.debug?.cars?.[0];
+      const tr=train?.parent?.visible?this.spatial(train.position.x,train.position.z):null;
+      this.loop("train","noise",tr?.d<640 ? .42*(1-tr.d/640) : 0,1,tr?.pan||0,290);
+      if(tr?.d<400&&this.time>(this.railAt||0)){
+        this.railAt=this.time+.24;this.tone(212,67,.14,.054*(1-tr.d/400),tr.pan);
+      }
+    }
+    surface(G,M,view,dt,speed,foot){
+      const r=M.nearestRoad(this.x,this.y);
+      const bridge=!foot&&G.player.onBridge;
+      const curb=r&&Math.abs(r.dist-r.w/2)<1.9;
+      const off=!r||r.dist>r.w/2+5;
+      const centre=M.pointInZTL(this.x,this.y);
+      const snow=view?.weatherMode==="snow";
+      const wet=view?.rain||0;
+      if(!foot&&wet>.35&&speed>25&&this.time>(this.splash||0)){
+        this.splash=this.time+1.6+Math.random()*4;
+        this.audio._noise(.32,.11*wet,"highpass",1540);
+      }
+      const type=snow?"neve":bridge?"ponte":M.nearZone(this.x,this.y,0)?"pavé":
+        off?(this.park?"erba":"ghiaia"):centre?"porfido":"asfalto";
+      this.ground=type;
+      const [cut,spacing]=({neve:[420,4],ponte:[960,43],"pavé":[1750,3.6],erba:[900,4.7],ghiaia:[4100,2.4],porfido:[1320,2.9],asfalto:[730,0]})[type];
+      if(curb&&!this.curb&&speed>18&&!foot)this.tone(126,39,.2,.13);
+      this.curb=curb;
+      this.loop("tires","noise",foot?0:Math.min(.24,speed*.0014),.84+speed*.002,0,cut+speed*2);
+      this.loop("water","noise",foot?0:wet*Math.min(.12,speed*.00089),1,0,5400);
+      this.step+=speed*dt;
+      const every=foot?(speed>22?5.4:3.6):spacing;
+      if(every&&this.step>every&&speed>.5){
+        this.step%=every;
+        this.side=-(this.side||1);
+        this.tone((foot?158:105)+Math.random()*40,44,.089,foot ? .095 : .044,this.side*.17);
+        this.audio._noise(.085,foot ? .072 : .035,"bandpass",cut*(.84+Math.random()*.4));
+        if(wet>.2)this.audio._noise(.16,.05*wet,"highpass",2200);
+      }
+      if(foot&&speed>22&&this.time>(this.breath||0)){
+        this.breath=this.time+.73;this.audio._noise(.38,.057,"bandpass",620);
+      }
+      const tunnel=view?.levels?.tunnelAt(this.x,this.y);
+      this.set(this.echo.gain,tunnel ? .47 : centre ? .14 : 0,.14);
+    }
+    places(G,M,view,inside){
+      const dist=(x,y)=>Math.hypot(x-this.x,y-this.y);
+      let park=false;
+      for(const [kind,poly] of M.parks){
+        if(Math.abs(poly[0]-this.x)>900||Math.abs(poly[1]-this.y)>900)continue;
+        if(M.pointInPoly(this.x,this.y,poly)){park=true;break;}
+      }
+      this.park=park;
+      let stream=Infinity;
+      for(const [name,kind,line] of M.waterways)for(let i=2;i<line.length;i+=2){
+        if(Math.abs(line[i]-this.x)>430||Math.abs(line[i+1]-this.y)>430)continue;
+        stream=Math.min(stream,M.segDist2(this.x,this.y,line[i-2],line[i-1],line[i],line[i+1]).d2);
+      }
+      const spot=M.locs.filter(l=>dist(l.x,l.y)<280).sort((a,b)=>dist(a.x,a.y)-dist(b.x,b.y))[0];
+      const area=spot?.name||"";
+      const stadium=/Stadio/.test(area),piazza=/Matteotti|Mercatovecchio|Libertà/.test(area);
+      const birds=G.nightTint||inside?0:(park||/Giardino|Parco/.test(area) ? .28 : piazza ? .084 : .024)*(1-(view?.rain||0)*.8);
+      this.loop("birds","birds",birds,.97);
+      const boulevard=/Trieste/.test(G.player.streetName||"");
+      this.loop("wind","noise",inside?0:boulevard ? .11 : park ? .074 : .016,1,0,490+Math.sin(this.time)*74);
+      if(park&&G.nightTint&&!inside&&this.time>(this.crickets||0)){
+        this.crickets=this.time+1.6;
+        for(let i=0;i<4;i++)this.tone(3980,4150,.095,.009,-.49,i*.14);
+      }
+      this.loop("crowd","crowd",stadium ? .46 : inside ? .11 : piazza ? .073 : 0,stadium?1:.86,0,stadium?7800:830);
+      this.loop("river","river",inside?0:.32*clamp(1-Math.min(Math.sqrt(stream),dist(8704,6899))/126));
+      if(this.time>(this.localAt||0)){
+        this.localAt=this.time+4+Math.random()*5;
+        if(/Libertà|Duomo|Chiesa/.test(area))for(const f of [440,660,887])this.tone(f,f-3,2.65,.04,-.48);
+        if(/Stazione FS/.test(area))this.talk("Attenzione. Treno regionale per Trieste, in partenza dal binario tre.",false,"station");
+        if(/Ospedale/.test(area))this.tone(610,845,1.5,.034,.64);
+        if(piazza||inside)for(let i=0;i<3;i++)this.tone(1950+i*310,1800+i*290,.17,.027,.41,i*.13);
+      }
+      const bars=view?.bars?.BARS||[];
+      let near=inside,range=inside?0:125;
+      if(!inside)for(const bar of bars){
+        const d=dist(bar.door?.x??bar.x,bar.door?.y??bar.y);
+        if(d<range){near=bar;range=d;}
+      }
+      this.bar=near;this.barVolume=near?(inside?1:.47*(1-range/125)):0;
+      this.bpm=near?94+near.name.length%9*5:110;
+    }
+    chatter(G,view){
+      const call=G.call;
+      if(call!==this.call){
+        this.call=call;this.line=0;
+        this.passenger=(G.run?.fares||0)+2;
+        if(call?.pickup&&!call.story){
+          this.tone(128,115,.32,.067,0,0,this.buses.fx);
+          this.talk(`Centrale a Taxi ventiquattro, cliente a ${call.pickup.name}.`,false,"central");
+        }
+      }
+      if(this.time-this.lastSpeech<5||this.utterance)return;
+      if(call?.phase==="carrying"&&!call.story){
+        const meter=Math.floor(call.rideTime/6);
+        if(meter!==this.meter){this.meter=meter;this.audio.tick();}
+        if(this.line===0&&call.rideTime>3){
+          this.line++;this.talk("Mandi! Andiamo verso "+call.dest.name+".",false,"driver");return;
+        }
+        if(this.line===1&&call.rideTime>10){
+          this.line++;this.talk(call.roughTime>1?"Pian, pian! Guarda che non siamo a Monza!":
+            window.TaxiGame.save.rep>65?"Mi hanno parlato bene di lei. Si viaggia proprio comodi.":"Ce biele Udin! Guardi che bella luce oggi.",false,"passenger");return;
+        }
+        if(this.line===2&&call.rideTime>20){
+          const s=this.spatial(call.dest.x,call.dest.y);
+          this.line++;this.talk(s.d<320?
+            "Mi lasci pure qui vicino, grazie.":s.front<0?"La destinazione è alle nostre spalle.":Math.abs(s.pan)<.3?"Ci stiamo avvicinando.":`La destinazione è sulla ${s.pan>0?"destra":"sinistra"}.`,false,"passenger");return;
+        }
+      }
+      if(this.time-this.sinceRadio>48&&!G.onFoot&&this.audio._station!==""&&levels.music>0){
+        this.sinceRadio=this.time;
+        const weather=({fog:"nebbia",snow:"neve",sunset:"cielo sereno al tramonto"})[view?.weatherMode]||((view?.rain||0)>.2?"pioggia":"tempo sereno");
+        const lines=[`Radio Friuli. A Udine oggi ${weather}.`,G.traffic.length>18?"Traffico intenso a Udine. Tenete le distanze.":"Viabilità a Udine: traffico scorrevole.",
+          "Spazio pubblicità. Questa sera, aperitivo da Pieri Mortadele. Mandi!",
+          "Giornale radio. Dal centro di Udine, un saluto a tutti i tassisti in servizio."];
+        this.talk(lines[this.report++%lines.length],false,"radio");
+      }
+    }
+    update(G,view,dt){
+      if(!this.playing||!G.player||dt<=0||G.modal)return;
+      this.time+=dt;
+      const p=G.player,foot=G.onFoot&&view?.foot,listener=foot||p,inside=foot?.inside;
+      const dx=listener.x-this.x,dy=listener.y-this.y;
+      this.x=listener.x;this.y=listener.y;
+      this.cos=Math.cos(listener.angle);this.sin=Math.sin(listener.angle);
+      const speed=inside?0:foot?Math.min(40,Math.hypot(dx,dy)/dt||0):Math.abs(p.speed||0);
+      const cabin=view?.cockpit&&!view?.windowOpen;
+      if(this.driving!==!foot || G.run!==this.run){
+        this.run=G.run;this.driving=!foot;this.gear=undefined;
+        if(!foot){
+          this.sample("start",.26,1,0,"engine");this.tone(760,230,.055,.086,0,1.1,this.drive);
+          this.tone(1770,1060,.085,.034,0,1.18,this.drive);
+        }else this.sample("off",.22,1,0,"engine");
+        this.sample("door",.22,1,-.7);this.sample("shut",.27,.99,-.7,"fx",.48);
+        this.tone(1270,860,.061,.038,-.5,.67,this.buses.fx);
+      }
+      this.damage=Math.max(p.dmg||0,1-(G.run?.cond??100)/100);
+      const aboard=G.call?.phase==="carrying";
+      if(aboard!==!!this.aboard){
+        this.aboard=aboard;
+        this.sample("door",.22,1,.74);this.sample("shut",.27,.98,.74,"fx",1.33);
+      }
+      if((this.next-=dt)<=0){
+        const elapsed=.067-this.next;this.next=.067;
+        this.set(this.world.gain,inside ? .48 : cabin ? .61 : 1);
+        this.set(this.outside.frequency,inside?1700:cabin?1450:16400);
+        this.set(this.drive.gain,foot?0:cabin ? .74 : 1);
+        this.set(this.radioFilter.frequency,foot?495:16000);
+        this.set(this.audio.musicGain.gain,foot?(inside?0:.14*clamp(1-Math.hypot(p.x-foot.x,p.y-foot.y)/160)):.5,.15);
+        if(this.time>=(this.zoneAt||0)){this.zoneAt=this.time+.44;this.places(G,window.GameMap,view,inside);}
+        this.surface(G,window.GameMap,view,elapsed,speed,foot);
+        this.traffic(G,view,elapsed);
+        if(!inside)this.chatter(G,view);
+        if(!foot&&p.vf< -3&&this.time>(this.reverse||0)){
+          this.reverse=this.time+.78;this.tone(790,780,.23,.045,0,0,this.drive);
+        }
+        if(view?.signal!==this.blink){
+          if(view?.signal||this.blink)this.tone(view?.signal?960:690,310,.047,.085,0,0,this.buses.fx,"triangle");
+          this.blink=view?.signal;
+        }
+        if(!!view?.windowOpen!==!!this.glass){
+          this.glass=view?.windowOpen;this.tone(260,174,.53,.027,0,0,this.buses.fx,"sawtooth");
+        }
+        this.loop("air","noise",cabin ? .041 : 0,.9,0,690,this.drive);
+      }
+      if(this.bar&&this.time>this.beat){
+        const k=this.beatIndex=(this.beatIndex||0)+1;
+        this.beat=this.time+60/this.bpm;
+        const note=[110,130.81,146.83,98][(k>>2)%4]*(1+this.bar.name.length%4*.06);
+        const level=this.barVolume*levels.music**2;
+        this.tone(112,38,.22,.21*level,0,0,this.world);
+        this.tone(note,note,.37,.11*level,0,.08,this.world,"triangle");
+        if(inside)this.tone(note*[3,4,5,6][k%4],note*4,.19,.05*level,.26,.23);
+      }
+    }
+  }
+  window.GttSoundscape=Soundscape;
+})();

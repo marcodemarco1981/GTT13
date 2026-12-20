@@ -2,6 +2,10 @@ Texture fotografiche di Poly Haven — CC0 1.0 Universal
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
 
+Extreme (sottocartella ultra/), diffuse 4096 × 4096, luminanza ribilanciata:
+  strada4k-color.jpg     https://polyhaven.com/a/asphalt_02
+  facciata4k-color.jpg   https://polyhaven.com/a/rough_plaster_03
+
 Superfici Ultra (sottocartella ultra/):
   asfalto   https://polyhaven.com/a/asphalt_02
   lastre    https://polyhaven.com/a/concrete_pavement

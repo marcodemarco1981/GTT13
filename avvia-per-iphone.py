@@ -9,7 +9,7 @@ mimetypes.add_type("audio/mp4", ".m4a")
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FILES = {"index.html", "manifest.webmanifest", "sw.js"}
-FOLDERS = ("css/", "js/", "icons/", "assets/models/", "assets/textures/")
+FOLDERS = ("css/", "js/", "icons/", "assets/models/", "assets/textures/", "assets/sounds/")
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -72,4 +72,8 @@ except OSError:
 finally:
     probe.close()
 print(f"Sull'iPhone (stessa rete Wi-Fi) apri:  http://{ip}:{port}/index.html?view=3d")
-http.server.ThreadingHTTPServer((host, port), Handler).serve_forever()
+class GameServer(http.server.ThreadingHTTPServer):
+    # Più schede possono richiedere insieme i moduli e i modelli all'avvio.
+    request_queue_size = 128
+
+GameServer((host, port), Handler).serve_forever()

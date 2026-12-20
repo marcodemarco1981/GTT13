@@ -100,6 +100,11 @@ export function createLiberta(M) {
   box(L.group,roof,0,48,0,L.w+4,2.5,L.d+4);
   box(L.group,ivory,0,12,L.d/2-1,L.w,21,2);
   arcade(L.group,L.w,L.d,10,13);
+  for(let i=0;i<30;i++){
+    const x=(i-14.5)*L.w/30;
+    box(L.group,i%2?ivory:pink,x,44.9,-L.d/2-.65,L.w/34,1.3,1.3);
+    if(i%3===0)mesh(L.group,cylinderGeo,ivory,x,48,-L.d/2,.67,4,.67);
+  }
   for(const center of [-L.w*0.31,0,L.w*0.31]){
     const count=center===0?5:3;
     for(let i=0;i<count;i++)window(L.group,center+(i-(count-1)/2)*4.1,34,-L.d/2,3.2,9);
@@ -144,6 +149,11 @@ export function createLiberta(M) {
   const clockMaterial=new THREE.MeshStandardMaterial({map:dial,roughness:0.6});
   const clock=new THREE.Mesh(new THREE.CircleGeometry(A.w*0.4,48),clockMaterial);
   clock.rotation.y=Math.PI;clock.position.set(0,60,-A.d/2-0.3);A.group.add(clock);
+  for(const r of [.399,.43])mesh(A.group,new THREE.TorusGeometry(A.w*r,.34,7,56),gold,0,60,-A.d/2-.61);
+  for(const s of [-1,1]){
+    box(A.group,pink,s*(A.w*.5-.85),39,-A.d/2-.35,1.6,72,1.2);
+    for(let i=0;i<9;i++)box(A.group,ivory,s*(A.w*.5-.85),7+i*8,-A.d/2-.7,2.4,.85,1.3);
+  }
   window(A.group,0,34,-A.d/2,9,10);
   // Campana e due figure bronzee stilizzate in sommità.
   mesh(A.group,new THREE.CylinderGeometry(1.7,3.2,4,16),bronze,0,86,0);
@@ -309,6 +319,15 @@ export function createLandmarks(M) {
     box(K.group, darkMat, -19, base + 24, -18.4, 4, 8, 0.8); box(K.group, darkMat, -5, base + 24, -18.4, 4, 8, 0.8);
     box(K.group, darkMat, -8, base + 20, -24.2, 4, 8, 0.8); box(K.group, darkMat, -16, base + 20, -24.2, 4, 8, 0.8);
     // Ingresso del castello.
+    for(let j=0;j<2;j++)for(let i=0;i<7;i++){
+      const x=-35+i*9,y=base+10+j*14;
+      if(Math.abs(x+8)<8&&j===0)continue;
+      box(K.group,stoneWarm,x,y,31.25,4.7,8,.65);
+      box(K.group,glassMat,x,y,31.66,3.7,7,.25);
+      box(K.group,cream,x,y,31.9,.26,7,.35);
+      box(K.group,cream,x,y+1,31.92,4,.29,.35);
+      box(K.group,stoneLight,x,y-4,31.8,5.6,.6,1.3);
+    }
     box(K.group, darkMat, -8, base + 10, 31.4, 13, 20, 1.2);
     box(K.group, stoneLight, -8, base + 21.5, 31.8, 17, 2, 1.8);
     // Portale sul lato della collina.
@@ -356,6 +375,11 @@ export function createLandmarks(M) {
     rose.rotation.y = Math.PI; rose.position.set(0, 34, fz - 2.7); D.group.add(rose);
     // Portali.
     for (const [x, w] of [[0, 12], [-19, 7], [19, 7]]) {
+      for(let i=0;i<3;i++){
+        const arch=new THREE.Mesh(new THREE.TorusGeometry(w*.5+i*.66,.32,6,24,Math.PI),i===1?brick:cream);
+        arch.position.set(x,18,fz-4.3);D.group.add(arch);
+      }
+      for(const s of [-1,1])cyl(D.group,cream,x+s*(w*.5+.65),9,fz-4.3,.52,18,10);
       box(D.group, stoneGrey, x, 10, fz - 2.7, w + 4, 22, 1.2);
       box(D.group, darkMat, x, 9, fz - 3.3, w, 18, 1.2);
       box(D.group, stoneLight, x, 21.5, fz - 3.4, w + 6, 2, 1.6);
@@ -518,6 +542,8 @@ export function createLandmarks(M) {
     box(S.group, roofDark, 0, 47, fz - 11, 116, 1.8, 28);
     for (const x of [-30, -10, 10, 30]) {
       box(S.group, glassWarm, x, 19, fz - 0.6, 13, 28, 1.6);
+      for(let i=-1;i<=1;i++)box(S.group,darkMat,x+i*4,19,fz-1.6,.32,28,.32);
+      for(let j=0;j<4;j++)box(S.group,darkMat,x,9+j*6,fz-1.64,13,.4,.32);
       box(S.group, stoneWarm, x, 34, fz - 1.4, 16, 1.8, 2.2);
     }
     // Torri gemelle della facciata.

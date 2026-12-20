@@ -10,12 +10,43 @@ const finish = `
   float tire = 1.0 - smoothstep(1.70, 1.82, d);
   float glass = smoothstep(4.65, 5.12, height) * (1.0 - smoothstep(0.06, 0.37, hi));
   float enamel = mask * (1.0 - tire) * (1.0 - glass);
+  if(glass>.42 && lateral>2.7 && along> -4.15 && along<4.2 && abs(along)>.3 && height<6.32)discard;
+  if(uPanels.x>.04 && along>5.5 && height>3.74 && lateral<3.36)discard;
+  if(uPanels.y>.04 && along< -6.3 && height>4.33 && lateral<3.36)discard;
+  if(uMotion.x>.01 && vCar.x< -3. && along> -4.18 && along<-.28 && height>1.55 && height<6.12)discard;
+  if(uDoors>.02&&lateral>3.&&abs(along)<4.15&&abs(along)>.22&&height>1.55&&height<6.17)discard;
   diffuseColor.rgb *= 1.0 - 0.21 * enamel;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012,0.029,0.046), glass * 0.92);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.013), tire * 0.96);
+  float grime=sin(along*53.+sin(height*29.))*sin(height*46.);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.14,.075),uPanels.z*enamel*(1.-smoothstep(1.,3.6,height+grime*.43))*.7);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94),uPanels.w*clamp(.65+grime,0.,1.));
+  if(uMotion.y>.06){
+    float scratch=abs(height-2.94-.08*along-.054*sin(12.*along));
+    float wear=(1.-smoothstep(.012,.085,scratch))*step(abs(along-uHit.x),uMotion.y*9.+.8)*step(0.,-vCar.x*uHit.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.36,.33),wear*enamel);
+    vec2 delta=vec2(vCar.x-1.3,height-5.58);
+    float crack=abs(sin(5.*atan(delta.y,delta.x)+.26*sin(length(delta)*13.)));
+    diffuseColor.rgb+=glass*vec3(.43)*(1.-smoothstep(.025,.079,crack))*step(length(delta),max(0.,uMotion.y-.38)*3.);
+  }
+  if(glass>.2 && along< -3. && uMotion.w>0.){
+    vec2 refl=clamp(vec2(.5+vCar.x*.102,.48+(height-5.51)*.23),.01,.99);
+    diffuseColor.rgb+=texture2D(uRear,refl).rgb*glass*.24;
+  }
+  if(abs(along)>8.35 && lateral>3.32 && lateral<3.96 && abs(height-(along>0.?3.51:4.15))<.21
+      && (abs(uMotion.z)>1.5 || uMotion.z*vCar.x<0.))totalEmissiveRadiance+=vec3(4.,1.24,.006);
   roughnessFactor = mix(0.36, 0.245 - 0.09*uLights.w, enamel);
   roughnessFactor = mix(roughnessFactor, 0.095, glass);
   roughnessFactor = mix(roughnessFactor, 0.78, tire);
+  if(uClimate.x>.5 && tire<.5){
+    vec2 uv=vec2(vCar.x+height*.81,along+height*.38)*7.;
+    vec2 cell=floor(uv);
+    float grain=fract(sin(dot(mod(cell,93.),vec2(12.9898,78.233)))*4375.5);
+    float bead=(1.-smoothstep(.08,.22,length(fract(uv)-.25-grain*.52)))*uLights.w;
+    float frost=uClimate.y*smoothstep(6.08,6.65,height+grain*.14);
+    diffuseColor.rgb=mix(diffuseColor.rgb+bead*.23,vec3(.82,.88,.95),frost);
+    roughnessFactor=mix(roughnessFactor*(1.-bead*.73),.84,frost);
+  }
   metalnessFactor = mix(0.18, 0.34, enamel) * (1.0-tire);
   // Bande sottili sulle portiere; lasciano visibile il colore del garage.
   if (lateral > 3.94 && along > -4.18 && along < 4.65) {
@@ -47,16 +78,24 @@ const finish = `
   }
 `;
 
-function coat(base, lights) {
+function coat(base, lights,motion,rear,panels,hit) {
   const paint = new THREE.MeshPhysicalMaterial();
   THREE.MeshStandardMaterial.prototype.copy.call(paint, base);
   paint.defines = { STANDARD: "", PHYSICAL: "" };
   paint.clearcoat = 0.64;
   paint.clearcoatRoughness = 0.14;
+  const climate=paint.userData.climate={value:new THREE.Vector2()};
+  const doors=paint.userData.doors={value:0};
   paint.onBeforeCompile = function (shader, renderer) {
     base.onBeforeCompile(shader, renderer);
     shader.uniforms.uLights = lights;
-    shader.fragmentShader = "uniform vec4 uLights;\n" + shader.fragmentShader
+    shader.uniforms.uClimate=climate;
+    shader.uniforms.uDoors=doors;
+    shader.uniforms.uMotion=motion;shader.uniforms.uRear=rear;
+    shader.uniforms.uPanels=panels;shader.uniforms.uHit=hit;
+    shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      if(position.y<.46)transformed.y+=.095*(1.-smoothstep(.0,.46,position.y));`);
+    shader.fragmentShader = "uniform float uDoors; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + finish)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
         material.clearcoat *= (1.0-tire);
@@ -114,7 +153,9 @@ function label(text, plate) {
 }
 
 export function detailTaxi(holder, body, oldParts) {
-  const base=body.material, lights={value:new THREE.Vector4()}, paint=coat(base,lights);
+  const motion={value:new THREE.Vector4(0,0,0,0)},rear={value:null};
+  const panels={value:new THREE.Vector4()},hit={value:new THREE.Vector2(2,1)};
+  const base=body.material, lights={value:new THREE.Vector4()}, paint=coat(base,lights,motion,rear,panels,hit);
   const kit=new THREE.Group(); kit.name="GTT Ultra"; holder.add(kit);
   const wheels=new THREE.InstancedMesh(makeWheel(),new THREE.MeshStandardMaterial({
     vertexColors:true,metalness:.52,roughness:.36,envMapIntensity:1.3,
@@ -135,24 +176,157 @@ export function detailTaxi(holder, body, oldParts) {
     part(new THREE.PlaneGeometry(2.68,.59),plate,s*(s>0?11.04:10.76),s>0?2.45:3.88,0,s*Math.PI/2);
   }
   const stop=new THREE.MeshBasicMaterial({color:0xff1608});
+  const door=new THREE.Group(),panel=new THREE.MeshStandardMaterial({roughness:.27,metalness:.27});
+  kit.add(door);door.position.set(-.28,1.55,4.08);
+  const well=part(new THREE.BoxGeometry(3.96,4.63,.18),trim,-2.23,3.83,3.18);
+  const decals=holder.children.filter(o=>Math.abs(o.position.z)>3&&o.material?.transparent);
+  for(const [w,h,x,y,mat] of [[3.91,2.95,-1.96,1.48,panel],[3.86,1.64,-1.96,3.76,trim],[.78,.13,-3.35,2.57,trim]]){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,.24),mat);door.add(m);
+    m.position.set(x,y,y>3?-.25:mat===trim ? .17 : 0);
+    if(y>3)m.rotation.x=-.26;
+  }
   part(new THREE.BoxGeometry(.09,.105,1.95),stop,-10.73,4.52,0);
+  const glass=new THREE.MeshPhysicalMaterial({color:0x496683,transparent:true,opacity:.32,depthWrite:false,roughness:.16,side:THREE.DoubleSide});
+  const panes=[],mirrors=[],lids=[];
+  const salon=new THREE.Group(),extraDoors=[];
+  kit.add(salon);
+  const fabric=new THREE.MeshStandardMaterial({color:0x544842,roughness:.89});
+  const steel=new THREE.MeshStandardMaterial({color:0xbabbb9,metalness:.67,roughness:.31});
+  function block(parent,mat,x,y,z,w,h,d){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    m.position.set(x,y,z);parent.add(m);return m;
+  }
+  block(salon,trim,0,1.58,0,8.4,.15,7.65);
+  block(salon,trim,3.8,3.6,0,1.32,1.52,7.25);
+  block(salon,trim,1,2.1,0,4,.98,.85);
+  block(salon,steel,1.81,2.99,0,.24,.89,.24);
+  block(salon,trim,1.81,3.44,0,.42,.29,.33);
+  const wheel=new THREE.Mesh(new THREE.TorusGeometry(.79,.095,9,36),trim);
+  wheel.position.set(2.75,4.18,-1.7);wheel.rotation.y=1.28;salon.add(wheel);
+  block(wheel,steel,0,0,0,1.48,.13,.09);
+  for(const s of [-1,1])for(const x of [-2,1.43]){
+    block(salon,fabric,x,2.39,1.86*s,2.46,.75,2.81);
+    block(salon,fabric,x-1.19,3.58,1.86*s,.48,2.81,2.77).rotation.z=.15;
+    block(salon,trim,x-1.4,5.25,1.86*s,.55,.72,1.48);
+    block(salon,trim,x-1.53,3.75,1.86*s,.13,3.35,.2).rotation.x=.64*s;
+    if(x<0&&s>0)continue;
+    const pivot=new THREE.Group();kit.add(pivot);extraDoors.push(pivot);
+    pivot.position.set(x<0?-.24:4.14,1.55,s*4.08);
+    block(pivot,panel,-1.95,1.46,0,3.9,2.94,.24);
+    block(pivot,trim,-1.94,1.57,-s*.17,3.63,2.4,.22);
+    block(pivot,steel,-3.3,2.42,s*.2,.71,.13,.14);
+    block(pivot,glass,-1.95,3.76,-s*.27,3.84,1.65,.05).rotation.x=-s*.28;
+    block(pivot,trim,-1.95,4.58,-s*.51,3.92,.1,.13);
+    for(const k of [-3.84,-.06])block(pivot,trim,k,3.76,-s*.27,.11,1.74,.12).rotation.x=-s*.28;
+  }
+  for(const s of [-1,1]){
+    for(const x of [-2.2,2.2]){
+      const pane=part(new THREE.PlaneGeometry(3.9,1.94),glass,x,5.48,3.83*s);
+      pane.rotation.x=-s*.32;panes.push(pane);
+    }
+    mirrors.push(part(new THREE.BoxGeometry(.83,.47,.95),trim,3.55,4.93,4.49*s));
+    const lid=new THREE.Group();kit.add(lid);lid.position.set(s>0?5.5:-6.3,s>0?4.37:4.91,0);
+    const len=s>0?4.4:3.85;
+    const top=new THREE.Mesh(new THREE.BoxGeometry(len,.18,6.65),panel);
+    lid.add(top);top.position.x=s*len/2;lids.push(lid);lid.visible=false;
+    const bay=part(new THREE.BoxGeometry(len,.28,6.6),trim,lid.position.x+top.position.x,lid.position.y-.29,0);
+    lid.userData.bay=bay;bay.visible=false;
+  }
+  const bag=part(new THREE.BoxGeometry(1.7,1.65,2.34),new THREE.MeshStandardMaterial({color:0x935425}),-8,5,0);
+  const payment=part(new THREE.BoxGeometry(.85,.09,.59),new THREE.MeshStandardMaterial({color:0xa0cc95}),0,0,0);
+  const terminal=part(new THREE.BoxGeometry(1.04,.42,.71),trim,0,0,0);
+  const shards=new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.2),new THREE.MeshStandardMaterial({color:0xb9e8fc,metalness:.7,roughness:.14}),18);
+  shards.frustumCulled=false;kit.add(shards);
+  let dirt=0,impact,delay=0,windowPos=0,run,aboard=false,luggage=0,elapsed=0,pay=0;
   return {
     enable(value){
       body.material=value?paint:base;
       kit.visible=value;
+      if(!value)for(const decal of decals)decal.visible=true;
       for(const part of oldParts)part.visible=!value;
     },
-    frame(roll,night,rain,brake,reverse){
+    frame(roll,night,rain,brake,reverse,state={}){
       if(!kit.visible)return;
+      const {steer=0,damage=0,signal=0,reflection=null,tint}=state;
+      const {G,dt,roadMap,fx}=state,p=G.player;
+      salon.visible=window.taxi3d?.quality==="extreme";
+      const angle=paint.userData.doors.value=salon.visible?THREE.MathUtils.damp(paint.userData.doors.value,+!!state.doors,7,dt):0;
+      const open=Math.max(state.open||0,angle);
+      wheel.rotation.z=-steer*1.35;
+      for(const d of extraDoors){d.visible=angle>.02;d.rotation.y=Math.sign(d.position.z)*angle*1.04;}
+      if(run!==G.run){run=G.run;dirt=delay=windowPos=luggage=pay=0;impact=p.impact;aboard=false;}
+      elapsed+=dt;
+      const carrying=G.call?.phase==="carrying";
+      if(aboard&&G.call?.phase==="delivered"){
+        pay=1.38;
+        payment.material.color.set(G.run.fares%2?0x569dcc:0xa0cc95);
+      }
+      pay=Math.max(0,pay-dt);
+      const tap=Math.sin(Math.PI*pay/1.38);
+      payment.visible=pay>0;terminal.visible=pay>0&&!!(G.run?.fares%2);
+      payment.position.set(-1.9+1.6*tap,4.87+.51*(1-tap),2.02+tap*1.25);
+      terminal.position.set(-.37,4.58,3.22);
+      if(carrying!==aboard&&p.speed<12&&G.call&&/Stazione|Aeroporto|Hotel/i.test(G.call.pickup.name+" "+G.call.dest.name)){
+        luggage=2.3;window.TaxiGame.audio.mix?.sample("trunk");
+      }
+      aboard=carrying;luggage=Math.max(0,luggage-dt);
+      bag.visible=luggage>.33&&luggage<2;
+      const travel=THREE.MathUtils.smoothstep(luggage,.33,2);
+      const slide=aboard?travel:1-travel;
+      bag.position.set(-8.1-4.8*slide,5.35-3.85*slide+Math.sin(slide*Math.PI)*2.8,1);
+      dirt=THREE.MathUtils.clamp(dirt+dt*(p.speed*(p.fxDust ? .00034 : .000038)-rain*.02-(state.wash ? .52 : 0)),0,1);
+      if(state.wash&&dt){
+        const a=elapsed*9;
+        fx.emitSmoke(p.x+7*Math.cos(a),3+Math.random()*3,p.y+5*Math.sin(a),{size:2,grow:2,life:.55,up:2,spread:3,color:"#f3fbff",opacity:.78});
+      }
+      const hood=THREE.MathUtils.damp(panels.value.x,+!!state.hood,7,dt);
+      const trunk=THREE.MathUtils.damp(panels.value.y,+(!!state.trunk||luggage>.32),8,dt);
+      panels.value.set(hood,trunk,dirt,Math.min(1,state.wash||0));
+      for(let j=0;j<2;j++){
+        const lid=lids[j],a=j?hood:trunk;
+        lid.visible=lid.userData.bay.visible=a>.04;lid.rotation.z=a*(j?1.13:-1.22);
+      }
+      windowPos=THREE.MathUtils.damp(windowPos,+!!state.windowOpen,6,dt);
+      for(const pane of panes){
+        const lift=pane.position.x>0?windowPos:0;
+        pane.visible=angle<=.02&&lift<.97&&!(pane.position.x<0&&pane.position.z>0&&open>.01);
+        pane.scale.y=1-lift;pane.position.y=5.48-lift*.94;
+      }
+      for(const mirror of mirrors)mirror.rotation.z=(p.fxDust ? .09 : .009)*Math.sin(elapsed*59);
+      if(p.impact&&impact!==p.impact){
+        impact=p.impact;delay=.72;
+        const dx=impact.x-p.x,dz=impact.y-p.y;
+        hit.value.set(THREE.MathUtils.clamp(dx*Math.cos(p.angle)+dz*Math.sin(p.angle),-8,8),Math.sign(dz*Math.cos(p.angle)-dx*Math.sin(p.angle))||1);
+      }
+      delay=Math.max(0,delay-dt);shards.visible=delay>0;
+      if(delay>0){
+        const t=.72-delay;
+        for(let j=0;j<18;j++){
+          dummy.position.set(hit.value.x+Math.sin(j*21)*t*8,Math.max(.16,3+(j%8)*t-20*t*t),hit.value.y*(4+t*(j%7+2)));
+          dummy.rotation.set(j+t*8,j*3,t*17);dummy.scale.set(j===0?2.9:1,.45,1);
+          dummy.updateMatrix();shards.setMatrixAt(j,dummy.matrix);
+        }
+        shards.instanceMatrix.needsUpdate=true;
+      }
+      motion.value.set(open,damage,signal,reflection?1:0);rear.value=reflection;
+      door.visible=open>.01;well.visible=door.visible&&!salon.visible;
+      for(const decal of decals)decal.visible=decal.position.z>0?!door.visible:angle<=.02;
+      if(tint)panel.color.copy(tint);
+      door.rotation.y=open*1.04;
       const light=night?1:rain*.8;
       sign.emissiveIntensity=night ? .32-.11*rain : .54;
       lights.value.set(light,+brake,+reverse,rain);
+      const climate=paint.userData.climate.value;
+      climate.x=+(window.taxi3d?.quality==="extreme");
+      climate.y=THREE.MathUtils.damp(climate.y,climate.x&&window.taxi3d?.weatherMode==="snow" ? .95 : 0,.42,dt);
       stop.color.setRGB(brake?3.5:.12,.004,.002);
       paint.envMapIntensity=1.12+rain*.38;
       let i=0;
       for(const x of [-6.24,6.74])for(const side of [-1,1]){
-        dummy.position.set(x,1.71,side*4.375);
-        dummy.rotation.set(0,side>0?0:Math.PI,-roll*side);
+        const r=roadMap.nearestRoad(p.x+.8*(x*Math.cos(p.angle)-side*4*Math.sin(p.angle)),p.y+.8*(x*Math.sin(p.angle)+side*4*Math.cos(p.angle)));
+        const suspension=(r&&!p.onBridge ? .19*Math.exp(-(((r.dist-r.w/2)/2)**2)) : 0)+(p.fxDust ? .12 : .009)*Math.sin(roll*1.7+i*2);
+        dummy.scale.set(1,1,1);dummy.position.set(x,1.71+suspension,side*4.375);
+        dummy.rotation.set(0,(side>0?0:Math.PI)-(x>0?steer*.36:0),-roll*side);
         dummy.updateMatrix(); wheels.setMatrixAt(i++,dummy.matrix);
       }
       wheels.instanceMatrix.needsUpdate=true;

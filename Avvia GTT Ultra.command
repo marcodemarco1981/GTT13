@@ -2,11 +2,13 @@
 cd "${0:A:h}" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 base=http://127.0.0.1:8791
+profile=ultra
+[[ "$1" == extreme ]] && profile=extreme
 ready() {
   curl -fsS --max-time 2 "$base/index.html" 2>/dev/null | grep -q 'TAXI UDINE'
 }
 launch() {
-  open "$base/index.html?view=3d&q=ultra"
+  open "$base/index.html?view=3d&q=$profile"
 }
 if ready; then
   launch
@@ -18,7 +20,7 @@ trap 'kill "$server" 2>/dev/null' EXIT
 for attempt in {1..50}; do
   kill -0 "$server" 2>/dev/null || break
   if ready; then
-    print "GTT Ultra: lascia aperta questa finestra. Per fermare il server premi Ctrl+C."
+    print "GTT $profile: lascia aperta questa finestra. Per fermare il server premi Ctrl+C."
     launch || exit 1
     wait "$server"
     exit $?

@@ -73,8 +73,19 @@
       // Radio con musica vera (file in audio/): la stazione compare solo se il file esiste davvero.
       this._hasFile = false; this._tracks = []; this._files = {}; this._fileName = null; this._musicTarget = 0.5;
       this._labels = { radio1: "Radio 1", radio2: "Radio 2" };
+      this._localTracks={};
       try {
-        Promise.all(Object.keys(this._labels).map((n) => fetch("audio/" + n + ".m4a", { method: "HEAD" }).then((r) => (r.ok ? n : null)).catch(() => null))).then((found) => {
+        Promise.all(Object.keys(this._labels).map(async n=>{
+          const path="audio/"+n+".m4a";
+          try{
+            if(window.caches&&await caches.has("gtt-radio")){
+              const track=await (await caches.open("gtt-radio")).match(path);
+              if(track){this._localTracks[n]=URL.createObjectURL(await track.blob());return n;}
+            }
+          }catch{}
+          if(!navigator.onLine&&navigator.serviceWorker?.controller)return null;
+          return fetch(path,{method:"HEAD"}).then(r=>r.ok?n:null).catch(()=>null);
+        })).then((found) => {
           this._tracks = found.filter(Boolean); this._hasFile = this._tracks.length > 0;
           // Se c'è almeno un file, la prima radio è quella di partenza (a meno che il giocatore ne abbia già scelta una).
           if (this._hasFile && this.station == null) {
@@ -110,13 +121,14 @@
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this.noiseBuffer = buf;
+      this.mix = new window.GttSoundscape(this);
 
       this.musicGain = ctx.createGain();
       this.musicGain.gain.value = 0.5;
-      this.musicGain.connect(this.master);
+      this.musicGain.connect(this.mix.radioFilter);
 
       // motore: due oscillatori + filtro passa-basso
-      const eg = ctx.createGain(); eg.gain.value = 0; eg.connect(this.master);
+      const eg = ctx.createGain(); eg.gain.value = 0; eg.connect(this.mix.drive);
       const ef = ctx.createBiquadFilter(); ef.type = "lowpass"; ef.frequency.value = 380; ef.Q.value = 1.2; ef.connect(eg);
       const o1 = ctx.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 48; o1.connect(ef);
       const o2 = ctx.createOscillator(); o2.type = "square"; o2.frequency.value = 24;
@@ -128,7 +140,7 @@
       const sn = ctx.createBufferSource(); sn.buffer = buf; sn.loop = true;
       const sf = ctx.createBiquadFilter(); sf.type = "bandpass"; sf.frequency.value = 1700; sf.Q.value = 2.2;
       const sg = ctx.createGain(); sg.gain.value = 0;
-      sn.connect(sf); sf.connect(sg); sg.connect(this.master); sn.start();
+      sn.connect(sf); sf.connect(sg); sg.connect(this.mix.buses.fx); sn.start();
       this.screechNode = { gain: sg, filter: sf };
 
       // pioggia: tre strati di rumore filtrato (scroscio, rimbombo lontano, gocce sul tetto)
@@ -136,7 +148,7 @@
         const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
         const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
         const g = ctx.createGain(); g.gain.value = 0;
-        src.connect(f); f.connect(g); g.connect(this.master); src.start(0, offset);
+        src.connect(f); f.connect(g); g.connect(this.mix.buses.street); src.start(0, offset);
         return { src, filter: f, gain: g };
       };
       this.rain = {
@@ -158,6 +170,7 @@
 
     setMuted(m) {
       this.muted = !!m;
+      if(m)this.mix?.stopSpeech();
       if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
     }
 
@@ -171,6 +184,7 @@
       let gear = 0;
       while (gear < 4 && speedFrac > gears[gear + 1]) gear++;
       const rpm = Math.max(0, (speedFrac - gears[gear]) / (gears[gear + 1] - gears[gear]));
+      if(playing)this.mix.motor(speedFrac,throttle,gear,rpm);
       const f = 46 + rpm * 74 + gear * 11 + (throttle ? 7 : 0);
       e.o1.frequency.setTargetAtTime(f, t, 0.06);
       e.o2.frequency.setTargetAtTime(f * 0.5, t, 0.06);
@@ -187,7 +201,7 @@
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
         o.type = "sine"; o.frequency.value = 1180;
         g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(0.09, t + dt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.35);
-        o.connect(g); g.connect(this.master); o.start(t + dt); o.stop(t + dt + 0.4);
+        o.connect(g); g.connect(this.mix.buses.street); o.start(t + dt); o.stop(t + dt + 0.4);
       }
     }
 
@@ -229,7 +243,7 @@
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.026, t + 0.05);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      s.connect(f); f.connect(g); g.connect(this.master);
+      s.connect(f); f.connect(g); g.connect(this.mix.buses.fx);
       s.start(t, Math.random() * 0.6); s.stop(t + 0.27);
       this._tone("triangle", 170, 130, 0.05, 0.016);
     }
@@ -249,7 +263,7 @@
       g.gain.exponentialRampToValueAtTime(0.1 * v, t + 0.5);
       g.gain.exponentialRampToValueAtTime(0.17 * v, t + 0.85);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
-      s.connect(f); f.connect(g); g.connect(this.master);
+      s.connect(f); f.connect(g); g.connect(this.mix.buses.street);
       s.start(t, Math.random() * 0.4); s.stop(t + 2.6);
       this._thunderSources = [
         s,
@@ -276,7 +290,7 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.master);
+      o.connect(g); g.connect(this.mix.buses.fx);
       o.start(t); o.stop(t + dur + 0.03);
       return o;
     }
@@ -290,7 +304,7 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      s.connect(f); f.connect(g); g.connect(this.master);
+      s.connect(f); f.connect(g); g.connect(this.mix.buses.fx);
       s.start(t, Math.random() * 0.8); s.stop(t + dur + 0.03);
     }
 
@@ -341,10 +355,11 @@
     // ---------- musica ----------
     // Autoradio: cambia stazione (null = musica del turno, "" = spenta).
     nextStation() {
-      // Per ora una sola radio: Radio 1 (musica vera) oppure spenta. Senza il file resta la musica del turno.
-      const list = this._hasFile ? [...this._tracks.map((n) => ["file:" + n, this._labels[n]]), ["", "Radio spenta"]] : [[null, "Radio Taxi"], ["", "Radio spenta"]];
+      const list = [...this._tracks.map(n=>["file:"+n,this._labels[n]]),[null,"Radio Taxi"],["elettro","Friuli Dance"],["rock","Rock Udine"],["","Radio spenta"]];
       this.station = ((this.station || 0) + 1) % list.length;
       this._station = list[this.station][0];
+      this.stationName=list[this.station][1];
+      if(this._station!=="") [392,494,587,784].forEach((f,i)=>this.mix?.tone(f,f,.19,.09,0,i*.085,this.musicGain,"triangle"));
       const base = this.baseTheme; this.musicTheme = null;
       this.startMusic(base);
       return list[this.station][1];
@@ -357,17 +372,7 @@
     // Voci dei passanti e dei clienti, con la sintesi vocale del sistema.
     // `force`: le battute della storia interrompono quelle di sottofondo, che altrimenti la coprirebbero.
     say(text, force = false) {
-      const synth = window.speechSynthesis;
-      if (this.muted || !this.ready || !synth) return;
-      if (synth.speaking) { if (!force) return; synth.cancel(); }
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "it-IT"; u.rate = 1.1; u.pitch = 0.75 + Math.random() * 0.55; u.volume = 0.8;
-      const voice = synth.getVoices().find((v) => v.lang.startsWith("it"));
-      if (voice) u.voice = voice;
-      // Abbassa la radio mentre qualcuno parla.
-      const duck = (on) => { if (this.ready) this.musicGain.gain.setTargetAtTime(on ? this._musicTarget * 0.3 : this._musicTarget, this.ctx.currentTime, 0.12); };
-      u.onstart = () => duck(true); u.onend = u.onerror = () => duck(false);
-      synth.speak(u);
+      this.mix?.talk(text,force,"passenger");
     }
     crash() {
       this._noise(0.22, 0.16, "bandpass", 2600, 1.2);
@@ -391,7 +396,7 @@
     // Musica da file: un elemento <audio> collegato al mixer. Si prepara al primo tocco (così su iPhone parte subito).
     _ensureFileEl(name) {
       if (this._files[name] || !this.ctx) return this._files[name];
-      const el = new Audio("audio/" + name + ".m4a");
+      const el = new Audio(this._localTracks[name]||"audio/" + name + ".m4a");
       el.loop = true; el.preload = "auto"; el.playsInline = true;
       try { this.ctx.createMediaElementSource(el).connect(this.musicGain); } catch (e) {}
       el.addEventListener("error", () => { this._tracks = this._tracks.filter((n) => n !== name); this._hasFile = this._tracks.length > 0; if (this._fileName === name) this._fileName = null; });

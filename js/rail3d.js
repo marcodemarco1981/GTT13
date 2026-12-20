@@ -139,6 +139,18 @@ export function initRail({ THREE, scene, M }) {
       const windows = new THREE.Mesh(new THREE.BoxGeometry(70, 2.6, 9.4), new THREE.MeshStandardMaterial({ color: "#1b2733", roughness: 0.3 }));
       windows.position.y = 12.2;
       car.add(body, stripe, windows); train.add(car); cars.push(car);
+      if(!window.TAXI_TOUCH&&cars.length>1){
+        const freight=new THREE.Group();car.add(freight);freight.visible=false;
+        for(const s of [-1,1]){
+          const mat=new THREE.MeshStandardMaterial({color:s===1?0x9c4934:0x3e646f});
+          const container=new THREE.Mesh(new THREE.BoxGeometry(36,12,9.3),mat);
+          container.position.set(s*18.6,9,0);freight.add(container);
+          for(let j=0;j<9;j++){
+            const rib=new THREE.Mesh(new THREE.BoxGeometry(.55,11.7,9.8),mat);
+            rib.position.set(s*18.6-16+j*4,9,0);freight.add(rib);
+          }
+        }
+      }
     });
   }
   const SPEED = 110, CAR = 80;
@@ -166,6 +178,11 @@ export function initRail({ THREE, scene, M }) {
     else {
       train.visible = true;
       cars.forEach((car, i) => {
+        if(car.children[3]){
+          const freight=dir<0&&window.taxi3d?.quality==="extreme";
+          car.children[3].visible=freight;
+          for(let k=0;k<3;k++)car.children[k].visible=!freight;
+        }
         const p = pose(Math.max(0, Math.min(trackLen, s - dir * i * CAR))) || head;
         const st = railState(p.x, p.y);
         car.position.set(p.x, st.h + 0.6, p.y); car.rotation.y = -p.a;

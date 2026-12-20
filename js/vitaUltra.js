@@ -1,0 +1,316 @@
+import * as T from "./vendor/three/three.module.js";
+import {dressPerson,PERSON_K} from "./models3d.js?v=24";
+
+// Gli elementi di scena non entrano nella simulazione né nei salvataggi.
+export function createStreetLife(scene,benches,terraces,shops,fx,map){
+  const root=new T.Group();
+  root.name="Vita di strada";scene.add(root);
+  const people=[];
+  function person(i){
+    if(!people[i]){
+      const g=new T.Group(); g.userData.streetWalker=true;g.userData.seated=i<10||i===16||i===17;
+      dressPerson(g,i===16?3:i===17?8:(i*5+3)%14);
+      root.add(g); people[i]=g;
+    }
+    return people[i];
+  }
+  const dummy=new T.Object3D();
+  function batch(geo,material,n){
+    const m=new T.InstancedMesh(geo,material,n);
+    m.frustumCulled=false;root.add(m);return m;
+  }
+  function put(m,x,y,z,yaw,w,h,d,roll=0){
+    dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,yaw,roll,"YXZ");
+    dummy.updateMatrix();m.setMatrixAt(m.count++,dummy.matrix);
+  }
+  const wings=batch(new T.ConeGeometry(1,1,3).rotateZ(Math.PI/2),new T.MeshBasicMaterial({color:0x263344}),32);
+  const leaves=batch(new T.PlaneGeometry(1,1),new T.MeshStandardMaterial({color:0xac6c28,side:T.DoubleSide}),36);
+  const cube=new T.BoxGeometry(),surface=(color,opacity=1)=>new T.MeshStandardMaterial({color,opacity,transparent:opacity<1,depthWrite:opacity===1});
+  const doors=batch(cube,surface(0x7394a2,.64),44),metal=batch(cube,surface(0x596168),24);
+  const animals=batch(cube,surface(0x8e532e),38),black=batch(cube,surface(0x282528),22);
+  const paper=batch(cube,surface(0xf0e3c9),12),tracks=batch(cube,surface(0x647288,.49),100);
+  const runoff=batch(cube,surface(0x9ec8da,.47),48);
+  const marks=[];
+  function pet(x,z,yaw,cat){
+    const k=cat ? .64 : 1,cs=Math.cos(yaw)*k,sn=Math.sin(yaw)*k;
+    function piece(mesh,a,h,b,w,v,d,r=0){
+      put(mesh,x+a*cs+b*sn,.41+h*k,z-a*sn+b*cs,yaw,w*k,v*k,d*k,r);
+    }
+    const fur=cat?black:animals;
+    piece(fur,0,1.3,0,2.4,.93,.87);
+    piece(fur,1.16,1.88,0,.98,1,1);
+    piece(black,1.72,1.76,0,.32,.28,.52);
+    piece(fur,-1.47,1.92,0,.21,1.36,.21,.56+Math.sin(9*t)*.34);
+    for(const s of [-1,1]){
+      piece(black,1.03,cat?2.45:1.88,s*.48,.32,.58,.23);
+      for(const a of [-1,1])piece(fur,a*.87,.53,s*.29,.28,1.1,.28,a*s*Math.sin(t*12)*.39);
+    }
+  }
+  function street(G,viewer,rain,night,peds,dt){
+    const all=[doors,metal,animals,black,paper,tracks,runoff];
+    for(const m of all)m.count=0;
+    let shoppers=0;
+    for(const a of fronts.slice(0,16)){
+      const sn=Math.sin(a.yaw),cs=Math.cos(a.yaw),nx=sn*a.side,nz=cs*a.side;
+      const phase=(t+a.seed%13)%16;
+      const near=Math.hypot(viewer.x-a.x,viewer.y-a.z)<13;
+      const open=near?1:1-T.MathUtils.smoothstep(Math.abs(phase-8),.9,1.8);
+      const shut=night&&a.seed%4!==1;
+      a.closed=T.MathUtils.damp(a.closed||0,+shut,2,dt);
+      const height=5.96*a.closed;
+      if(height>.05)put(metal,a.x+nx*.83,7-height/2,a.z+nz*.83,a.yaw,a.sw,height,.22);
+      if(shut)continue;
+      for(const s of [-1,1]){
+        const slide=s*a.sw*(.16+.2*open);
+        put(doors,a.x+nx*.65+cs*slide,3.8,a.z+nz*.65-sn*slide,a.yaw,a.sw*.31,5.8,.12);
+      }
+      if(shoppers<3&&Math.abs(phase-8)<2.6){
+        const g=person(18+shoppers++),d=Math.abs(phase-8)*4;
+        g.visible=d>1;g.scale.setScalar(.48);
+        g.position.set(a.x+nx*d,.32,a.z+nz*d);g.rotation.y=a.yaw+(phase>8?1:-1)*a.side*Math.PI/2;
+      }
+    }
+    let buses=0;
+    for(const b of G.traffic){
+      if(buses>=2||!(b.stopIn<0&&b.stopIn> -3.4)||window.taxi3d.trafficType(b)!=="bus"||Math.hypot(b.x-viewer.x,b.y-viewer.y)>240)continue;
+      const sn=Math.sin(b.angle),cs=Math.cos(b.angle),f=-b.stopIn;
+      const open=Math.min(1,f*3,(3.4-f)*3);
+      for(const s of [-1,1]){
+        const a=10+s*(1.12+open*1.67);
+        put(doors,b.x+cs*a-sn*4.65,4.7+(b.lift||0),b.y+sn*a+cs*4.65,-b.angle,2.2,7.3,.24);
+      }
+      const g=person(21+buses++),d=4+Math.abs(f-1.7)*5;
+      g.visible=d>4.7;g.scale.setScalar(.52);g.position.set(b.x+cs*10-sn*d,.44,b.y+sn*10+cs*d);
+      g.rotation.y=-b.angle+(f<1.7?1:-1)*Math.PI/2;
+    }
+    let dog=false;
+    for(const g of peds){
+      const pd=g.userData.ped;
+      if(!g.visible||!pd||pd.down||Math.hypot(pd.x-viewer.x,pd.y-viewer.y)>160)continue;
+      if(!dog&&!g.userData.umbrella){
+        dog=true;const a=pd.angle+.48,d=4.4;
+        pet(pd.x+d*Math.cos(a),pd.y+d*Math.sin(a),-pd.angle,false);
+        put(black,pd.x+d*.5*Math.cos(a),2.68,pd.y+d*.5*Math.sin(a),-a,d+.45,.054,.054,-.41);
+      }
+      if(snow.visible&&(!pd.print||Math.hypot(pd.x-pd.print.x,pd.y-pd.print.y)>2.35)){
+        const side=pd.print?.side===1?-1:1;
+        marks.push(pd.print={x:pd.x,y:pd.y,angle:pd.angle,side,t});
+      }
+    }
+    while(marks.length&&(marks.length>100||t-marks[0].t>11||!snow.visible))marks.shift();
+    for(const m of marks)put(tracks,m.x-.47*m.side*Math.sin(m.angle),.69,m.y+.47*m.side*Math.cos(m.angle),-m.angle,1.15,.016,.42);
+    if(fronts.length){
+      const a=fronts[0],x=a.x+Math.sin(a.yaw)*a.side*4,z=a.z+Math.cos(a.yaw)*a.side*4;
+      pet(x+Math.cos(a.yaw)*5*Math.sin(t),z-Math.sin(a.yaw)*5*Math.sin(t),a.yaw+(Math.cos(t)<0?Math.PI:0),true);
+    }
+    const r=map.nearestRoad(viewer.x,viewer.y);
+    if(r){
+      const cs=Math.cos(r.angle),sn=Math.sin(r.angle);
+      for(let j=0;j<12;j++){
+        const a=(t*4+j*19)%120-60,d=r.w*.53*(j%2?1:-1);
+        put(paper,r.x+a*cs-d*sn,.54+.73*Math.max(0,Math.sin(t*2+j)),r.y+a*sn+d*cs,t+j,1.11,.04,.77,.44*Math.sin(j+t*4));
+      }
+      if(rain>.14)for(const s of [-1,1])for(let j=0;j<24;j++){
+        const a=(j*4+t*11)%96-48,d=s*r.w*.47;
+        put(runoff,r.x+a*cs-d*sn,.33,r.y+a*sn+d*cs,-r.angle,3.38,.022,rain*(.72+.24*Math.cos(t+j)));
+      }
+    }
+    for(const m of all)if(m.count)m.instanceMatrix.needsUpdate=true;
+  }
+  const flakes=new Float32Array(2800*3),snowGeo=new T.BufferGeometry();
+  snowGeo.setAttribute("position",new T.BufferAttribute(flakes,3));
+  const snow=new T.Points(snowGeo,new T.PointsMaterial({color:0xf5fbff,size:.24,transparent:true,opacity:.83,depthWrite:false}));
+  snow.frustumCulled=false;root.add(snow);
+  const haze=new T.ShaderMaterial({
+    side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{density:{value:0}},
+    vertexShader:`varying float strength;
+      void main(){
+        strength=uv.y;
+        #include <begin_vertex>
+        #include <project_vertex>
+      }`,
+    fragmentShader:`varying float strength;uniform float density;
+      void main(){gl_FragColor=vec4(1.,.91,.73,density*pow(strength,2.4));}`
+  });
+  const beams=batch(new T.CylinderGeometry(.63,12,65,24,1,true).rotateZ(Math.PI/2),haze,2);
+  const cloth=new T.PlaneGeometry(1,1,12,2).translate(0,-.5,0);
+  const fabric=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
+  fabric.onBeforeCompile=s=>{
+    s.vertexShader="varying vec2 vCloth;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvCloth=uv;");
+    s.fragmentShader="varying vec2 vCloth;\n"+s.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
+      diffuseColor.rgb=mix(vec3(.39,.036,.022),vec3(.96,.84,.6),step(.5,fract(vCloth.x*7.)));
+      diffuseColor.rgb*=.72+.28*vCloth.y;`);
+  };
+  const shades=batch(cloth,fabric,36);
+  const flagGeo=new T.PlaneGeometry(1,1,16,2).translate(.5,0,0);
+  const tricolore=new T.MeshBasicMaterial({side:T.DoubleSide});
+  tricolore.onBeforeCompile=s=>{
+    s.vertexShader="varying float vFlag;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvFlag=uv.x;");
+    s.fragmentShader="varying float vFlag;\n"+s.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
+      diffuseColor.rgb=vFlag<.333?vec3(.01,.26,.12):vFlag<.667?vec3(.87):vec3(.6,.015,.025);`);
+  };
+  const flags=batch(flagGeo,tricolore,12);
+  const pole=batch(new T.CylinderGeometry(.065,.065,1,6),new T.MeshStandardMaterial({color:0x75797c}),12);
+  function flutter(geo,t,flag){
+    const {position,uv}=geo.attributes;
+    for(let i=0;i<position.count;i++){
+      const u=uv.getX(i),v=uv.getY(i);
+      position.setZ(i,(flag?u:.24*(1-v))*Math.sin(11*u-4*t+v)*.19);
+    }
+    position.needsUpdate=true;
+    if(!flag)geo.computeVertexNormals();
+  }
+  let t=0,lastCall,wasInside=false,door=0,emit=0,horn=0,lastSpeed=0,brace=0;
+  addEventListener("taxi-horn",()=>{horn=1.2;});
+  const nearby=(a,b,r)=>(a.x-b.x)**2+(a.z-b.y)**2<r*r;
+  const seats=[],fronts=[];
+  let refresh=0;
+  function frame(dt,G,weather,rain,peds,night){
+    const p=G.player,c=G.call, speed=Math.abs(p.speed||0),cold=weather==="snow"||weather==="fog";
+    t+=dt;horn=Math.max(0,horn-dt);
+    haze.uniforms.density=weather==="fog" ? .23 : cold ? .15 : night ? .05+.06*rain : 0;
+    beams.count=0;
+    if(!G.onFoot&&haze.uniforms.density>0){
+      for(const side of [-2.4,2.4])put(beams,p.x+41*Math.cos(p.angle)-side*Math.sin(p.angle),
+        2.45+(p.lift||0),p.y+41*Math.sin(p.angle)+side*Math.cos(p.angle),-p.angle,1,.53,1,-.016);
+      beams.instanceMatrix.needsUpdate=true;
+    }
+    for(const g of people)if(g)g.visible=false;
+    for(const m of [wings,leaves,shades,flags,pole])m.count=0;
+    snow.visible=weather==="snow";
+    if(snow.visible){
+      for(let i=0;i<flakes.length;i+=3){
+        flakes[i]=p.x+T.MathUtils.euclideanModulo(i*32.373+t*3-p.x,178)-89+Math.sin(i+t);
+        flakes[i+1]=T.MathUtils.euclideanModulo(i*23.193-t*(6+i%7),87);
+        flakes[i+2]=p.y+T.MathUtils.euclideanModulo(i*47.731-p.y,178)-89+Math.cos(i+t*.8);
+      }
+      snowGeo.attributes.position.needsUpdate=true;
+    }
+    if(!night && rain<.5 && !snow.visible){
+      for(let i=0;i<12;i++){
+        const a=t*.135+i*.095,r=85+i%4*10;
+        for(const s of [-1,1]){
+          const flap=.54*Math.sin(t*7+i);
+          put(wings,Math.floor(p.x/500)*500+250+r*Math.cos(a)+s*Math.cos(a)*1.3,
+            94+Math.sin(a*4)*9+i%3*3+flap,Math.floor(p.y/500)*500+250+r*Math.sin(a)+s*Math.sin(a)*1.3,
+            -a,2.7,.095,.55,s*flap);
+        }
+      }
+      if(speed>24&&!G.onFoot)for(let i=0;i<26;i++){
+        const f=(t*1.35+i*.618)%1,s=i%2?1:-1,k=5+f*(12+i%9),l=s*(3+f*10);
+        put(leaves,p.x-k*Math.cos(p.angle)-l*Math.sin(p.angle),.5+(p.lift||0)+Math.sin(f*Math.PI)*(1+i%4),
+          p.y-k*Math.sin(p.angle)+l*Math.cos(p.angle),i+f*8,.42,.23,1,f*12);
+      }
+    }
+    if(!G.onFoot && G.state==="playing" && (cold || rain>.15)){
+      emit+=dt*(cold?5:Math.min(38,speed*.3)*rain);
+      while(emit>=1){
+        emit--;
+        const d=cold?9:5,l=cold?2:(Math.random()<.5?3:-3);
+        fx.emitSmoke(p.x-d*Math.cos(p.angle)-l*Math.sin(p.angle),.95+(p.lift||0),p.y-d*Math.sin(p.angle)+l*Math.cos(p.angle),
+          {size:cold?1.2:1.9,grow:2.6,life:cold?1.3:.52,up:cold?3:6,spread:3,color:"#d7e5ef",opacity:cold ? .24 : .36});
+      }
+    }
+    const viewer=G.onFoot && window.taxi3d?.foot || p;
+    if((refresh-=dt)<=0 || !root.visible){
+      refresh=.4;seats.length=fronts.length=0;
+      for(const list of [terraces,benches])for(const a of list)if(nearby(a,viewer,190))seats.push(a);
+      for(const a of shops)if(nearby(a,viewer,230))fronts.push(a);
+    }
+    for(let i=0;i<Math.min(10,seats.length);i++){
+      const a=seats[i],g=person(i);
+      g.visible=true;g.userData.seated=true;
+      g.position.set(a.x,a.y-1.82,a.z);g.rotation.y=a.yaw;g.scale.setScalar(.52);
+      g.userData.cheer=.44*Math.max(0,Math.sin(t*1.45+i));
+    }
+    flutter(cloth,t,false);flutter(flagGeo,t,true);
+    for(const a of fronts){
+      const sn=Math.sin(a.yaw),cs=Math.cos(a.yaw);
+      for(const s of [-1,1]){
+        if(shades.count>=36)break;
+        put(shades,a.x+s*sn*2.49,8.35,a.z+s*cs*2.49,a.yaw,a.sw+2,1.58,1);
+      }
+      if(a.seed%5===1 && flags.count<12){
+        const x=a.x+cs*3,z=a.z-sn*3;
+        put(pole,x,10,z,a.yaw,1,6,1);
+        put(flags,x,11.56,z,a.yaw-Math.PI/2,4.7,2.8,4);
+      }
+    }
+    street(G,viewer,rain,night,peds,dt);
+    let companions=0;
+    for(let i=0;i<peds.length;i++){
+      const g=peds[i],pd=g.userData.ped;
+      if(!g.visible||!pd)continue;
+      const d=Math.hypot(pd.x-p.x,pd.y-p.y);
+      g.userData.look=pd.pause>0&&pd.pause<1.6 ? .81*Math.sin(pd.pause*4) : 0;
+      g.userData.ground=pd.down?0:.28;
+      g.userData.greet=0;
+      g.userData.guard=0;
+      g.userData.react=!G.onFoot && d<70 && (horn>0 || (speed>50 && d<34))?
+        T.MathUtils.clamp(Math.sin(Math.atan2(p.y-pd.y,p.x-pd.x)-pd.angle),-1,1):0;
+      g.userData.activity=!g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
+      if(i%6!==1||companions>=5||d>180||pd.down)continue;
+      const x=pd.x-Math.sin(pd.angle)*3.25,z=pd.y+Math.cos(pd.angle)*3.25;
+      if(map.collideBuildings(x,z,1)||Math.hypot(x-p.x,z-p.y)<9)continue;
+      const mate=person(10+companions++);mate.visible=true;
+      mate.position.set(x,.35,z);mate.rotation.y=g.rotation.y;mate.scale.setScalar(PERSON_K*.95);
+      mate.userData.greet=0;
+      mate.userData.guard=0;
+      if(pd.pause>0&&!g.userData.umbrella&&!g.userData.activity){
+        const hello=Math.min(1,pd.pause*3);
+        g.rotation.y-=hello*Math.PI/2;mate.rotation.y+=hello*Math.PI/2;
+        g.userData.greet=hello*(1.12+.32*Math.sin(t*5));
+        mate.userData.greet=hello*(1.12-.32*Math.sin(t*5));
+        if(pd.pause>2.5&&pd.pause<4.5){
+          const hug=Math.sin((pd.pause-2.5)*Math.PI*.5);
+          mate.position.lerp(g.position,.48*hug);mate.userData.guard=g.userData.guard=hug;
+        }else mate.userData.guard=g.userData.guard=0;
+      }
+    }
+    const carrying=c?.phase==="carrying";
+    if(carrying && !wasInside && lastCall===c && !G.onFoot)door=1.5;
+    if(!carrying && wasInside && !G.onFoot && G.state==="playing" && lastCall?.dest &&
+      Math.hypot(lastCall.dest.x-p.x,lastCall.dest.y-p.y)<55)door=1.5;
+    wasInside=carrying;lastCall=c;door=Math.max(0,door-dt*(speed>30?2:1));
+    const body=window.taxi3d?.taxi.userData.body;
+    if(body&&!G.onFoot){
+      brace=T.MathUtils.damp(brace,lastSpeed-speed>dt*100 ? .62 : 0,9,dt);lastSpeed=speed;
+      for(const i of [16,17]){
+        const g=person(i),driver=i===16;
+        if(g.parent!==body)body.add(g);
+        g.visible=driver||(carrying&&(door<.4||speed>=25));
+        if(!driver&&window.taxi3d?.quality==="extreme"&&door>0&&speed<25)
+          g.visible=carrying?door<=.36:door>=1.14;
+        g.position.set(driver?1.26:-2.34,1.55,driver?-1.67:1.75);
+        g.scale.setScalar(.45);g.rotation.y=0;
+        g.userData.role=driver?"driver":"passenger";
+        g.userData.look=driver?-.42*p.steer+.64*Math.pow(Math.max(0,Math.sin(t*.85)),16):-.64+.37*Math.sin(t*.9);
+        g.userData.brace=driver?brace*.29:brace;
+      }
+    }
+    if(c && ["pickup","calling"].includes(c.phase) && Math.hypot(c.pickup.x-p.x,c.pickup.y-p.y)<300){
+      const g=person(15);g.visible=true;g.scale.setScalar(PERSON_K);
+      g.userData.brace=0;g.userData.ground=.38;g.userData.greet=0;
+      g.position.set(c.pickup.x,.4,c.pickup.y);g.rotation.y=-Math.atan2(p.y-g.position.z,p.x-g.position.x);g.userData.pose="Wave";
+    }
+    if(door>0 && speed<25){
+      const f=carrying?door/1.5:1-door/1.5,l=3.2+f*6;
+      const g=person(15);g.visible=f>.24;g.scale.setScalar(.45+.1*f);
+      g.userData.brace=.66*(1-f);
+      if(window.taxi3d?.quality==="extreme"){
+        const bend=1-T.MathUtils.smoothstep(f,.21,.65);
+        g.userData.brace=bend*.94;
+        g.userData.ground=.38+bend*.84+(p.lift||0);
+        g.userData.greet=.8*Math.sin(f*Math.PI);
+      }else{g.userData.ground=.38;g.userData.greet=0;}
+      g.position.set(p.x-2*Math.cos(p.angle)-l*Math.sin(p.angle),.4+(p.lift||0),p.y-2*Math.sin(p.angle)+l*Math.cos(p.angle));
+      g.rotation.y=-p.angle+(carrying?1:-1)*Math.PI/2;
+      if(window.taxi3d?.quality==="extreme")g.rotation.y+=T.MathUtils.smoothstep(.6-f,0,.4)*(carrying?-1:1)*1.12;
+      g.userData.pose="Interact";
+    }
+    for(const m of [wings,leaves,shades,flags,pole])if(m.count)m.instanceMatrix.needsUpdate=true;
+    return Math.min(1,Math.sin(Math.PI*door/1.5)*1.6);
+  }
+  return {root,frame,hide(){for(const i of [16,17])if(people[i])people[i].visible=false;}};
+}

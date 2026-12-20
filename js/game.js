@@ -291,6 +291,7 @@
     const add = clamp((impact - 30) / 320, 0.02, 0.3);
     const before = p.dmg || 0;
     p.dmg = Math.min(1, before + add);
+    p.impact={x:info.x,y:info.y,power:add};
     if (!p.pull) p.pull = Math.random() < 0.5 ? -1 : 1;
     audio.crash(); audio.thud(Math.min(1, 0.55 + impact / 220));
     G.camera.shake = Math.max(G.camera.shake, Math.min(11, 4 + impact / 16));
@@ -354,7 +355,13 @@
     if (!q) return;
     q.t -= dt;
     q.siren -= dt;
-    if (q.siren <= 0) { q.siren = 0.9; audio.siren(); }
+    if (q.siren <= 0) {
+      q.siren = 0.9;
+      if(audio.mix){
+        const s=audio.mix.spatial(q.x,q.y);
+        for(let i=0;i<2;i++) audio.mix.tone(660+220*i,660+220*i,.48,.12*s.level,s.pan,i*.4,audio.mix.world,"triangle");
+      }else audio.siren();
+    }
     // La volante ripercorre la scia del taxi con un piccolo ritardo.
     q.trail.push({ x: p.x, y: p.y, angle: p.angle, at: run.elapsed });
     while (q.trail.length > 1 && run.elapsed - q.trail[0].at > 0.9) q.trail.shift();
@@ -384,6 +391,7 @@
 
   const G = {
     state: "menu", animT: 0,
+    roadState:window.GttArcade.reset(),
     player: makePlayer(),
     camera: { x: 0, y: 0, zoom: 1, shake: 0 },
     showLabels: true,
@@ -593,6 +601,7 @@
     setOnFoot(false);
     G.tipsy = 0;
     const startLoc = M.locs.find((l) => l.name === shift.start) || M.locs[0];
+    G.roadState=window.GttArcade.reset();
     const p = G.player;
     Object.assign(p, makePlayer());
     p.x = startLoc.x; p.y = startLoc.y;
@@ -931,6 +940,7 @@
     hooks.career?.delivered({ call, total, bonus, clean: run.collisions === call.collisionStart });
     call.phase = "delivered"; call.t = 0; call.total = total; call.tip = tip; call.ride = ride;
     audio.cash();
+    audio.mix?.payment(run.fares%2);
     addRing(call.dest.x, call.dest.y, "#6fe08a", 26, 0.55);
     addRing(call.dest.x, call.dest.y, "#ffd447", 40, 0.8);
     addSparks(call.dest.x, call.dest.y, 16, "#ffe38a");
@@ -1093,6 +1103,10 @@
     let vf = p.vx * fx + p.vy * fy;
     let vs = -p.vx * fy + p.vy * fx;
     const thr = input.up, brk = input.down, hb = input.handbrake;
+    const feel=G.roadState;
+    if(arcadePlus)window.GttArcade.handling(G,dt,thr,brk&&!input.reverse,vf);
+    if(hb&&!p.brakeSound)audio.mix?.sample("brake",.19);
+    p.brakeSound=hb;
     const nr = M.nearestRoad(p.x, p.y);
     const roadW = nr ? nr.w : 20;
     const offroad = !nr || nr.dist > roadW * 0.5 + 5;
@@ -1102,14 +1116,14 @@
     const softDrift = !hb && !offroad && vf > 85 && G.tipsy <= 0.02 && (Math.abs(p.steer) > 0.82 || (brk && Math.abs(p.steer) > 0.45 && vf > 75));
     p.slideAmt = (p.slideAmt || 0) + ((softDrift ? 1 : 0) - (p.slideAmt || 0)) * (1 - Math.exp(-dt * (softDrift ? 9 : 5)));
     const maxS = maxSpeed * (offroad ? PHYS.offMax : 1) * (hb ? 1 : 1 - (0.25 - 0.13 * p.slideAmt) * Math.abs(p.steer));
-    if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * dt;
+    if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * feel.accel * dt;
     if (brk) {
       if (input.reverse && !thr) vf -= PHYS.reverseAccel * dt;
       else {
         // Frenata progressiva: la pressione sul pedale sale in un attimo, la forza è costante
         // e a velocità alta si somma la resistenza dell'aria. Più vai veloce, più spazio serve.
         p.brakeP = Math.min(1, (p.brakeP || 0) + dt / PHYS.brakeRamp);
-        const dec = (PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * p.brakeP + vf * vf * PHYS.aeroBrake) * dt;
+        const dec = (PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * p.brakeP * feel.brake + vf * vf * PHYS.aeroBrake) * dt;
         if (vf > 0) vf = Math.max(0, vf - dec); else vf = Math.min(0, vf + dec);
       }
     } else p.brakeP = Math.max(0, (p.brakeP || 0) - dt * 6);
@@ -1138,7 +1152,7 @@
     const dir = vf >= 0 ? 1 : -1;
     // Sterzo progressivo (piccoli aggiustamenti precisi sul dritto) e meno nervoso a velocità alta.
     const steerEff = Math.sign(p.steer) * Math.pow(Math.abs(p.steer), 1.25) * (1 - 0.22 * clamp((Math.abs(vf) - 55) / 80, 0, 1));
-    if (Math.abs(vf) > 4) p.angle += steerEff * PHYS.turnRate * turnMul * (hb ? 1.3 : 1 + 0.14 * p.slideAmt) * sf * dir * dt;
+    if (Math.abs(vf) > 4) p.angle += steerEff * PHYS.turnRate * turnMul * (hb ? 1.3 : 1 + 0.14 * p.slideAmt) * sf * dir * feel.turn * dt;
     if (dm > 0.15 && Math.abs(vf) > 30) p.angle += (p.pull || 0) * (dm - 0.1) * 0.35 * clamp(vf / 90, -1, 1) * dt;
     // Dopo un bicchiere al bar il taxi ondeggia e perde aderenza: guidare
     // "brilli" non conviene, meglio fare due passi e smaltire.
@@ -1161,13 +1175,13 @@
     }
     // Inerzia laterale: quando il muso ruota e le gomme perdono aderenza, la traiettoria non lo segue subito (è questo che produce la scivolata).
     if (vf > 30) {
-      const kSlip = hb ? 0.55 : p.slideAmt;
+      const kSlip = hb ? 0.55 : p.slideAmt + (1-p.slideAmt)*feel.inertia;
       if (kSlip > 0.02) { const dTh = Math.atan2(Math.sin(p.angle - angle0), Math.cos(p.angle - angle0)); vs -= vf * Math.sin(dTh) * kSlip; }
     }
     // aderenza laterale
     let grip = hb ? PHYS.gripHand : (offroad ? PHYS.gripOff : PHYS.grip);
     if (!hb) grip *= 1 - 0.82 * p.slideAmt;
-    grip *= gripMul;
+    grip *= gripMul*(hb ? 1 : feel.lateral);
     if (G.tipsy > 0.02) grip *= 1 - 0.3 * Math.min(1, G.tipsy);
     vs *= Math.exp(-grip * dt);
     const nfx = Math.cos(p.angle), nfy = Math.sin(p.angle);
@@ -1289,7 +1303,24 @@
   };
   assistLabel();
   document.querySelector("#screen-pause .menu-buttons")?.append(assistButton);
+  let arcadePlus=true;
+  try{arcadePlus=localStorage.getItem("gttArcadePlus")!=="0";}catch{}
+  const modeButton=document.createElement("button");
+  modeButton.id="arcade-mode";modeButton.type="button";modeButton.className="btn";
+  function labelMode(){
+    modeButton.textContent=arcadePlus?"GUIDA: ARCADE+":"GUIDA: ARCADE CLASSICA";
+    modeButton.setAttribute("aria-pressed",String(arcadePlus));
+    modeButton.title="Arcade+ aggiunge inerzia, aderenza variabile e traffico più prudente.";
+  }
+  modeButton.onclick=()=>{
+    arcadePlus=!arcadePlus;
+    G.roadState=window.GttArcade.reset();
+    labelMode();
+    try{localStorage.setItem("gttArcadePlus",arcadePlus?"1":"0");}catch{}
+  };
+  labelMode();assistButton.after(modeButton);
   function honk() {
+    window.dispatchEvent(new Event("taxi-horn"));
     audio.horn();
     const p = G.player;
     G.camera.shake = Math.max(G.camera.shake, 0.9);
@@ -1345,13 +1376,21 @@
       G.trafficSpawnT = 0.6;
       spawnTraffic(run.shift.traffic + (cityBusy(p.x, p.y) ? 5 : 0));
     }
+    if(arcadePlus)G.traffic.forEach((car,i)=>{car.order=i;});
     for (let i = G.traffic.length - 1; i >= 0; i--) {
       const c = G.traffic[i];
       if (c.yield > 0) c.yield -= dt;
       const yf = c.yield > 0;
       const targetLat = yf ? c.lane * 2.15 : c.lane;
       c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
-      const sp = c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1) * (window.RailState && window.RailState.blocked(c.x, c.y, c.angle) ? 0 : 1);
+      const bus=["ultra","extreme"].includes(window.taxi3d?.quality)&&window.taxi3d.trafficType(c)==="bus";
+      if(bus){
+        c.stopIn=(c.stopIn??(5+i%9))-dt;
+        if(c.stopIn< -4)c.stopIn=18;
+      }
+      const stop=bus?clamp(c.stopIn< -3.4?(-3.4-c.stopIn)/.6:c.stopIn,0,1):1;
+      const cruise = stop*c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1) * (window.RailState && window.RailState.blocked(c.x, c.y, c.angle) ? 0 : 1);
+      const sp=arcadePlus?window.GttArcade.trafficSpeed(G,c,cruise,dt):cruise;
       c.s += c.dir * sp * dt;
       if (c.s > c.road._total) { if (c.road.oneway) c.dead = true; else { c.s = c.road._total; c.dir = -1; } }
       else if (c.s < 0) { if (c.road.oneway) c.dead = true; else { c.s = 0; c.dir = 1; } }
@@ -1660,6 +1699,7 @@
     if (G.state === "playing") {
       G.animT += dt;
       const run = G.run, p = G.player, call = G.call, s = run.shift;
+      if(arcadePlus)window.GttArcade.roadState(G,M,G.render3d?window.taxi3d:null,dt);
       // A piedi (o dentro un locale) il turno è sospeso: niente timer, chiamate
       // o rivali, ma la città continua a vivere e il tasso "brillo" cala piano.
       if (G.onFoot) {
@@ -1928,6 +1968,7 @@
   // ---------------- stati di gioco ----------------
   function setState(s) {
     G.state = s;
+    audio.mix?.state(s==="playing");
     if (s !== "playing") clearInput();
     if (hooks.onStateChange) hooks.onStateChange(s);
   }
@@ -1986,6 +2027,10 @@
     if (!(dt > 0)) dt = 0.016;
     if (dt > 0.05) dt = 0.05;
     update(dt);
+    if(audio.mix&&G.state==="playing"){
+      if(!audio.mix.playing)audio.mix.state(true);
+      audio.mix.update(G,G.render3d?window.taxi3d:null,dt);
+    }
     if (!G.render3d) R.render(G);
     if (G.state === "playing" || G.state === "paused" || G.state === "map") {
       R.drawMinimap(G);

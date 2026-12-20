@@ -3,12 +3,21 @@ import * as THREE from "./vendor/three/three.module.js";
 
 // Proiezione in coordinate di mappa: l'asfalto continua tra tratti, incroci e
 // rotatorie. Le lastre mantengono le stesse dimensioni anche sui box istanziati.
-function planar(material, span) {
+const frost={value:0};
+function planar(material, span, snow=false) {
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     if (!this.defines.UDINE_SURFACE) return;
+    if(snow){
+      shader.uniforms.uFrost=frost;
+      shader.fragmentShader="uniform float uFrost;\n"+shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
+        if(uFrost>.001){
+          float drift=.71+.15*sin(vMapUv.x*6.+sin(vMapUv.y*4.))+.11*sin(vMapUv.y*11.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.91,.98),uFrost*drift);
+        }`);
+    }
     shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", `
       #include <uv_vertex>
       vec4 surfacePos = vec4(position, 1.);
@@ -89,21 +98,24 @@ export function createSurfaces(m, renderer, draw) {
     t.anisotropy = Math.min(name.endsWith("-color") ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
     return t;
   }
-  async function setEnabled(enabled) {
-    if (active === enabled) return;
-    active = enabled;
+  async function setEnabled(enabled,extreme=false) {
+    const mode=enabled?(extreme?2:1):0;
+    if (active === mode) return;
+    if(active)reset();
+    active = mode;
     const id = ++generation;
     if (!active) { reset(); return; }
     try {
       // Fino al caricamento completo restano visibili le superfici della qualità Alta.
       const sets = ["asfalto", "lastre", "porfido", "intonaco"];
       const pending = sets.flatMap(name => ["color", "normal", "rough"].map(type =>
-        load(`${name}-${type}`, name === "intonaco" ? 1 / 19 : 1)));
+        load(`${extreme&&type==="color"?({asfalto:"strada4k",intonaco:"facciata4k"}[name]||name):name}-${type}`, name === "intonaco" ? 1 / 19 : 1)));
       pending.push(load("vernice"));
       const results = await Promise.allSettled(pending);
       const failed = results.find(r => r.status === "rejected");
       if (id !== generation || failed) {
         for (const r of results) r.value?.dispose();
+        if (failed && id === generation && extreme)return setEnabled(true,false);
         if (failed && id === generation) throw failed.reason;
         return;
       }
@@ -147,10 +159,41 @@ export function createSurfaces(m, renderer, draw) {
   }
   planar(m.road, 33);
   planar(m.paint, 23);
-  for (const mat of paving) planar(mat, mat === m.centre || mat === m.pedestrian ? 8 : 13.5);
+  for (const mat of paving) planar(mat, mat === m.centre || mat === m.pedestrian ? 8 : 13.5,true);
+  // Gli interni sono simulati sul vetro, senza aggiungere una stanza per finestra.
+  for(const windowMat of m.windows){
+    windowMat.onBeforeCompile=function(shader){
+      if(!this.defines.UDINE_SURFACE)return;
+      shader.vertexShader="varying vec2 vRoom;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+        vec4 centre=vec4(0.,0.,0.,1.);
+        #ifdef USE_INSTANCING
+          centre=instanceMatrix*centre;
+        #endif
+        centre=modelMatrix*centre;
+        vRoom=vec2(centre.y,fract(sin(dot(centre.xz,vec2(.17,.33)))*453.2));`);
+      shader.fragmentShader="varying vec2 vRoom;\n"+shader.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+        vec2 st=vMapUv;
+        vec2 room=st+.065*normalize(vViewPosition).xy;
+        float frame=step(.065,min(min(st.x,1.-st.x),min(st.y,1.-st.y)));
+        if(vRoom.x<6. && frame>.5){
+          float shelf=step(.91,fract(room.y*4.));
+          float goods=step(.3,fract(room.y*4.))*step(.28,fract(room.x*9.));
+          vec3 wares=mix(vec3(.48,.28,.12),vec3(.12,.27,.25),fract(floor(room.x*9.)*.72+vRoom.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,wares,.55*goods);
+          totalEmissiveRadiance+=vec3(.22,.125,.047)*(1.-shelf)*(.9-.44*goods);
+        }else if(vRoom.y>.82 && frame>.5){
+          vec2 pos=room-vec2(.34,.59);
+          float figure=1.-smoothstep(.067,.08,length(pos*vec2(1.,.82)));
+          figure=max(figure,1.-smoothstep(.13,.15,length((pos+vec2(0.,.31))*vec2(1.,.54))));
+          diffuseColor.rgb*=1.-.86*figure;
+          totalEmissiveRadiance*=1.-.94*figure;
+        }`);
+    };
+  }
   return {
     setEnabled,
-    wetness(wet) {
+    wetness(wet,snow=0) {
+      frost.value=snow;
       if (!original.size) return;
       for (const mat of paving) mat.roughness = 0.96 - 0.51 * wet;
       m.paint.roughness = 0.92 - 0.48 * wet;

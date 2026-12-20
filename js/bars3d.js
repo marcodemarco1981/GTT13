@@ -5,7 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { dressPerson, PERSON_K } from "./models3d.js?v=18";
+import { entrances,room } from "./interni.js?v=1";
+import { dressPerson, PERSON_K } from "./models3d.js?v=24";
 import { initCrowd } from "./crowd3d.js?v=9";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
@@ -131,7 +132,7 @@ export function initBars(ctx) {
       const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 1.5, 8), gm);
       gl.position.set(0.9, -4.7, 0.2); arms[0].rotation.z = 0.95; arms[0].add(gl);
     }
-    g.userData = { legs, arms };
+    g.userData = { legs, arms, canSit:!!opts.canSit };
     dressPerson(g, opts.model ?? figureCount++, opts.skinTone);
     return g;
   }
@@ -649,7 +650,10 @@ export function initBars(ctx) {
   // ============================================================
   // AVATAR A PIEDI E INTERFACCIA (prompt, hint, overlay locali)
   // ============================================================
-  const playerFig = createPersonFigure({ model: 3, jacket: "#f0a93a", pants: "#27364a", hair: "#2f2219", skin: "#d9a889" });
+  const playerFig = createPersonFigure({ model: 3, canSit:true, jacket: "#f0a93a", pants: "#27364a", hair: "#2f2219", skin: "#d9a889" });
+  const snackGeo=new THREE.BoxGeometry(1.48,.63,1.04);
+  const stool=new THREE.Mesh(new THREE.CylinderGeometry(1.86,1.52,4.2,12),servingMat("#674431"));
+  let guardUntil=0;
   playerFig.visible = false; scene.add(playerFig); playerFig.scale.setScalar(PERSON_K);
   const footShadow = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 }));
   footShadow.rotation.x = -Math.PI / 2; footShadow.position.y = 0.28; footShadow.visible = false; scene.add(footShadow); footShadow.scale.setScalar(PERSON_K + 0.15);
@@ -658,6 +662,31 @@ export function initBars(ctx) {
   const foot = { on: false, inside: null, x: 0, y: 0, angle: 0, booze: 0, walked: 0, phase: 0, anim: 0, soberTold: false, uiT: 0 };
   const footKeys = { ShiftLeft: 1, ShiftRight: 1, KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1 };
   const keys = Object.create(null);
+  const visits=entrances(M),rooms=new Map();
+  let exploring=false,ix=0,iz=17,heading=0;
+  function exploreBar(enabled){
+    exploring=enabled;ix=0;iz=17;heading=0;
+    playerFig.visible=!enabled;
+    roomHint.textContent="WASD · visita il locale   /   N · torna al banco   /   E · esci";
+    roomHint.classList.toggle("hidden",!enabled);
+    for(const k in keys)keys[k]=false;
+  }
+  const roomHint=document.createElement("div");
+  roomHint.className="foot-hint hidden";document.getElementById("app").append(roomHint);
+  function visit(){
+    if(window.taxi3d?.quality!=="extreme")return;
+    return visits.find(v=>Math.hypot(v.x-foot.x,v.y-foot.y)<(v.street?48:38));
+  }
+  function enterRoom(v){
+    if(!rooms.has(v.type))rooms.set(v.type,room(v));
+    const r=rooms.get(v.type);
+    r.reset(v.name);
+    foot.inside={id:"room:"+v.type,name:v.name,room:r,door:{x:foot.x,y:foot.y},ry:0};
+    barScene.add(r.group);playerFig.visible=false;hidePrompt();
+    roomHint.textContent=v.name+"   ·   WASD cammina   ·   F cambia schermo   ·   E esci";
+    document.documentElement.classList.add("inside-bar");
+    for(const k in keys)keys[k]=false;
+  }
   const footCamPos = new THREE.Vector3(), footCamGoal = new THREE.Vector3(), footRay = new THREE.Raycaster();
   let footCamYaw = 0, footCamReady = false, footRayT = 0, footRayLen = 0;
   // Camera libera: trascina con il mouse per guardarti intorno.
@@ -790,10 +819,13 @@ export function initBars(ctx) {
     barUiEls.msg.textContent = (paid ? "Pagato € " + Math.ceil(item.price) : "Offerto dagli amici") + " · " + item.label + (item.alc > 0 ? " · +" + Math.round(item.alc * 100) + "% brillo" : " · analcolico, resta sobrio");
     const inter = interiorCache.get(bar.id);
     if (inter) {
-      inter.userData.toast = 1.4;
+      inter.userData.toast = 2.8;
       const colors = { vino: "#7a1f2b", grappa: "#e9e2cf", spritz: "#ff8a2a", birra: "#e0a53a", caffe: "#efe6da", bibita: "#ffb347" };
       const col = colors[item.id] || "#d9a154";
-      const gl = new THREE.Mesh(drinkGlassGeo, servingMat(col));
+      const food=!colors[item.id]&&!item.alc;
+      const gl = new THREE.Mesh(food?snackGeo:drinkGlassGeo, servingMat(col));
+      inter.userData.order={gl,food};
+      T.audio.mix?.tone(1570,1260,.28,.05,.22,.52,T.audio.mix.buses.fx);
       const k = inter.userData.served++;
       gl.position.set(-16.5 + (k % 9) * 1.5, 11.73, 0.35); gl.scale.setScalar(0.8);
       inter.add(gl);
@@ -807,9 +839,24 @@ export function initBars(ctx) {
     const ud = inter.userData;
     for (const sp of ud.spin) sp.rotation.y += dt * 0.9;
     if (ud.toast > 0) ud.toast = Math.max(0, ud.toast - dt * 1.1);
-    const toast = Math.sin(Math.min(1, ud.toast) * Math.PI);
+    const toast = Math.sin(Math.min(1, ud.toast/1.65) * Math.PI);
+    const mix=T.audio.mix,ultra=["ultra","extreme"].includes(window.taxi3d?.quality);
+    const dance=mix&&mix.bar===bar ? .5+.5*Math.cos((mix.time-mix.beat)*mix.bpm*Math.PI/30):0;
+    playerFig.userData.guard=0;
+    playerFig.userData.sit=ultra?1:0;stool.visible=ultra;
+    playerFig.userData.cheer=toast*1.52;
+    if(ud.order&&ultra){
+      const {gl,food}=ud.order;
+      const pass=THREE.MathUtils.smoothstep(2.8-ud.toast,.1,1.1);
+      const sip=toast**1.5;
+      gl.position.set(-1.5-pass*3.3+1.6*pass*(1-sip),11.9-2.65*pass+1.01*sip,-6+pass*10+sip*3.75);
+      gl.rotation.x=food?0:-.92*sip;
+      if(!ud.toast){gl.visible=false;inter.remove(gl);ud.order=null;}
+    }
     ud.friends.forEach((f, i) => {
       const fig = f.fig, u = fig.userData;
+      u.cheer = toast;
+      u.dance=dance*(i%2 ? .84 : .42);
       fig.rotation.z = Math.sin(t * 1.2 + f.phase) * 0.025;
       fig.position.y = 0.1 + Math.sin(t * 1.5 + i) * 0.1;
       u.arms.forEach((arm, k) => {
@@ -818,6 +865,7 @@ export function initBars(ctx) {
       });
     });
     const tu = ud.tender.userData;
+    tu.greet=ud.toast>1.6 ? .97+.42*Math.sin(ud.toast*17) : 0;
     ud.tender.position.x = -1.5 + Math.sin(t * 0.7) * 1.2;
     tu.arms.forEach((arm, k) => { arm.rotation.z = Math.sin(t * 1.4 + k * 2) * 0.08 + (k === 0 ? Math.max(0, Math.sin(t * 0.6)) * 0.35 : 0); });
     const tipsy = Math.min(1, foot.booze);
@@ -844,6 +892,10 @@ export function initBars(ctx) {
   }
   function updatePrompt() {
     const target = (G.onFoot && !foot.inside && G.state === "playing") ? currentTarget() : null;
+    const v=G.onFoot&&!foot.inside&&G.state==="playing"&&visit();
+    if(v&&(!target||target.type==="taxi")){
+      promptKey="visit";promptEl.className="interact-prompt";promptEl.textContent="N · Entra · "+v.name+(target?"   /   E · Taxi":"");return;
+    }
     if (!target) { if (promptKey) hidePrompt(); return; }
     let key, cls = "interact-prompt", html;
     if (target.type === "tab") {
@@ -944,6 +996,7 @@ export function initBars(ctx) {
     const inter = getInterior(bar);
     barScene.add(inter);
     inter.add(playerFig); playerFig.scale.setScalar(1);
+    inter.add(stool);stool.position.set(-4.8,2.1,9.4);
     playerFig.visible = true;
     playerFig.position.set(-4.8, 0.1, 9.4);
     playerFig.rotation.set(0, Math.PI / 2, 0);
@@ -961,7 +1014,14 @@ export function initBars(ctx) {
 
   function exitBar() {
     if (!foot.inside || G.state !== "playing") return false;
+    if(exploring)exploreBar(false);
     const bar = foot.inside, inter = interiorCache.get(bar.id);
+    if(bar.room){
+      barScene.remove(bar.room.group);roomHint.classList.add("hidden");
+      foot.inside=null;playerFig.visible=true;footCamReady=false;
+      document.documentElement.classList.remove("inside-bar");return true;
+    }
+    playerFig.userData.sit=playerFig.userData.cheer=0;
     if (inter) barScene.remove(inter);
     const dx = Math.sin(bar.ry), dz = Math.cos(bar.ry);
     foot.x = bar.door.x + dx * 6; foot.y = bar.door.y + dz * 6;
@@ -998,6 +1058,8 @@ export function initBars(ctx) {
   }
 
   function cleanupFoot() {
+    if(exploring)exploreBar(false);
+    if(foot.inside?.room){barScene.remove(foot.inside.room.group);roomHint.classList.add("hidden");}
     if (foot.inside) {
       const inter = interiorCache.get(foot.inside.id);
       if (inter) barScene.remove(inter);
@@ -1040,8 +1102,23 @@ export function initBars(ctx) {
       if (G.state !== "playing") return;
       e.preventDefault(); interactKey(); return;
     }
+    if(G.onFoot&&G.state==="playing"){
+      if(foot.inside&&!foot.inside.room&&e.code==="KeyN"&&window.taxi3d?.quality==="extreme"){
+        exploreBar(!exploring);return;
+      }
+      if(exploring){if(footKeys[e.code]){keys[e.code]=true;e.preventDefault();}return;}
+      if(foot.inside?.room){
+        if(e.code==="KeyF")foot.inside.room.switch();
+        if(footKeys[e.code]){keys[e.code]=true;e.preventDefault();}
+        return;
+      }
+      if(!foot.inside&&e.code==="KeyN"&&!tabOpen&&!errands.dialogOpen()){
+        const v=visit();if(v)enterRoom(v);return;
+      }
+    }
     if (e.code === "KeyF") { footPunch(); return; }
     if (!G.onFoot || foot.inside || G.state !== "playing") return;
+    if(e.code==="KeyQ"&&brawlOn&&performance.now()>guardUntil+430)guardUntil=performance.now()+490;
     if (footKeys[e.code]) { keys[e.code] = true; e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { if (footKeys[e.code]) keys[e.code] = false; });
@@ -1067,6 +1144,11 @@ export function initBars(ctx) {
 
   function updateCamera(dt) {
     const t = foot.anim;
+    if(exploring){
+      camera.position.set(ix,13.2,iz);camera.lookAt(ix+20*Math.sin(heading),11,iz-20*Math.cos(heading));
+      camera.fov=71;camera.updateProjectionMatrix();return;
+    }
+    if(foot.inside?.room)return foot.inside.room.camera(camera);
     if (foot.inside) {
       camera.position.set(0.8 + Math.sin(t * 0.22) * 1.6, 18.4 + Math.sin(t * 0.35) * 0.35, 27.2 + Math.cos(t * 0.19) * 0.8);
       camera.fov = 55; camera.updateProjectionMatrix();
@@ -1143,9 +1225,24 @@ export function initBars(ctx) {
       return;
     }
     const playing = G.state === "playing";
+    if(foot.inside?.room){
+      if(playing&&window.taxi3d?.quality!=="extreme"){exitBar();return;}
+      if(playing)foot.inside.room.walk(keys,dt);
+      roomHint.classList.toggle("hidden",!playing);footHint.classList.add("hidden");return;
+    }
     if (foot.inside) {
       updateInterior(dt, t);
-      barUi.classList.toggle("hidden", !playing);
+      if(exploring&&window.taxi3d?.quality!=="extreme")exploreBar(false);
+      if(exploring){
+        roomHint.classList.toggle("hidden",!playing);
+        if(playing){
+          heading+=2*dt*((keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0));
+          const d=15*dt*((keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0));
+          const a=clamp(ix+d*Math.sin(heading),-27,27),b=clamp(iz-d*Math.cos(heading),3,24);
+          if(b>9||Math.abs(a)>21){ix=a;iz=b;}
+        }
+      }
+      barUi.classList.toggle("hidden", !playing||exploring);
       footHint.classList.add("hidden");
       hidePrompt();
       foot.uiT -= dt;
@@ -1214,6 +1311,8 @@ export function initBars(ctx) {
     animateFoot(playerFig, walking, t);
     playerFig.position.set(foot.x, 0.06 + (walking ? Math.abs(Math.sin(foot.phase)) * 0.5 : 0.05 + Math.sin(t * 1.4) * 0.05), foot.y);
     playerFig.rotation.set(0, -foot.angle, Math.sin(t * 2.0) * 0.055 * tipsy);
+    playerFig.userData.guard=performance.now()<guardUntil?1:0;
+    playerFig.rotation.x=tipsy*(.13*Math.sin(foot.phase)+.29*Math.pow(Math.max(0,Math.sin(t*1.43)),12));
     footShadow.position.set(foot.x, 0.28, foot.y);
   }
 
@@ -1338,6 +1437,7 @@ export function initBars(ctx) {
           b.cd = 1.3; u.punch = 0.5;
           setTimeout(() => {
             if (b.state !== "chase" || !G.onFoot || foot.inside || Math.hypot(foot.x - b.x, foot.y - b.y) > 10) return;
+            if(performance.now()<guardUntil){showToast("Parata!","good");T.audio.thud(.3);return;}
             T.spendCredits(2);
             G.camera.shake = Math.max(G.camera.shake, 6);
             T.audio.thud?.(0.9); T.flash?.("red", 260);

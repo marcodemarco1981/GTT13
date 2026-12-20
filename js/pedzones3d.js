@@ -4,7 +4,7 @@
 // Il rialzo è reso dai gradini lungo il bordo: l'interno resta a quota
 // del suolo, così pedoni e folla non cambiano quota.
 // ============================================================
-export function initPedZones({ THREE, scene }) {
+export function initPedZones({ THREE, scene, terraces=[] }) {
   const group = new THREE.Group(); group.name = "Piazze pedonali rialzate"; scene.add(group);
   const stone = new THREE.MeshStandardMaterial({ color: "#c9bfae", roughness: 0.88 });
   const stoneTop = new THREE.MeshStandardMaterial({ color: "#d6cdbd", roughness: 0.8 });
@@ -88,6 +88,7 @@ export function initPedZones({ THREE, scene }) {
     add(new THREE.CylinderGeometry(0.2, 0.2, 3.2, 6), iron, x + 0.01, 1.6, y);
     for (let i = 0; i < 3; i++) {
       const a = yaw + i * 2.1 + k, cx = x + Math.cos(a) * 3.2, cz = y + Math.sin(a) * 3.2;
+      if(i===0 || (i===1 && k>2))terraces.push({x:cx,z:cz,y:2.25,yaw:Math.PI-a});
       add(new THREE.BoxGeometry(1.7, 0.25, 1.7), iron, cx, 2.1, cz);
       add(new THREE.BoxGeometry(1.7, 1.9, 0.2), iron, cx + Math.cos(a) * 0.8, 3.1, cz + Math.sin(a) * 0.8);
     }
