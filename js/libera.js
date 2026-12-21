@@ -1,6 +1,6 @@
 import {driveCar,PARKED_MODELS} from "./cars3d.js?v=20";
 import {backpack} from "./zaino.js?v=1";
-import {filmSet} from "./set3d.js?v=1";
+import {filmSet} from "./set3d.js?v=2";
 
 // Solo la sessione corrente: nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseBike,spawnPedFigure,active,reset,refresh}){
@@ -79,7 +79,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
   function interact(){
     const s=state;
     if(s.stage===0&&dist(foot,dealer)<24){
-      s.stage=1;T.toast("Nico: «Giriamo allo Studio 06, in Largo del Teatro. Lanciarazzi di scena: 20 €. Ci stai?»","info",6000);
+      s.stage=1;T.toast("Nico: «Giriamo da MAMM Ciclofocacceria, in Largo del Teatro. Lanciarazzi di scena: 20 €. Ci stai?»","info",6000);
     }else if(s.stage===1&&dist(foot,dealer)<24){
       if(s.cash<20)return T.toast("Fondi insufficienti · Y per una consegna","bad");
       s.cash-=20;s.stage=2;s.equipped=5;s.light=false;T.toast("Inventario · lanciarazzi di scena ×1","info");
@@ -149,10 +149,10 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
     ring.visible=true;ring.position.set(target.x,1.3,target.y);
     const d=Math.round(dist(who,target)),angle=Math.atan2(target.y-who.y,target.x-who.x)-who.angle;
     const arrow="↑↗→↘↓↙←↖"[(Math.round(angle*4/Math.PI)+8)%8];
-    const goal=s.parcel?"Matteotti · Y consegna": ["Nico in Piazza Libertà · X parla / Y consegna","X compra · 20 €","Studio 06 · Largo del Teatro · X da 17–84","Riprese","Nico · X riscuoti","Y nuova consegna"][s.stage];
+    const goal=s.parcel?"Matteotti · Y consegna": ["Nico in Piazza Libertà · X parla / Y consegna","X compra · 20 €","MAMM Ciclofocacceria · Largo del Teatro · X da 17–84","Riprese","Nico · X riscuoti","Y nuova consegna"][s.stage];
     const action=G.onFoot?`${nearest()?"G ruba":"G vicino a un mezzo"} · T torna al taxi`:s.ride?"E lascia il mezzo":"E scendi";
     hud.hidden=false;
-    const mobileGoal=s.parcel?"Matteotti · CONSEGNA":["Nico · Piazza Libertà","AZIONE · Compra per 20 €","Studio 06 · Largo del Teatro · AZIONE da 17–84","Riprese","Nico · AZIONE per riscuotere","Nico · Nuova consegna"][s.stage];
+    const mobileGoal=s.parcel?"Matteotti · CONSEGNA":["Nico · Piazza Libertà","AZIONE · Compra per 20 €","MAMM Ciclofocacceria · Largo del Teatro · AZIONE da 17–84","Riprese","Nico · AZIONE per riscuotere","Nico · Nuova consegna"][s.stage];
     const text=window.TAXI_TOUCH
       ?`${s.cash} € · ${mobileGoal} ${arrow} ${d}`
       :`${s.cash} € · ${goal} ${arrow} ${d} · ${action}`;

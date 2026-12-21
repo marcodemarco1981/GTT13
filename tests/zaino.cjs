@@ -56,7 +56,7 @@ const path=require("node:path");
       await foot(9162,6812);await key("x");
       await page.waitForFunction(()=>TaxiGame.run.free.stage===5);
       await foot(11112,5884);
-      await page.waitForFunction(()=>taxi3d.scene.getObjectByName("Set 06").visible);
+      await page.waitForFunction(()=>taxi3d.scene.getObjectByName("MAMM Ciclofocacceria").visible);
       assert.ok(await page.evaluate(()=>taxi3d.scene.getObjectByName("Facciata danneggiata").children.some(c=>c.visible&&c.isPointLight&&c.intensity>0)));
       assert.deepEqual(errors,[]);
       console.log(mobile?"Touch":"Desktop","ruota, equipaggiamento, uso, annullamento, set persistente OK");

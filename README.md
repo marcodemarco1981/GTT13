@@ -122,7 +122,7 @@ in unità di gioco.
 - `G` a piedi: prendi la bici arancione o un’auto parcheggiata. I passanti si spostano e
   intervengono i vigili. `E` lascia il mezzo; `T` a piedi ti riporta al taxi.
 - `X` vicino a Nico: parla, poi premi di nuovo per spendere 20 € e ottenere un lanciarazzi
-  di scena. Raggiungi il set cinematografico fittizio **Studio 06** in
+  di scena. Raggiungi il set cinematografico **MAMM Ciclofocacceria** in
   **Largo del Teatro**, scendi e premi
   `X` a 17–84 unità dal centro. Torna da Nico e premi `X` per riscuotere.
 - `Y` vicino a Nico: ritira la pellicola. Premi `Y` a piedi presso il punto di consegna
@@ -136,7 +136,7 @@ Le mani libere danno un pugno, la torcia si accende e si spegne, la fotocamera
 salva un PNG senza interfaccia. Il kit monouso ripristina il passo normale
 dopo una ferita in rissa. Pellicola e lanciarazzi si ottengono da Nico.
 
-Lo scoppio lascia la facciata dello Studio 06 danneggiata, con macerie, fumo
+Lo scoppio lascia la facciata del set danneggiata, con macerie, fumo
 e focolai, fino alla fine della sessione. In pausa si può disattivare la
 vibrazione della telecamera. Il gioco rispetta anche «Riduci movimento».
 Test desktop e touch: `node tests/zaino.cjs` (Chrome e Playwright).
@@ -1003,8 +1003,10 @@ python3 tools/osm/bake_map.py
 
 - **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).
 
-- **Attività libere**: lo Studio 06 in Largo del Teatro è un set di fantasia. La consegna della pellicola rimane in Piazza Matteotti.
+- **Attività libere**: la scena di MAMM Ciclofocacceria in Largo del Teatro è di fantasia. La consegna della pellicola rimane in Piazza Matteotti.
 
 - **Altri aggiornamenti di OpenCode (iPhone 3D e sosta), riletti e sincronizzati**: controlli touch per le attività libere, i mezzi, le portiere, la modalità foto e i bar (`js/touch.js`, `css/style.css`, test `tests/iphone.cjs` e `tests/parita.cjs`); strisce di sosta da 48 poligoni OpenStreetMap con `fee` esplicito; ripartenza individuale delle auto in coda con Arcade+; nella musica del menu (`js/menumusic.js`, mio) e in `js/audio.js` correzioni per iOS, dove il volume dell'elemento audio può essere ignorato (il menu si ferma con `pause()` su touch e la radio parte dentro il gesto). Sintassi JS valida e nessun file mancante; non provato da me in browser o su iPhone.
 
-- **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: zaino a sei spicchi con `Q` (`js/zaino.js`), set di fantasia **Studio 06** in Largo del Teatro al posto del locale reale MAMM (`js/set3d.js`, danni alla facciata dopo lo scoppio), tutti i profili 3D con abitacolo e cinema, qualità Extreme e Ultra disponibili su tutti i dispositivi con ritorno ad Auto se la GPU non regge, e test `auto3d`, `profili`, `zaino`. Sintassi JS valida e nessun file mancante; non provato da me in browser.
+- **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: zaino a sei spicchi con `Q` (`js/zaino.js`), set **MAMM Ciclofocacceria** in Largo del Teatro (`js/set3d.js`, danni alla facciata dopo lo scoppio), tutti i profili 3D con abitacolo e cinema, qualità Extreme e Ultra disponibili su tutti i dispositivi con ritorno ad Auto se la GPU non regge, e test `auto3d`, `profili`, `zaino`. Sintassi JS valida e nessun file mancante; non provato da me in browser.
+
+- **Aggiornamento di OpenCode (set del lanciarazzi)**: il nome del set in Largo del Teatro torna a **MAMM Ciclofocacceria** (scena di fantasia in un locale reale) al posto di "Studio 06"; modifiche a `js/libera.js`, `js/set3d.js`, `index.html`, `sw.js`, `tests/zaino.cjs`. Sintassi JS valida.

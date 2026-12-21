@@ -1,7 +1,7 @@
 // Facciata scenografica indipendente dalla città: prima e dopo le riprese.
 export function filmSet(T,scene,site,fx,audio){
   const mobile=!!window.TAXI_TOUCH,root=new T.Group(),whole=new T.Group(),ruin=new T.Group();
-  root.name="Set 06";ruin.name="Facciata danneggiata";
+  root.name="MAMM Ciclofocacceria";ruin.name="Facciata danneggiata";
   root.position.set(site.x,0,site.y);root.rotation.y=2.03;
   root.add(whole,ruin);scene.add(root);
   let seed=3801;
@@ -44,7 +44,8 @@ export function filmSet(T,scene,site,fx,audio){
       c.fillStyle="#faf1d5";c.fillRect(x-18,y+209,136,12);
     }
     c.fillStyle="#18333c";c.fillRect(252,351,520,93);
-    c.fillStyle="#ffe7a4";c.font="900 59px system-ui";c.textAlign="center";c.fillText("STUDIO   06",512,420);
+    c.fillStyle="#ffe7a4";c.font="900 52px system-ui";c.textAlign="center";c.fillText("MAMM",512,397);
+    c.font="700 35px system-ui";c.fillText("Ciclofocacceria",512,434);
     if(broken){
       for(let i=0;i<150;i++){
         const x=502+(rand()-.5)*410,y=rand()*638;
