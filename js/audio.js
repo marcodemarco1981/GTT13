@@ -362,6 +362,7 @@
       this.stationName=list[this.station][1];
       const base = this.baseTheme; this.musicTheme = null;
       this.startMusic(base);
+      this._syncFile(); // Start inside the tap/key gesture, including Safari on iOS.
       return list[this.station][1];
     }
     // Fuori dall'auto la radio si sente da lontano.

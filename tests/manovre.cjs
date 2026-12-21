@@ -7,7 +7,7 @@ const assert=require("node:assert/strict");
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     page.on("console",m=>{if(/Shader Error|GL_INVALID/.test(m.text()))errors.push(m.text());});
-    await page.goto((process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=extreme");
+    await page.goto((process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q="+(process.env.GTT_TOUCH?"low&touch=1":"extreme"));
     await page.waitForFunction(()=>window.taxi3d?.taxi.userData.tint);
     await page.click("#btn-play");
     await page.waitForFunction(()=>TaxiGame._debug.G.traffic.some(c=>c.bay));

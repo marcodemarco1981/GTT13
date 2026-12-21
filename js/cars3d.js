@@ -6,7 +6,7 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { detailTaxi } from "./autoUltra.js?v=9";
+import { detailTaxi } from "./autoUltra.js?v=10";
 import { fleetFrame, measureCar } from "./flottaUltra.js?v=5";
 
 const MOBILE = !!window.TAXI_TOUCH;
@@ -54,18 +54,26 @@ movingMaterial.onBeforeCompile=shader=>{
       roughnessFactor=.16;totalEmissiveRadiance+=diffuseColor.rgb*(.25+uCarLights*.65);
     }`);
 };
+const parkedLow=carMaterial.clone();
+parkedLow.defines={...carMaterial.defines,GTT_PARKED:1};
 export function renderFleet(scene,camera,dt,parked=[]) {
   for(const v of vehicles){
     if(!v.lod||!v.group.visible)continue;
     const stopped=!!v.group.userData.parked;
     if(stopped===!!v.stopped)continue;
     v.stopped=stopped;
-    for(const level of v.lod.levels)level.object.material=stopped?parkedMaterial(v.car):v.running;
+    for(const level of v.lod.levels){
+      const low=level.object.geometry===v.car.low;
+      level.object.material=low?(stopped?parkedLow:carMaterial):(stopped?parkedMaterial(v.car):v.running);
+    }
   }
   if(!MOBILE)fleetFrame(scene,camera,dt,ultra,vehicles,parked);
 }
 function track(group,geometry,name,mesh,lod,car,running){
-  if(MOBILE)return;
+  if(MOBILE){
+    if(lod)vehicles.push({group,lod,car,running});
+    return;
+  }
   vehicles.push({group,fit:measureCar(geometry,name),mesh,lod,car,running,angle:0,speed:0,stop:0,last:null});
   if(mesh && ultra)mesh.material=movingMaterial;
   if(lod && ultra)lod.levels[1].distance=205;
@@ -131,8 +139,9 @@ function trafficFinish(material, length) {
 }
 export function setCarQuality(enabled) {
   ultra = enabled;
-  if (enabled && makeDetails && !details) details = makeDetails();
-  details?.enable(enabled);
+  // Only the player's taxi needs working panels on touch devices.
+  if ((enabled||MOBILE) && makeDetails && !details) details = makeDetails();
+  details?.enable(enabled||MOBILE);
   for(const v of vehicles){
     if(v.mesh)v.mesh.material=enabled?movingMaterial:carMaterial;
     if(v.lod)v.lod.levels[1].distance=enabled?205:150;

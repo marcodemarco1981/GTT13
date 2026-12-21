@@ -6,7 +6,7 @@ const assert=require("node:assert/strict");
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
-    await page.goto((process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=extreme");
+    await page.goto((process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q="+(process.env.GTT_TOUCH?"low&touch=1":"extreme"));
     await page.waitForFunction(()=>window.taxi3d?.taxi.userData.tint);
     await page.click("#btn-play");
     await page.waitForFunction(()=>window.bus=TaxiGame._debug.G.traffic.find(c=>c.routeBus));
@@ -51,11 +51,18 @@ const assert=require("node:assert/strict");
       return values;
     });
     assert.ok(light.every((x,i)=>!i||x>light[i-1]));
-    await page.evaluate(()=>taxi3d.setQuality("ultra"));
-    await page.waitForFunction(()=>!GttMobility.walks.size);
-    await page.evaluate(()=>taxi3d.setQuality("extreme"));
+    if(process.env.GTT_TOUCH){
+      for(const q of ["medium","low"]){
+        await page.evaluate(name=>taxi3d.setQuality(name),q);
+        assert.ok(await page.evaluate(name=>taxi3d.quality===name&&GttMobility.walks.size&&GttMobility.stops.size,q));
+      }
+    }else{
+      await page.evaluate(()=>taxi3d.setQuality("ultra"));
+      await page.waitForFunction(()=>!GttMobility.walks.size);
+      await page.evaluate(()=>taxi3d.setQuality("extreme"));
+    }
     await page.waitForFunction(()=>GttMobility.walks.size&&GttMobility.stops.size);
     assert.deepEqual(errors,[]);
-    console.log("Fermata e ripartenza",stop,"lampioni",light,"Ultra → Extreme OK");
+    console.log("Fermata e ripartenza",stop,"lampioni",light,process.env.GTT_TOUCH?"Touch OK":"Ultra → Extreme OK");
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

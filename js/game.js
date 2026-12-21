@@ -187,7 +187,7 @@
 
   function selectLivery(id) {
     const l = LIVERIES.find(l => l.id === id);
-    const garage=G.state==="playing"&&G.onFoot&&window.taxi3d?.quality==="extreme"&&
+    const garage=G.state==="playing"&&G.onFoot&&window.GttArcade.cityEnabled()&&
       window.taxi3d.bars.foot.inside?.id==="room:garage";
     if (!l || (G.state !== "menu"&&!garage)) return false;
     if (!save.liveries.includes(id)) {
@@ -300,7 +300,7 @@
     if(!p.pull)p.pull=Math.sin(p.angle)*(x-p.x)-Math.cos(p.angle)*(y-p.y)>0?1:-1;
   }
   function taxiImpact(x,y,speed){
-    if(window.taxi3d?.quality!=="extreme"||G.run?.free?.ride)return;
+    if(!window.GttArcade.cityEnabled()||G.run?.free?.ride)return;
     bodyImpact(G.player,x,y,clamp((speed-45)/480,.02,.28));
   }
   function carCrash(info) {
@@ -310,7 +310,7 @@
     const add = clamp((impact - 30) / 320, 0.02, 0.3);
     const before = p.dmg || 0;
     bodyImpact(p,info.x,info.y,add);
-    if(window.taxi3d?.quality==="extreme"&&!G.run?.free?.ride){
+    if(window.GttArcade.cityEnabled()&&!G.run?.free?.ride){
       damageCar(add*35);
       G.dmgCd=.4; // la successiva separazione dei veicoli è lo stesso urto
     }
@@ -924,10 +924,10 @@
     if (call.story) hooks.story.picked(call);
     for (const r of G.rivals) if (r.state === "wait" || r.state === "drive") { r.state = "giveup"; r.giveT = 0.8 + Math.random() * 0.6; }
     const radar=(save.upgrades.radar||0)>0;
-    if (radar||window.taxi3d?.quality==="extreme") {
+    if (radar||window.GttArcade.cityEnabled()) {
       const end=call.stops?.[call.stops.length - 1] || call.dest;
       const event=G.cityEvent;
-      if(window.taxi3d?.quality==="extreme"&&event&&run.eventPhase!==event.phase&&
+      if(window.GttArcade.cityEnabled()&&event&&run.eventPhase!==event.phase&&
           event.loc!==call.pickup&&Math.hypot(event.loc.x-end.x,event.loc.y-end.y)>160&&
           M.routeTo(end.x,end.y,event.loc.node)){
         run.nextPickup=event.loc;run.eventPhase=event.phase;
@@ -1412,11 +1412,11 @@
     return false;
   }
   function spawnTraffic(target) {
-    if(window.taxi3d?.quality==="extreme"&&G.traffic.length<target&&!G.traffic.some(c=>c.routeBus)){
+    if(window.GttArcade.cityEnabled()&&G.traffic.length<target&&!G.traffic.some(c=>c.routeBus)){
       const bus=window.GttMobility.serviceOrigin(G,pointAtRoad);
       if(bus)G.traffic.push(bus);
     }
-    if(window.taxi3d?.quality==="extreme"&&G.traffic.length+2<=target)
+    if(window.GttArcade.cityEnabled()&&G.traffic.length+2<=target)
       window.GttMobility.localTraffic(G,pointAtRoad);
     let guard = 0;
     while (G.traffic.length < target && guard++ < 30) { if (!spawnOneTraffic(false)) break; }
@@ -1424,7 +1424,7 @@
 
   function updateTraffic(dt) {
     const p = G.player, run = G.run;
-    const city=window.taxi3d?.quality==="extreme";
+    const city=window.GttArcade.cityEnabled();
     if(city)window.GttMobility.rescue(G,dt,pointAtRoad);
     else G.rescue=null;
     G.trafficSpawnT -= dt;
@@ -1446,7 +1446,7 @@
       if(!c.localCar)c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
       if(markedLane)window.GttMobility.plan(G,c);
       const oldLat=c.lat;
-      const bus=["ultra","extreme"].includes(window.taxi3d?.quality)&&window.taxi3d.trafficType(c)==="bus";
+      const bus=(city||window.taxi3d?.quality==="ultra")&&window.taxi3d.trafficType(c)==="bus";
       if(bus&&c.cityService!==city){
         c.cityService=city;c.stopIn=null;c.platform=null;c.departure=0;
       }
@@ -1492,7 +1492,7 @@
         if (vn < 0) { p.vx -= vn * nx * 1.15; p.vy -= vn * ny * 1.15; }
         if (rel > 55 && run.collideCd <= 0) {
           taxiImpact((p.x+c.x)/2,(p.y+c.y)/2,rel);
-          if(window.taxi3d?.quality==="extreme"){
+          if(window.GttArcade.cityEnabled()){
             const a=Math.atan2(ny,nx)-c.angle;
             c.dent={forward:Math.cos(a),side:Math.sin(a),depth:Math.min(1.55,(c.dent?.depth||0)+rel/135)};
           }
@@ -1575,9 +1575,9 @@
   // ---------------- pedoni (decorativi) ----------------
   function updatePeds(dt) {
     const p = G.player;
-    const city=window.taxi3d?.quality==="extreme";
+    const city=window.GttArcade.cityEnabled();
     G.pedSpawnT -= dt;
-    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 36 : G.nightTint ? 28 : 20) * (window.TAXI_TOUCH ? 0.5 : 1)) {
+    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 36 : G.nightTint ? 28 : 20)) {
       G.pedSpawnT = 0.35;
       const crossings=city&&window.GttMobility.walks.size?[...window.GttMobility.walks]:null;
       for (let tries = 0; tries < 14; tries++) {
@@ -1655,7 +1655,7 @@
   const BIKE_R = 5.6;
   function updateBikes(dt) {
     const p = G.player, run = G.run;
-    const maxBikes = (G.nightTint ? 7 : 14) * (window.TAXI_TOUCH ? 0.5 : 1) * (cityBusy(p.x, p.y) ? 1.4 : 1);
+    const maxBikes = (G.nightTint ? 7 : 14) * (cityBusy(p.x, p.y) ? 1.4 : 1);
     G.bikeSpawnT -= dt;
     if (G.bikeSpawnT <= 0 && G.bikes.length < maxBikes) {
       G.bikeSpawnT = G.bikes.length < maxBikes * 0.5 ? 0.12 : 0.8;

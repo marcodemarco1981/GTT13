@@ -5,9 +5,9 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=8";
-import { dressPerson, PERSON_K } from "./models3d.js?v=31";
-import { initCrowd } from "./crowd3d.js?v=10";
+import { entrances,room } from "./interni.js?v=9";
+import { dressPerson, PERSON_K } from "./models3d.js?v=32";
+import { initCrowd } from "./crowd3d.js?v=11";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
@@ -665,7 +665,7 @@ export function initBars(ctx) {
   const visits=entrances(M),rooms=new Map();
   function stalls(){
     const f=window.TaxiPedFurniture?.fountain;
-    return f&&window.taxi3d?.quality==="extreme"&&window.taxi3d.marketOpen&&
+    return f&&window.GttArcade.cityEnabled()&&window.taxi3d.marketOpen&&
       Math.abs(foot.x-f.x)<36&&Math.abs(foot.y-f.y-22)<19;
   }
   function products(type){
@@ -714,7 +714,7 @@ export function initBars(ctx) {
   roomHint.style.cssText="width:max-content;max-width:90%;white-space:normal;text-align:center;line-height:1.55";
   roomHint.className="foot-hint hidden";document.getElementById("app").append(roomHint);
   function visit(){
-    if(window.taxi3d?.quality!=="extreme")return;
+    if(!window.GttArcade.cityEnabled())return;
     return visits.find(v=>Math.hypot(v.x-foot.x,v.y-foot.y)<(v.street?48:38));
   }
   function enterRoom(v){
@@ -789,6 +789,12 @@ export function initBars(ctx) {
     collection: barUi.querySelector(".bar-collection-list"), collFoot: barUi.querySelector(".bar-collection-foot"),
   };
   barUiEls.exit.addEventListener("click", () => { if (G.state === "playing" && foot.inside) exitBar(); });
+  if(window.TAXI_TOUCH){
+    const visitButton=document.createElement("button");
+    visitButton.className="btn btn-small bar-exit";visitButton.textContent="ESPLORA";
+    visitButton.onclick=()=>{if(G.state==="playing"&&foot.inside&&!foot.inside.room)exploreBar(true);};
+    barUiEls.exit.before(visitButton);
+  }
 
   function renderBarMenu(bar) {
     barUiEls.name.textContent = bar.name;
@@ -1156,7 +1162,7 @@ export function initBars(ctx) {
           return;
         }
       }
-      if(foot.inside&&!foot.inside.room&&e.code==="KeyN"&&window.taxi3d?.quality==="extreme"){
+      if(foot.inside&&!foot.inside.room&&e.code==="KeyN"&&window.GttArcade.cityEnabled()){
         exploreBar(!exploring);return;
       }
       if(exploring){if(footKeys[e.code]){keys[e.code]=true;e.preventDefault();}return;}
@@ -1279,13 +1285,13 @@ export function initBars(ctx) {
     }
     const playing = G.state === "playing";
     if(foot.inside?.room){
-      if(playing&&window.taxi3d?.quality!=="extreme"){exitBar();return;}
+      if(playing&&!window.GttArcade.cityEnabled()){exitBar();return;}
       if(playing)foot.inside.room.walk(keys,dt);
       roomHint.classList.toggle("hidden",!playing);footHint.classList.add("hidden");return;
     }
     if (foot.inside) {
       updateInterior(dt, t);
-      if(exploring&&window.taxi3d?.quality!=="extreme")exploreBar(false);
+      if(exploring&&!window.GttArcade.cityEnabled())exploreBar(false);
       if(exploring){
         roomHint.classList.toggle("hidden",!playing);
         if(playing){
@@ -1319,7 +1325,7 @@ export function initBars(ctx) {
         nx = clamp(nx, M.X0 + 30, M.X1 - 30); nz = clamp(nz, M.Y0 + 30, M.Y1 - 30);
         for (let it = 0; it < 3; it++) {
           let pushed = false;
-          const bh = M.collideBuildings(nx,nz,2,window.taxi3d?.quality==="extreme"?ctx.arcades:null);
+          const bh = M.collideBuildings(nx,nz,2,window.GttArcade.cityEnabled()?ctx.arcades:null);
           if (bh) { nx += bh.nx * bh.push; nz += bh.ny * bh.push; pushed = true; }
           const bb = barBlocked(nx, nz, 2.0);
           if (bb) { nx += bb.nx * bb.push; nz += bb.ny * bb.push; pushed = true; }
@@ -1532,6 +1538,11 @@ export function initBars(ctx) {
   T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a);
 
   return {
+    get exploring(){return exploring;},
+    touchActions(){
+      const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
+      return {entry:!foot.inside&&visit()?.name,guard:brawlOn,items:products(type).map(p=>p.label)};
+    },
     crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };

@@ -9,6 +9,26 @@ for(const hz of [30,60,120]){
   m.reset();m.walks.add(road);
   const g={player:{x:700,y:0,speed:0,angle:0},peds:[],bikes:[],traffic:[],roadState:{slippery:0}};
   const point=(_,s)=>({x:s,y:0});
+  {
+    const first={x:0,y:0,angle:0,speed:45,color:1};
+    const second={...first,x:-48,color:3};
+    const line={...g,player:{x:60,y:0,speed:0,angle:0},traffic:[second,first]};
+    const advance=()=>{
+      for(const car of line.traffic){
+        car.speed=GttArcade.trafficSpeed(line,car,45,dt);
+        car.x+=car.speed*dt;
+      }
+      assert.ok(first.x-second.x>=16.99&&line.player.x-first.x>=16.99);
+    };
+    for(let i=0;i<hz*8;i++)advance();
+    assert.equal(first.speed,0);assert.equal(second.speed,0);
+    line.player.y=20;
+    for(let i=0;i<hz*.6;i++)advance();
+    assert.ok(first.speed>0&&second.speed===0);
+    line.player.x=700;
+    for(let i=0;i<hz*2;i++)advance();
+    assert.ok(second.speed>0);
+  }
   for(const dir of [-1,1]){
     m.shelter(road,200,dir,16);
     const b={road,dir,s:200-dir*140};

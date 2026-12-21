@@ -172,7 +172,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   let t = 0, checkT = 0;
   function update(dt) {
     t += dt; checkT -= dt;
-    const extreme=window.taxi3d?.quality==="extreme";
+    const extreme=window.GttArcade.cityEnabled();
     const hour=extreme?window.taxi3d.hour:null;
     const night=hour==null?!!G.nightTint:hour<6||hour>=18;
     if (checkT <= 0) {

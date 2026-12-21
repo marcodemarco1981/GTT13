@@ -29,8 +29,60 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let filter=0,aperture=1,savedTime;
   const controls={windowOpen:false,hood:false,trunk:false,wash:0,doors:false};
+  // On phones allocate one colour/depth pair only while using photo effects.
+  let preview;
+  function drawPhoto(){
+    if(!window.TAXI_TOUCH||!photo||(!filter&&!aperture))return false;
+    if(!preview){
+      const target=new T.WebGLRenderTarget(1,1);
+      target.depthTexture=new T.DepthTexture(1,1);
+      const uniforms={pic:{value:target.texture},depthMap:{value:target.depthTexture},
+        film:{value:0},focus:{value:0},stepUV:{value:new T.Vector2()}};
+      const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
+        vertexShader:`varying vec2 coord;
+          void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+        fragmentShader:`varying vec2 coord;
+          uniform sampler2D pic,depthMap;
+          uniform float film,focus;
+          uniform vec2 stepUV;
+          void main(){
+            float z=texture2D(depthMap,coord).r;
+            float d=1080./(1800.-z*1799.4);
+            vec2 offset=stepUV*clamp(abs(d-focus)/max(d,1.)-.28,0.,1.);
+            vec3 col=texture2D(pic,coord).rgb;
+            for(int i=0;i<8;i++){
+              float a=float(i)*.785398;
+              col+=texture2D(pic,coord+offset*vec2(cos(a),sin(a))).rgb;
+            }
+            col/=9.;
+            float y=dot(col,vec3(.2126,.7152,.0722));
+            if(film==1.)col=vec3(y);
+            if(film==2.)col=mix(col,vec3(1.23,1.,.76)*y,.64);
+            if(film==3.)col=vec3(.85,1.02,1.15)*col+vec3(.02,.031,.045);
+            gl_FragColor=vec4(col,1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`});
+      const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);
+      quad.frustumCulled=false;
+      preview={target,uniforms,quad};
+    }
+    const {target,uniforms,quad}=preview;
+    const {width,height}=renderer.domElement;
+    target.setSize(width,height);
+    uniforms.film.value=filter;uniforms.focus.value=distance;
+    uniforms.stepUV.value.set(3*aperture/width,3*aperture/height);
+    const prev=renderer.getRenderTarget();
+    try{renderer.setRenderTarget(target);renderer.render(scene,camera);}
+    finally{renderer.setRenderTarget(prev);}
+    renderer.render(quad,camera);
+    return true;
+  }
   let run;
   function exit(){
+    if(preview){
+      preview.target.dispose();preview.quad.geometry.dispose();preview.quad.material.dispose();preview=null;
+    }
     photo=save=false;app.classList.remove("gtt-photo");resetCamera();
     if(savedTime!==undefined){window.taxi3d.restoreTime(savedTime);savedTime=undefined;}
     if(G.state==="paused")game.resumeGame();
@@ -38,8 +90,10 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
   addEventListener("keydown",e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
     if(photo){
+      if(e.code==="Equal")distance=Math.max(15,distance-5);
+      if(e.code==="Minus")distance=Math.min(106,distance+5);
       e.preventDefault();e.stopImmediatePropagation();
-      if(isExtreme()&&!e.repeat){
+      if(window.GttArcade.cityEnabled()&&!e.repeat){
         if(e.code==="KeyF")filter=(filter+1)%4;
         if(e.code==="KeyA")aperture=(aperture+1)%4;
         if(e.code==="KeyT"){
@@ -55,8 +109,8 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
       else if(e.code==="ArrowDown")alt=Math.max(-.04,alt-.05);
       return;
     }
-    if(e.repeat||(!isExtreme()&&window.taxi3d?.quality!=="ultra")||G.onFoot||G.state!=="playing"||G.modal)return;
-    const part={KeyV:"windowOpen",KeyB:"trunk",KeyH:"hood",KeyU:isExtreme()?"doors":null}[e.code];
+    if(e.repeat||(!window.GttArcade.cityEnabled()&&window.taxi3d?.quality!=="ultra")||G.onFoot||G.state!=="playing"||G.modal||G.run?.free?.ride)return;
+    const part={KeyV:"windowOpen",KeyB:"trunk",KeyH:"hood",KeyU:window.GttArcade.cityEnabled()?"doors":null}[e.code];
     if(part){
       if(part!=="windowOpen"&&G.player.speed>3){game.toast("Ferma il taxi per aprire il vano.","info");return;}
       controls[part]=!controls[part];
@@ -170,7 +224,7 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
     if(run!==G.run){run=G.run;Object.assign(controls,{windowOpen:false,hood:false,trunk:false,wash:0,doors:false});}
     if(G.state==="playing"){
       if(p.speed>5) {controls.hood=controls.trunk=false;controls.wash=0;}
-      if(p.speed>3||!isExtreme()||!enabled)controls.doors=false;
+      if(p.speed>3||!window.GttArcade.cityEnabled()||!enabled)controls.doors=false;
       controls.wash=Math.max(0,controls.wash-dt);
     }
     if(photo&&(!enabled||G.state!=="paused"))exit();
@@ -180,11 +234,11 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
     if(!enabled){signal=0;lastCab=false;return;}
     clock+=dt;
     const blink=clock%.74<.38?signal:0;
-    if(clock>=next || (cockpit&&!lastCab)){
+    if((!window.TAXI_TOUCH||cockpit)&&(clock>=next || (cockpit&&!lastCab))){
       if(cockpit&&isExtreme()){
         if(!lastCab)for(const side of [-1,1])rearView(p,y,true,side);
         rearView(p,y,true,[0,-1,1][sideIndex++%3]);next=clock+.036;
-      }else{rearView(p,y,cockpit);next=clock+(cockpit ? .085 : .32);}
+      }else{rearView(p,y,cockpit);next=clock+(window.TAXI_TOUCH?.24:cockpit ? .085 : .32);}
     }
     lastCab=cockpit;
     if(photo){
@@ -212,6 +266,6 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
       setTimeout(()=>URL.revokeObjectURL(a.href),10000);
     });
   }
-  return {frame,capture,get photo(){return photo;},get focus(){return photo?distance:0;},
+  return {frame,capture,drawPhoto,get photo(){return photo;},get focus(){return photo?distance:0;},
     get filter(){return photo?filter:0;},get aperture(){return photo?[0,1,1.8,2.7][aperture]:1;}};
 }

@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=31";
-import {dressCar} from "./cars3d.js?v=18";
+import {dressPerson,PERSON_K} from "./models3d.js?v=32";
+import {dressCar} from "./cars3d.js?v=19";
 import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -216,7 +216,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   }
   const glow=new T.PointLight(0xffc184,0,45,1.8);
   const red=new T.PointLight(0xff2510,0,15,2);
-  root.add(glow,red);
+  const mobile=!!window.TAXI_TOUCH;
+  if(!mobile)root.add(glow,red);
   const signs=document.createElement("canvas");signs.width=1024;signs.height=512;
   const ctx=signs.getContext("2d");
   const labels=batch(root,new T.PlaneGeometry(),32,new T.MeshStandardMaterial({roughness:.62}));
@@ -273,7 +274,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     const dist=a=>(a.x-x)**2+(a.z-z)**2;
     fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts.find(a=>!a.alley);
     ctx.fillStyle="#ede4cd";ctx.fillRect(0,0,1024,512);
-    for(const a of fronts.slice(0,52)){
+    for(const a of fronts.slice(0,mobile?8:52)){
       const yaw=a.yaw+(a.side<0?Math.PI:0),cs=Math.cos(yaw),sn=Math.sin(yaw);
       const part=(m,col,u,y,v,w,h,d)=>put(m,col,a.x+u*cs+v*sn,y,a.z-u*sn+v*cs,w,h,d,yaw);
       const w=a.sw,seed=Math.abs(a.seed);
@@ -446,7 +447,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     red.position.set(p.x-11.6*Math.cos(p.angle),1.65+hill(p.x,p.y)+(p.lift||0),p.y-11.6*Math.sin(p.angle));
     red.intensity=T.MathUtils.damp(red.intensity,(night||rain>.15)&&!G.onFoot&&!G.run?.free?.ride?3+24*(p.brakeP||0):0,23,dt);
     spray.count=wardrobe.count=0;
-    flakes.count=[820,0,940,2400][season];flakes.visible=flakes.count>0;
+    flakes.count=mobile?[100,0,110,280][season]:[820,0,940,2400][season];flakes.visible=flakes.count>0;
     fall.uniforms.origin.value.set(x,hill(x,z),z);
     fall.uniforms.clock.value=t;fall.uniforms.radius.value=season===2?1.7:1;
     fall.uniforms.tint.value.set([0xffd6e7,0xffffff,0xdf882d,0xe3edf7][season]);
@@ -455,7 +456,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       if(!(car.speed>19)||Math.hypot(car.x-x,car.y-z)>130||car===p&&(cockpit||G.onFoot))continue;
       const sn=Math.sin(car.angle),cs=Math.cos(car.angle);
       const force=T.MathUtils.smoothstep(car.speed,19,145),dir=car.vf<0?-1:1;
-      for(let i=0;i<32;i++){
+      for(let i=0;i<(mobile?6:32);i++){
         const k=(i*.382+t*2.4)%1,u=(i%4<2?-5:5)-dir*k*car.speed*.13,w=(i%2?1:-1)*(3.16+k*(1+force*2.7));
         const size=(.32+force)*rain*(1-k*k);
         put(spray,night?0x839fb7:0xc0e2f5,car.x+cs*u-sn*w,.46+(car.lift||0)+k*(1-k)*(2+8*force)*rain,car.y+sn*u+cs*w,size,size*2,size,-car.angle,dir*(1.15-k*2));

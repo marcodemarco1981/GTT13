@@ -15,8 +15,10 @@
       if (el.paused) { const p = el.play(); if (p && p.catch) p.catch(() => { unlocked = false; }); }
       el.volume = Math.min(MAX, el.volume + 0.03);
     } else if (!el.paused) {
-      el.volume = Math.max(0, el.volume - 0.06);
-      if (el.volume <= 0.001) el.pause();
+      // iOS may ignore HTMLMediaElement.volume: never rely on a fade to stop.
+      const next = Math.max(0, el.volume - 0.06);
+      el.volume = next;
+      if (next <= 0.001 || el.volume > next + 0.001 || window.TAXI_TOUCH) el.pause();
     }
   }
   window.TaxiMenuMusic = el;

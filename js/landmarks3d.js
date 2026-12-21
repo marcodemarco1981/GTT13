@@ -246,11 +246,41 @@ export function createLiberta(M) {
     new THREE.Vector2(9230,-6774),new THREE.Vector2(9260,-6820),
     new THREE.Vector2(9190,-6865),
   ]);
-  const plazaGeo=new THREE.ShapeGeometry(plazaShape);
+  // The hill is displaced per vertex in the shader. Large triangles bridge over
+  // its curved foot and leave the taxi below the apparent paving.
+  const coarsePlaza=new THREE.ShapeGeometry(plazaShape).toNonIndexed();
+  const positions=coarsePlaza.getAttribute("position"),vertices=[];
+  function splitPaving(a,b,c){
+    const ab=a.distanceToSquared(b),bc=b.distanceToSquared(c),ca=c.distanceToSquared(a);
+    if(Math.max(ab,bc,ca)<=36){for(const p of [a,b,c])vertices.push(p.x,p.y,p.z);return;}
+    if(ab>=bc&&ab>=ca){const m=a.clone().add(b).multiplyScalar(.5);splitPaving(a,m,c);splitPaving(m,b,c);}
+    else if(bc>=ca){const m=b.clone().add(c).multiplyScalar(.5);splitPaving(a,b,m);splitPaving(a,m,c);}
+    else {const m=c.clone().add(a).multiplyScalar(.5);splitPaving(a,b,m);splitPaving(m,b,c);}
+  }
+  for(let i=0;i<positions.count;i+=3)splitPaving(
+    new THREE.Vector3().fromBufferAttribute(positions,i),
+    new THREE.Vector3().fromBufferAttribute(positions,i+1),
+    new THREE.Vector3().fromBufferAttribute(positions,i+2));
+  coarsePlaza.dispose();
+  const plazaGeo=new THREE.BufferGeometry();
+  plazaGeo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+  plazaGeo.setAttribute("uv",new THREE.Float32BufferAttribute(vertices.flatMap((v,i)=>i%3===2?[]:[v]),2));
+  plazaGeo.computeVertexNormals();
   const uv=plazaGeo.getAttribute("uv");
   for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-9097)/170,(uv.getY(i)+6865)/120);
   const square=new THREE.Mesh(plazaGeo,pavingMat);square.rotation.x=-Math.PI/2;
   square.position.y=0.5;square.receiveShadow=true;root.add(square);
+  const pavingEdges=plazaShape.getPoints();
+  function pavingLift(x,z){
+    if(x<9090||x>9267||z<6740||z>6872)return 0;
+    let edge=Infinity;
+    for(let i=0;i<pavingEdges.length;i++){
+      const a=pavingEdges[i],b=pavingEdges[(i+1)%pavingEdges.length],dx=b.x-a.x,dy=b.y-a.y;
+      const length=Math.hypot(dx,dy);
+      if(length)edge=Math.min(edge,((x-a.x)*dy+(z+a.y)*dx)/length);
+    }
+    return (square.position.y-.35)*THREE.MathUtils.smoothstep(edge,-6,0);
+  }
   // Riunisce gli elementi per materiale, mantenendo contenuto il costo di disegno.
   root.updateMatrixWorld(true);
   const batches=new Map();
@@ -343,7 +373,7 @@ export function createLiberta(M) {
     facade.visible=active&&!!chiesa.map;fallback.visible=!facade.visible;
     bell.visible=active&&!!campana.map;fallbackClock.visible=!bell.visible;
   }
-  return {group:final,replaced,plaza,photographic,lift,arcade:[lionello.i,{columns,wall}],
+  return {group:final,replaced,plaza,photographic,lift,pavingLift,arcade:[lionello.i,{columns,wall}],
     masonry:projectStone(final,[ivory,pink]),tiles:projectStone(final,[roof])};
 }
 

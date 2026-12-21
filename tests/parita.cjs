@@ -1,0 +1,100 @@
+const {chromium}=require("playwright-core");
+const assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome"});
+  try{
+    const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(9000);
+    const errors=[];
+    page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack)});
+    page.on("console",m=>{if(m.text().includes("Shader Error"))errors.push(m.text())});
+    const tap=s=>page.locator(s).tap();
+    const tool=async name=>{
+      await tap(".t-top button:last-child");
+      await page.getByRole("button",{name,exact:true}).tap();
+    };
+    const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&touch=1&q=low";
+    await page.goto(url);
+    await page.getByText("VISITA PIAZZA LIBERTÀ",{exact:true}).tap();
+    await page.waitForFunction(()=>window.taxi3d?.taxi.userData.tint&&TaxiGame.run?.free);
+    assert.deepEqual(await page.evaluate(()=>[taxi3d.quality,GttArcade.cityEnabled(),GttMobility.walks.size>0]),["low",true,true]);
+    await tap("[aria-label='Cambia visuale']");
+    await page.waitForFunction(()=>taxi3d.cockpit);
+    await tap("[aria-label='Cambia visuale']");
+    await page.waitForFunction(()=>!taxi3d.cockpit);
+    await tool("Portiere");
+    await page.waitForFunction(()=>{
+      let open=false;taxi3d.taxi.traverse(o=>{if(o.material?.userData?.doors?.value>.5)open=true});return open;
+    });
+    await tool("Finestrino");
+    await page.waitForFunction(()=>taxi3d.windowOpen);
+    await tool("Foto");
+    await tap(".t-photo [aria-label='Filtro']");
+    await tap(".t-photo [aria-label='Fuoco']");
+    const download=page.waitForEvent("download");
+    await tap(".t-photo [aria-label='Salva']");
+    assert.match((await download).suggestedFilename(),/^Udine-\d+\.png$/);
+    await tap(".t-photo [aria-label='Ora']");
+    await page.waitForFunction(()=>taxi3d.hour!==null);
+    await tap(".t-photo [aria-label='Esci']");
+    await page.waitForFunction(()=>TaxiGame.state==="playing"&&taxi3d.hour===null);
+    const out=()=>tap("[aria-label='Scendi dal taxi']");
+    await out();
+    await page.waitForFunction(()=>TaxiGame.onFoot);
+    await page.evaluate(()=>Object.assign(taxi3d.foot,{x:9178,y:6809}));
+    await tool("Ruba auto / bici");
+    await page.waitForFunction(()=>TaxiGame.run.free.ride==="bike");
+    await out();
+    await page.waitForFunction(()=>TaxiGame.onFoot&&!TaxiGame.run.free.ride);
+    await page.evaluate(()=>{
+      const a=taxi3d.parkedCars.find(a=>!a.vx&&!a.vz);
+      Object.assign(taxi3d.foot,{x:a.x+9,y:a.z});
+    });
+    await tool("Ruba auto / bici");
+    await page.waitForFunction(()=>TaxiGame.run.free.ride==="car");
+    await out();
+    await page.waitForFunction(()=>TaxiGame.onFoot&&!TaxiGame.run.free.ride);
+    await tool("Recupera taxi");
+    await page.waitForFunction(()=>!TaxiGame.onFoot);
+    await page.reload();
+    await page.waitForFunction(()=>window.taxi3d?.taxi.userData.tint);
+    await tap("#btn-play");
+    await tap("[aria-label='Pausa']");
+    await tap("#extreme-season");await tap("#extreme-time");await tap("[data-weather='snow']");
+    assert.deepEqual(await page.evaluate(()=>[taxi3d.season,taxi3d.clockState.cycle,taxi3d.weatherMode]),["autunno",true,"snow"]);
+    await tap("#pause-resume");
+    await out();await page.waitForFunction(()=>TaxiGame.onFoot);
+    await page.evaluate(()=>{TaxiGame.save.credits=40;TaxiGame.run.cond=50});
+    async function enter(place,id){
+      await page.evaluate(name=>{
+        const {x,y}=GameMap.locs.find(l=>l.name===name);
+        Object.assign(taxi3d.foot,{x,y});
+      },place);
+      await tap(".t-entry [aria-label='Entra']");
+      await page.waitForFunction(id=>taxi3d.foot.inside?.id==="room:"+id,id);
+    }
+    await enter("Via Percoto","garage");
+    await tap(".t-goods button:nth-child(2)");await tap(".t-goods button:nth-child(5)");
+    assert.deepEqual(await page.evaluate(()=>[TaxiGame.save.livery,TaxiGame.save.credits,TaxiGame.run.cond]),["oro",5,100]);
+    await tap(".walk [aria-label='Esci']");
+    await page.waitForFunction(()=>!taxi3d.insideBar);
+    await enter("Eurospar Udine Est","market");
+    await tap(".t-goods button:nth-child(2)");
+    assert.deepEqual(await page.evaluate(()=>[TaxiGame.save.credits,TaxiGame.run.snack.bonus]),[3,5]);
+    await tap(".walk [aria-label='Esci']");
+    await page.waitForFunction(()=>!taxi3d.insideBar);
+    await enter("Casa di Marco · Via Lauzacco 11","casa");
+    await page.evaluate(()=>{taxi3d.foot.booze=TaxiGame._debug.G.tipsy=.6});
+    await tap(".t-goods button:first-child");
+    assert.equal(await page.evaluate(()=>taxi3d.foot.booze),0);
+    await tap(".walk [aria-label='Esci']");
+    await page.waitForFunction(()=>!taxi3d.insideBar);
+    await page.evaluate(()=>taxi3d.enterBar(taxi3d.bars.BARS[0]));
+    await page.getByText("ESPLORA",{exact:true}).tap();
+    await page.waitForFunction(()=>taxi3d.bars.exploring);
+    await page.getByText("Al banco",{exact:true}).tap();
+    await page.waitForFunction(()=>!taxi3d.bars.exploring);
+    assert.deepEqual(errors,[]);
+    console.log("Touch low: portiere, finestrino, foto, bici, auto, recupero, meteo, garage e acquisti OK");
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

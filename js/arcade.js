@@ -1,5 +1,7 @@
 // Arcade+: risposta immediata dei comandi, variazioni graduali del fondo.
 (() => {
+  // La simulazione è comune a Extreme e ai profili touch, anche a qualità bassa.
+  const cityEnabled=()=>window.taxi3d?.cityEnabled??(window.taxi3d?.quality==="extreme");
   const limit=x=>Math.max(0,Math.min(1,x));
   const approach=(a,b,rate,dt)=>a+(b-a)*(-Math.expm1(-rate*dt));
   function roadState(G,map,view,dt){
@@ -39,9 +41,10 @@
   function trafficSpeed(G,c,cruise,dt){
     if(cruise===0)return 0; // passaggio a livello o fermata autobus
     const wet=G.roadState.slippery,v=c.speed||0,margin=17+v*(.26+.2*wet);
-    const city=window.taxi3d?.quality==="extreme";
+    const city=cityEnabled();
     const tx=Math.cos(c.angle),ty=Math.sin(c.angle);
     let target=cruise*(1-.13*wet);
+    let queued=false,clearance=Infinity;
     function check(o,kind){
       const dx=o.x-c.x,dy=o.y-c.y;
       if(Math.abs(dx)>115||Math.abs(dy)>115||Math.abs((o.lift||0)-(c.lift||0))>5)return;
@@ -54,6 +57,13 @@
         if(along<-.6&&kind==="car")return;
         const lead=Math.max(0,along*speed);
         const extra=city?((c.cityService?9:0)+(o.cityService?9:0)):0;
+        if(city&&!small&&along>.82&&!c.parked&&!c.leaving){
+          const gap=ahead-extra-17;
+          // A stopped queue restarts one driver at a time. Never advance
+          // through the rear of a stopped leader during a long frame.
+          clearance=Math.min(clearance,Math.max(0,gap)/dt+lead);
+          if(lead<1&&gap<1.5)queued=true;
+        }
         target=Math.min(target,Math.max(0,lead+(ahead-extra-(small?12:margin))*1.45),Math.max(0,(ahead-12-extra)*3));
       }else if(Math.abs(across)>.55&&side*across<0&&speed>3){
         const eta=-side/(across*speed),crossing=ahead+along*speed*eta;
@@ -73,10 +83,20 @@
     for(const other of G.traffic)if(other!==c)check(other,"car");
     for(const bike of G.bikes)if(!bike.down)check(bike,"bike");
     for(const ped of G.peds)if(!(ped.down>0))check(ped,"ped");
-    return Math.max(v-(target<5?116:74)*dt,Math.min(v+34*dt,target));
+    if(city){
+      if(queued&&v<2){
+        c.queueWait=.32+((c.color||0)%5)*.07;
+        return 0;
+      }
+      if(c.queueWait>0){
+        c.queueWait=Math.max(0,c.queueWait-dt);
+        return 0;
+      }
+    }
+    return Math.min(clearance,Math.max(v-(target<5?116:74)*dt,Math.min(v+34*dt,target)));
   }
   window.GttArcade={
     reset:()=>({front:1,rear:1,wet:0,snow:0,slippery:0,pitch:0,turn:1,accel:1,brake:1,lateral:1,inertia:0}),
-    roadState,handling,trafficSpeed
+    roadState,handling,trafficSpeed,cityEnabled
   };
 })();

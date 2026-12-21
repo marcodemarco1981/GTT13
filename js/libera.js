@@ -1,4 +1,4 @@
-import {driveCar,PARKED_MODELS} from "./cars3d.js?v=18";
+import {driveCar,PARKED_MODELS} from "./cars3d.js?v=19";
 
 // Solo la sessione corrente: nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseBike,spawnPedFigure,active,reset,refresh}){
@@ -7,6 +7,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
   const delivery={x:8740,y:6920};
   const hud=document.createElement("div");
   hud.className="panel";
+  hud.id="free-goal";
   hud.style.cssText="position:absolute;z-index:6;left:50%;top:12%;transform:translateX(-50%);padding:8px 14px;max-width:42vw;text-align:center;color:#ffdd91;font:600 14px system-ui;pointer-events:none";
   hud.hidden=true;
   document.getElementById("app").append(hud);
@@ -162,7 +163,10 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
     const goal=s.parcel?"Matteotti · Y consegna": ["Nico in Piazza Libertà · X parla / Y consegna","X compra · 20 €","MAMM · Largo del Teatro 2 · X spara da 17–84","Riprese","Nico · X riscuoti","Y nuova consegna"][s.stage];
     const action=G.onFoot?`${nearest()?"G ruba":"G vicino a un mezzo"} · T torna al taxi`:s.ride?"E lascia il mezzo":"E scendi";
     hud.hidden=false;
-    const text=`${s.cash} € · ${goal} ${arrow} ${d} · ${action}`;
+    const mobileGoal=s.parcel?"Matteotti · CONSEGNA":["Nico · Piazza Libertà","AZIONE · Compra per 20 €","MAMM · Largo del Teatro 2 · AZIONE da 17–84","Riprese","Nico · AZIONE per riscuotere","Nico · Nuova consegna"][s.stage];
+    const text=window.TAXI_TOUCH
+      ?`${s.cash} € · ${mobileGoal} ${arrow} ${d}`
+      :`${s.cash} € · ${goal} ${arrow} ${d} · ${action}`;
     if(hud.textContent!==text)hud.textContent=text;
   }
   return {frame};

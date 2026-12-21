@@ -342,7 +342,7 @@ export function detailTaxi(holder, body, oldParts) {
       if(!kit.visible)return;
       const {steer=0,damage=0,signal=0,reflection=null,tint}=state;
       const {G,dt,roadMap,fx}=state,p=G.player;
-      salon.visible=window.taxi3d?.quality==="extreme";
+      salon.visible=window.GttArcade.cityEnabled();
       const angle=paint.userData.doors.value=salon.visible?THREE.MathUtils.damp(paint.userData.doors.value,+!!state.doors,7,dt):0;
       const open=Math.max(state.open||0,angle);
       wheel.rotation.z=-steer*1.35;

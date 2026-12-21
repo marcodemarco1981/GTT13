@@ -28,7 +28,15 @@
     for (const [code, label, extra, name] of buttons) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "t-btn " + (extra || ""); b.textContent = label; b.setAttribute("aria-label", name);
-      b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(code, b); });
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); b.setPointerCapture(e.pointerId);
+        // Safari grants media playback on touch release.
+        if(code!=="KeyR")press(code,b);
+      });
+      if(code==="KeyR")b.addEventListener("pointerup",()=>{
+        window.TaxiGame?.ensureAudio();
+        press(code,b);
+      });
       for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => release(code));
       b.addEventListener("contextmenu", (e) => e.preventDefault());
       g.append(b);
@@ -41,6 +49,7 @@
     ["ArrowDown", "FRENO", "big brake", "Freno e retromarcia"], ["ArrowUp", "GAS", "big gas", "Acceleratore"]]);
   const walk = group("t-right walk", [["KeyF", "PUGNO", "small punch", "Dai un pugno"], ["KeyE", "E", "small act", "Parla, entra o torna al taxi"],
     ["ArrowDown", "▼", "big", "Indietro"], ["ArrowUp", "▲", "big", "Avanti"]]);
+  const mission = group("t-mission", [["KeyX", "AZIONE", "small", "Parla, compra, lancia il razzo o riscuoti"], ["KeyY", "CONSEGNA", "small", "Ritira o consegna la pellicola"]]);
   // A piedi: tenendo premuto "avanti" per 3 secondi l'omino inizia a correre (finché non si rilascia).
   const fwdBtn = walk.querySelector('[aria-label="Avanti"]');
   let runT = 0;
@@ -50,6 +59,27 @@
   });
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) fwdBtn.addEventListener(ev, () => { clearTimeout(runT); release("ShiftLeft"); fwdBtn.classList.remove("running"); });
   const top = group("t-top", [["KeyC", "VISTA", "small only3d", "Cambia visuale"], ["KeyR", "RADIO", "small", "Cambia stazione"], ["KeyM", "MAPPA", "small", "Stradario"], ["KeyP", "II", "small", "Pausa"]]);
+  const more=document.createElement("button");
+  more.className="t-btn small only3d";more.textContent="AUTO";
+  more.setAttribute("aria-expanded","false");top.append(more);
+  const list=(cls,items)=>group(cls,items.map(([code,label])=>[code,label,"small",label]));
+  const car=list("t-tools",[
+    ["KeyU","Portiere"],["KeyV","Finestrino"],["KeyH","Cofano"],["KeyB","Bagagliaio"],
+    ["KeyJ","Freccia sx"],["KeyK","4 frecce"],["KeyL","Freccia dx"],["KeyI","Lavaggio"],["KeyO","Foto"]
+  ]);
+  const footTools=list("t-tools t-mezzi",[["KeyG","Ruba auto / bici"],["KeyT","Recupera taxi"]]);
+  const entry=list("t-entry",[["KeyN","Entra"],["KeyQ","Parata"]]);
+  const goods=list("t-goods",Array.from({length:5},(_,i)=>["Digit"+(i+1),String(i+1)]));
+  const photo=list("t-photo",[["Minus","−"],["Equal","+"],["KeyF","Filtro"],["KeyA","Fuoco"],["KeyT","Ora"],["Enter","Salva"],["KeyO","Esci"]]);
+  let expanded=false;
+  function tools(open){
+    expanded=open;more.setAttribute("aria-expanded",String(open));
+    app.classList.toggle("tools-open",open);
+    car.classList.toggle("hidden",!open||mode!=="drive");
+    footTools.classList.toggle("hidden",!open||mode!=="foot");
+  }
+  more.onclick=()=>tools(!expanded);
+  for(const panel of [car,footTools])panel.addEventListener("pointerup",()=>tools(false));
 
   const rotate = document.createElement("div");
   rotate.className = "rotate-note"; rotate.textContent = "Gira il telefono in orizzontale ↻";
@@ -68,13 +98,38 @@
   setInterval(() => {
     const T = window.TaxiGame;
     if (!T) return;
-    const G = T._debug.G, inBar = document.querySelector(".inside-bar");
-    const next = T.state !== "playing" || inBar ? "off" : G.onFoot ? "foot" : "drive";
+    const G=T._debug.G,bars=window.taxi3d?.bars,inside=bars?.inside();
+    const next=app.classList.contains("gtt-photo")?"photo":T.state!=="playing"?"off":
+      inside?.room?"room":bars?.exploring?"explore":inside?"off":G.onFoot?"foot":"drive";
+    const free=next==="foot"&&!!G.run?.free&&!G.run.visitLabel;
+    const actions=next==="foot"||next==="room"?bars?.touchActions():null;
+    const items=actions?.items||[];
+    goods.classList.toggle("hidden",!items.length);
+    for(const [i,b] of [...goods.children].entries()){
+      b.hidden=!items[i];
+      if(items[i]&&b.textContent!==items[i]){b.textContent=items[i];b.setAttribute("aria-label",items[i]);}
+    }
+    entry.children[0].hidden=!(actions?.entry||next==="explore");
+    const entryTitle=next==="explore"?"Al banco":actions?.entry?"Entra · "+actions.entry:"Entra";
+    if(entry.children[0].textContent!==entryTitle)entry.children[0].textContent=entryTitle;
+    entry.children[1].hidden=!actions?.guard;
+    entry.classList.toggle("hidden",!actions?.entry&&!actions?.guard&&next!=="explore");
+    mission.classList.toggle("hidden",!free||!!items.length||expanded);
+    more.hidden=!free&&(next!=="drive"||!!G.run?.free?.ride);
+    if(more.hidden&&expanded)tools(false);
     document.documentElement.classList.toggle("has3d", !!window.taxi3d);
     if (next === mode) return;
-    mode = next; releaseAll();
+    mode = next; releaseAll();tools(false);
+    more.textContent=next==="foot"?"MEZZI":"AUTO";
+    photo.classList.toggle("hidden",next!=="photo");
+    for(const panel of [top,steer])panel.classList.toggle("hidden",next==="photo");
     root.classList.toggle("hidden", next === "off");
     drive.classList.toggle("hidden", next !== "drive");
-    walk.classList.toggle("hidden", next !== "foot");
+    walk.classList.toggle("hidden", !["foot","room","explore"].includes(next));
+    walk.children[0].hidden=next==="explore";
+    walk.children[0].textContent=next==="room"?"VIDEO":"PUGNO";
+    walk.children[0].setAttribute("aria-label",next==="room"?"Schermo":"Dai un pugno");
+    walk.children[1].textContent=inside?"ESCI":"E";
+    walk.children[1].setAttribute("aria-label",inside?"Esci":"Parla, entra o torna al taxi");
   }, 150);
 })();

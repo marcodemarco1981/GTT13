@@ -1,6 +1,6 @@
 # TAXI UDINE — Turni in città
 
-### Extreme desktop · mobilità
+### Extreme e iPhone 3D · mobilità
 
 I pedoni controllano il traffico prima di attraversare sulle strisce attive.
 Le auto sulla stessa strada rallentano per lasciarli passare. In Arcade+
@@ -26,7 +26,7 @@ completo dall'ospedale. Le auto che seguono rallentano.
 Test: `node tests/mobilita.cjs` e, con Chrome e Playwright, `node tests/fermate.cjs`,
 `node tests/manovre.cjs` e `node tests/soccorsi.cjs`.
 
-### Extreme desktop · dove si parcheggia a Udine
+### Extreme e iPhone 3D · dove si parcheggia a Udine
 
 Lo stradario (`M` / `Tab`) mostra un livello **SOSTA SU STRADA** attivabile con
 l'omonimo pulsante. I dati sono locali e funzionano offline (`js/sosta-data.js`):
@@ -52,12 +52,19 @@ OSM (`js/parking-data.js`, rigenerabile con `python3 tools/osm/bake_parking.py`)
 Sui tratti abbinati esclude le auto dai lati vietati, riservati o con disposizione
 non supportata. Dove è esplicita la sosta parallela, mantiene il lato reale;
 le delimitazioni sono blu solo con `fee=yes`, bianche solo con `fee=no`.
-L'estratto attuale non specifica questi valori sui tratti compatibili: le nuove
-delimitazioni restano quindi disattivate in attesa di un riscontro puntuale.
+I tag laterali delle strade non riportano la tariffa. Per le strisce in Extreme
+e su iPhone si usano anche 48 poligoni OSM `parking=street_side` con `access=yes`
+e `fee` esplicito (3 a pagamento, 45 gratuiti). Si colora il bordo solo dove
+ricade nel poligono e c'è spazio: 22 aree compatibili prima dei controlli
+su incroci e fermate. Il colore è una convenzione grafica basata sul pagamento.
 La posizione dei singoli posti e l'occupazione restano simulate. Le zone tariffarie
 SSM non autorizzano automaticamente nuovi stalli. Dove mancano regole OSM rimane
 la generazione precedente. Anche le soste temporanee del traffico consultano i
 divieti disponibili. Test delle corrispondenze: `node tests/parking.cjs`.
+
+In Extreme con Arcade+ le auto in coda dietro a un veicolo fermo ripartono
+con un breve ritardo individuale. `node tests/mobilita.cjs` verifica distanza
+e ordine di ripartenza a 30, 60 e 120 Hz.
 
 Fonti: mappa parcometri KML e mappa PDF delle zone a raso del **Sistema Sosta e
 Mobilità SpA / Comune di Udine** (aggiornamento 10/2025), pagina SSM *Sosta a raso
@@ -81,7 +88,26 @@ riguardano il taxi; le insegne commerciali generiche sono di fantasia.
 insegne in Chrome con Playwright. Un percorso di cartella come argomento
 salva anche due immagini in modalità fotografia.
 
-### Extreme desktop · attività libere
+### Attività libere · Extreme desktop e iPhone 3D
+
+Su iPhone scendi con **E** e avvicinati a Nico. Tocca **AZIONE** per parlare,
+comprare, effettuare il lancio e riscuotere nelle rispettive tappe.
+**CONSEGNA** serve per la pellicola. La modalità touch mantiene la grafica leggera.
+In guida libera, a piedi, **MEZZI** permette di rubare una bici o un'auto vicina
+e di recuperare il taxi. Alla guida del taxi **AUTO** apre i comandi di portiere,
+cofano, bagagliaio, finestrino, frecce, lavaggio e foto. In foto trascina per
+ruotare, usa **−/+** per lo zoom, **Filtro**, **Fuoco**, **Ora**, **Salva** ed **Esci**.
+**VISTA** include abitacolo e cinema. In pausa puoi scegliere meteo, stagione e ora.
+Vicino a una sede, **Entra** apre l'interno; le azioni locali mostrano nomi e costi.
+Nei bar usa **ESPLORA** e **Al banco**. Durante una rissa compare **Parata**.
+
+Il profilo grafico touch mantiene un raggio di caricamento ridotto, specchi e
+particelle semplificati. Le regole di gioco restano attive anche cambiando qualità.
+`node tests/parita.cjs` verifica i comandi touch. Per provare la mobilità sul
+profilo leggero usa `GTT_TOUCH=1` con `tests/fermate.cjs`, `tests/manovre.cjs`
+e `tests/soccorsi.cjs`.
+Il test `node tests/iphone.cjs` usa Chrome con touch emulato; passando una cartella
+come argomento salva anche le schermate.
 
 Apri **Visita Piazza Libertà** oppure **Circuito · guida libera**. In Piazza Libertà,
 vicino all’anello arancione, trovi Nico e una bici arancione. Premi `E` da fermo per
@@ -253,7 +279,7 @@ passeggero può dimenticare qualcosa. Le ordinazioni nei locali costano crediti.
 abbassano; tre ravvicinate fanno arrivare i vigili: fermandoti paghi € 5, altrimenti € 12.
 La visuale predefinita è ora **inseguimento racing**, con camera prospettica dietro
 al taxi, sterzo delle ruote, pneumatici animati e inclinazione visiva della carrozzeria.
-Premi **C** per cambiare visuale. In Ultra ed Extreme puoi scegliere anche abitacolo e cinema.
+Premi **C** per cambiare visuale. In Ultra, Extreme e su iPhone puoi scegliere anche abitacolo e cinema.
 La camera si avvicina al taxi quando una facciata blocca la visuale.
 Il percorso è indicato da grandi frecce gialle bordate, mentre il nome della via
 attuale compare in grande sotto il taxi. La guida facilitata limita la velocità
@@ -957,3 +983,5 @@ python3 tools/osm/bake_map.py
 - **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).
 
 - **Aggiornamento di OpenCode (attività libere)**: la scena del lanciarazzi non è più il "Club Neon" immaginario ma una rappresentazione stilizzata di **MAMM Ciclofocacceria** in Largo del Teatro 2 (nodo OSM 5939645246), con insegna e punto di consegna della pellicola in Piazza Matteotti separato; piccoli aggiustamenti a `index.html`, `view3d.js`, `sw.js`, `tests/libera.cjs` e agli script `tools/osm/fetch_osm.py`, `bake_furniture.py`, `bake_rail.py`. MAMM Ciclofocacceria è un nome di locale reale scelto da OpenCode, non indicato da te.
+
+- **Altri aggiornamenti di OpenCode (iPhone 3D e sosta), riletti e sincronizzati**: controlli touch per le attività libere, i mezzi, le portiere, la modalità foto e i bar (`js/touch.js`, `css/style.css`, test `tests/iphone.cjs` e `tests/parita.cjs`); strisce di sosta da 48 poligoni OpenStreetMap con `fee` esplicito; ripartenza individuale delle auto in coda con Arcade+; nella musica del menu (`js/menumusic.js`, mio) e in `js/audio.js` correzioni per iOS, dove il volume dell'elemento audio può essere ignorato (il menu si ferma con `pause()` su touch e la radio parte dentro il gesto). Sintassi JS valida e nessun file mancante; non provato da me in browser o su iPhone.
