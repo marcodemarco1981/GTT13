@@ -37,6 +37,15 @@ async function start(canvas,sky){
     if(node&&!material.isSpriteMaterial&&!material.isPointsMaterial&&!material.isLineBasicMaterial&&!material.isNodeMaterial)
       node.positionNode=lifted;
     const span=material.userData.pavementSpan;
+    if(node&&material.userData.shopAtlas){
+      const uv=m.TSL.uv(),row=m.TSL.attribute("shopRow","float");
+      const tile=vec2(uv.x,row.add(.02).add(uv.y.oneMinus().mul(.96)).div(8).oneMinus());
+      const setup=node.setup;
+      node.setup=function(builder){
+        builder.context.getUV=()=>tile;
+        return setup.call(this,builder);
+      };
+    }
     if(node&&span&&material.defines?.UDINE_SURFACE){
       // Stessa scala per colore, rilievo, rugosità e vernice, anche sui box istanziati.
       const uv=positionWorld.xz.div(span);

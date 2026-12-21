@@ -142,8 +142,6 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
     const audio=game.audio,mix=audio.mix;
     const shift=mix?Math.max(0,1-Math.abs((audio.ctx.currentTime-(mix.gearTime??-2))-.2)*5):0;
     ctx.fillText(p.vf< -2?"R":`D${1+(mix?.gear||0)}`,0,-24);
-    ctx.fillStyle="#101e25";ctx.fillRect(201,-140,232,34);
-    ctx.fillStyle="#ffcf72";ctx.fillText("R · "+(audio.stationName|| (audio._hasFile?"Radio 1":"Radio Taxi")),317,-118);
     ctx.fillStyle="#596573";ctx.fillRect(221,-31+shift*12,15,45);
     ctx.fillStyle="#171b22";ctx.beginPath();ctx.arc(229,-32+shift*12,21,0,Math.PI*2);ctx.fill();
     if(isExtreme()){ctx.restore();return;}

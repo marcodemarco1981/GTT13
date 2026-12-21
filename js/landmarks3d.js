@@ -420,7 +420,35 @@ export function createLandmarks(M) {
   const byId = id => M.buildings.find(b => b.i === id);
   const loc = name => M.locs.find(l => l.name === name);
   const replaced = new Set();
+  const cathedral=std("#ffffff"),castlePhoto=std("#f5f3ed");
+  function mark(group,start,layer){
+    for(const child of group.children.slice(start))child.userData.layer??=layer;
+  }
 
+  if(M.manin){
+    replaced.add(3623);
+    const {x,y,yaw,half,depth}=M.manin;
+    const gate=new THREE.Group();gate.position.set(x,0,y);gate.rotation.y=yaw-Math.PI/2;root.add(gate);
+    const outline=new THREE.Shape();
+    outline.moveTo(-15,0);outline.lineTo(-half,0);outline.lineTo(-half,12);
+    outline.absarc(0,12,half,Math.PI,0,true);
+    outline.lineTo(half,0);outline.lineTo(15,0);outline.lineTo(15,39);outline.lineTo(-15,39);outline.closePath();
+    mesh(gate,new THREE.ExtrudeGeometry(outline,{depth:depth*2,bevelEnabled:false}),brick,0,0,-depth);
+    for(const z of [-depth,depth]){
+      for(const s of [-1,1]){
+        box(gate,stoneLight,s*10,6,z,2,12,1.5);
+        box(gate,cream,s*11,12,z,4,1.3,2);
+      }
+      mesh(gate,new THREE.TorusGeometry(10,1,7,30,Math.PI),stoneLight,0,12,z);
+      for(const x of [-7,0,7]){
+        box(gate,stoneWarm,x,30,z,5,9,1);
+        box(gate,darkMat,x,30,z+Math.sign(z)*.6,3.8,7.8,.4);
+        box(gate,cream,x,30,z+Math.sign(z)*.86,.26,8,.35);
+      }
+    }
+    for(const y of [23,39])box(gate,stoneLight,0,y,0,32,1.3,31);
+    prism(gate,roofRed,33,6,32,0,39.6,0);
+  }
   // ---------------- Castello di Udine ----------------
   const castello = byId(2987);
   if (castello) {
@@ -434,6 +462,7 @@ export function createLandmarks(M) {
     // Terrazza sommitale.
     box(K.group, stoneWarm, 0, 14.4, 4, 128, 3.2, 100);
     const base = 16;
+    const oldCastle=0;
     // Mastio e ali.
     box(K.group, stoneLight, -8, base + 17, 10, 66, 34, 42);
     box(K.group, stoneLight, -8, base + 34.6, 10, 68, 1.6, 44);
@@ -474,6 +503,60 @@ export function createLandmarks(M) {
     textPlane(K.group, "CASTELLO DI UDINE", 46, 7.4, -8, base + 39.5, -11.4, { color: "#5a4a37", size: 42, tw: 768, rotY: Math.PI });
     // Chiosco/verde e stendardi.
     for (const x of [-30, 16]) { box(K.group, stoneWarm, x, base + 3, -10.4, 2, 6, 0.4); }
+    mark(K.group,oldCastle,"classic");
+    const palace=K.group.children.length;
+    // Palazzo rinascimentale a tre ordini, con loggiato centrale sul piazzale.
+    box(K.group,stoneWarm,0,-28,0,187,91,75);
+    for(let i=-5;i<=5;i++){
+      if(Math.abs(i)<2)continue;
+      box(K.group,stoneGrey,i*16,-24,-39,4,80,5);
+      box(K.group,stoneLight,i*16,15,-39,5,2,6);
+      box(K.group,stoneDark,i*16,-39,-42,16,68,10);
+      box(K.group,grassDark,i*16,-4,-42,16,2,10);
+    }
+    box(K.group,stoneLight,0,47,0,177,62,66);
+    for(const y of [17,35,60,77])box(K.group,cream,0,y,0,180,1.8,69);
+    prism(K.group,roofRed,70,12,181,0,78,0).rotation.y=Math.PI/2;
+    for(const s of [-1,1]){
+      const facadeStart=K.group.children.length;
+      for(let i=-7;i<=7;i++){
+        const x=i*11.5;
+        if(Math.abs(i)<2)continue;
+        for(const [y,h] of [[26,10],[47,16],[68,8]]){
+          box(K.group,stoneGrey,x,y,s*33.4,6.6,h+2,1);
+          box(K.group,glassMat,x,y,s*34,5.1,h,.4);
+          box(K.group,cream,x,y,s*34.3,.35,h,.32);
+          box(K.group,cream,x,y+1,s*34.3,5.1,.38,.32);
+          box(K.group,cream,x,y-h/2-.65,s*34.4,7.4,1,1.9);
+          if(y===47)prism(K.group,cream,8,2,1.5,x,56,s*34);
+        }
+      }
+      box(K.group,cream,0,48,s*34,40,64,3);
+      for(const x of [-12,0,12])for(const y of [17,38,61]){
+        box(K.group,darkMat,x,y+5.8,s*35.7,9,11.6,.6);
+        const arch=new THREE.Mesh(new THREE.CircleGeometry(4.5,24),darkMat);
+        arch.position.set(x,y+11.6,s*36.1);arch.rotation.y=s<0?Math.PI:0;K.group.add(arch);
+      }
+      for(const x of [-18,-6,6,18])cyl(K.group,stoneLight,x,48,s*36,1.15,63);
+      for(const y of [35,59,80])box(K.group,stoneLight,0,y,s*36,42,2,5);
+      prism(K.group,cream,44,10,6,0,81,s*35);
+      if(s<0){
+        mark(K.group,facadeStart,"castleFallback");
+        const photoStart=K.group.children.length;
+        mesh(K.group,new THREE.PlaneGeometry(178,61),castlePhoto,0,47.5,-34.65).rotation.y=Math.PI;
+        box(K.group,cream,0,38,-35,48,1.3,4);
+        for(let i=-16;i<=16;i++)cyl(K.group,stoneGrey,i*1.4,40,-36.6,.15,3.2);
+        box(K.group,cream,0,41.6,-36.6,46,.42,.55);
+        for(const x of [-21,-7,7,21])cyl(K.group,cream,x,27,-35.2,.67,20);
+        mark(K.group,photoStart,"castleFront");
+      }
+      const count=s<0?30:5;
+      for(let j=0;j<count;j++){
+        const top=17-j*1.65;
+        box(K.group,stoneGrey,0,(top-66)/2,s*(38+j*1.65),32+j*.29,top+66,2);
+      }
+    }
+    mark(K.group,palace,"palace");
   }
 
   // ---------------- Duomo di Udine ----------------
@@ -496,6 +579,7 @@ export function createLandmarks(M) {
     }
     // Facciata e timpano.
     const fz = -L * 0.41 + 10;
+    const oldFront=D.group.children.length;
     box(D.group, stoneLight, 0, 24, fz, 66, 48, 5);
     prism(D.group, stoneLight, 66, 20, 5, 0, 48, fz);
     prism(D.group, roofRed, 28, 9, 3, 0, 62, fz - 0.5);
@@ -522,6 +606,18 @@ export function createLandmarks(M) {
     // Lesene e cornicione.
     for (let x = -30; x <= 30; x += 10) if (Math.abs(x) > 5) box(D.group, stoneWarm, x, 25, fz - 2.7, 2.2, 44, 1.2);
     box(D.group, stoneWarm, 0, 47.4, fz - 2.8, 68, 2.2, 2.2);
+    mark(D.group,oldFront,"oldFront");
+    const newFront=D.group.children.length;
+    // Sagoma ritagliata lungo gli spioventi; UV frontali nella foto rettificata.
+    const outline=[[5,413],[5,158],[140,100],[140,30],[216,2],[292,24],[292,103],[440,156],[440,413]];
+    const contour=new THREE.Shape(outline.map(([x,y])=>new THREE.Vector2((x-222)*.21,(413-y)*.185)));
+    const wall=new THREE.ExtrudeGeometry(contour,{depth:4,bevelEnabled:false});
+    mesh(D.group,wall,brick,0,0,fz+1).rotation.y=Math.PI;
+    const face=new THREE.ShapeGeometry(contour),pos=face.attributes.position;
+    for(let i=0;i<pos.count;i++)face.attributes.uv.setXY(i,(pos.getX(i)/.21+222)/448,(pos.getY(i)/.185+3)/416);
+    mesh(D.group,face,cathedral,0,0,fz-3.08).rotation.y=Math.PI;
+    for(let i=0;i<4;i++)box(D.group,stoneGrey,0,.24+i*.44,fz-6+i*.7,86-i*2,.48,6-i*1.35);
+    mark(D.group,newFront,"newFront");
     // Campanile slanciato.
     const tx = Math.min(D.w * 0.34, W * 0.85), tz = fz - 2;
     box(D.group, stoneWarm, tx, 40, tz, 21, 80, 21);
@@ -651,6 +747,19 @@ export function createLandmarks(M) {
   if (stazione) {
     replaced.add(1601);
     const S = frame(stazione, loc("Stazione FS").x, loc("Stazione FS").y, 1.5);
+    const entrance=S.group.children.length;
+    for(const x of [-81,81]){
+      box(S.group,roofDark,x,15,-52,45,1.1,14);
+      for(const dx of [-20,0,20])cyl(S.group,stoneGrey,x+dx,7.5,-57,.42,15);
+      for(const dx of [-14,14]){
+        for(const pin of [-4,4])cyl(S.group,darkMat,x+dx+pin,12.9,-57,.13,4);
+        box(S.group,darkMat,x+dx,9,-57,12,4,.65);
+        textPlane(S.group,dx<0?"ARRIVI":"PARTENZE",11,2.7,x+dx,9,-57.4,{rotY:Math.PI,color:"#fff",bg:"#184774"});
+        box(S.group,stoneWarm,x+dx,2,-54,10,.5,2.6);
+        for(const a of [-4,4])box(S.group,darkMat,x+dx+a,1,-54,.5,2,2);
+      }
+    }
+    mark(S.group,entrance,"station");
     S.group.name = "Stazione FS di Udine";
     const w = S.w, d = S.d;
     // Padiglione centrale.
@@ -662,18 +771,18 @@ export function createLandmarks(M) {
     for (const side of [-1, 1]) {
       box(S.group, stoneWarm, side * (w * 0.2 + 30), 15, 8, w * 0.36, 30, d * 0.3);
       box(S.group, roofRed, side * (w * 0.2 + 30), 31.5, 8, w * 0.375, 3.2, d * 0.34);
-      for (let x = 34; x < w * 0.36; x += 15) {
-        box(S.group, glassMat, side * (w * 0.2 + x + 10), 15, 8 - d * 0.152, 5, 9, 0.8);
-        box(S.group, stoneLight, side * (w * 0.2 + x + 10), 22, 8 - d * 0.158, 7, 1.4, 1.4);
+      for (let x = 76; x < w*.38+25; x += 15) {
+        box(S.group, glassMat, side*x, 15, 8 - d * 0.152, 5, 9, 0.8);
+        box(S.group, stoneLight, side*x, 22, 8 - d * 0.158, 7, 1.4, 1.4);
       }
     }
     // Grande volta vetrata sul padiglione.
     const vaultMat = new THREE.MeshStandardMaterial({ color: "#9fc5d8", roughness: 0.16, metalness: 0.45, transparent: true, opacity: 0.82 });
     const vault = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 92, 20, 1, true, 0, Math.PI), vaultMat);
-    vault.rotation.z = Math.PI / 2; vault.rotation.y = Math.PI / 2; vault.position.set(0, 56, 4); vault.scale.set(1, 1, 0.6); vault.castShadow = true; S.group.add(vault);
+    vault.rotation.z = Math.PI / 2; vault.position.set(0, 46, 4); vault.scale.set(.6, 1, .6); vault.castShadow = true; S.group.add(vault);
     for (let z = -42; z <= 46; z += 11) {
       const rib = new THREE.Mesh(new THREE.TorusGeometry(18.2, 0.65, 6, 18, Math.PI), stoneLight);
-      rib.rotation.y = Math.PI / 2; rib.position.set(0, 56, z); S.group.add(rib);
+      rib.rotation.y = Math.PI / 2; rib.position.set(z, 46, 4); S.group.add(rib);
     }
     // Facciata: portico, ingressi e orologio.
     const fz = 2 - d * 0.21;
@@ -716,7 +825,7 @@ export function createLandmarks(M) {
   const batches = new Map();
   root.traverse(o => {
     if (!o.isMesh) return;
-    const key = o.material.uuid;
+    const key = o.material.uuid+":"+o.userData.layer;
     if (!batches.has(key)) batches.set(key, []);
     batches.get(key).push(o);
   });
@@ -733,11 +842,35 @@ export function createLandmarks(M) {
     }
     geo.computeBoundingSphere();
     const o = new THREE.Mesh(geo, objects[0].material);
+    o.userData.layer=objects[0].userData.layer;
+    if(["palace","castleFront","castleFallback"].includes(o.userData.layer)){
+      // Il terreno viene sommato per vertice nello shader: mantieni orizzontali i solai.
+      const p=geo.attributes.position,top=window.Terrain.heightAt(castello.cx,castello.cy)-10;
+      for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+top-window.Terrain.heightAt(p.getX(i),p.getZ(i)));
+      geo.computeBoundingSphere();
+    }
     o.castShadow = objects.some(m => m.castShadow); o.receiveShadow = true; final.add(o);
     geos.forEach(g => g.dispose());
   }
   const originalGeos = new Set(); root.traverse(o => { if (o.geometry) originalGeos.add(o.geometry); }); originalGeos.forEach(g => g.dispose());
-  return { group: final, replaced,
+  let enabled=false;
+  const loading=new Set();
+  function photographic(active){
+    enabled=active;
+    if(active)for(const [mat,name] of [[cathedral,"duomo"],[castlePhoto,"castello"]]){
+      if(loading.has(mat)||mat.map)continue;
+      loading.add(mat);
+      new THREE.TextureLoader().load(`assets/textures/ultra/${name}.jpg`,map=>{
+        map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+        mat.map=map;mat.needsUpdate=true;photographic(enabled);
+      },undefined,()=>loading.delete(mat));
+    }
+    const photo=active&&!!cathedral.map;
+    const visible={classic:!active,palace:active,station:active,oldFront:!photo,newFront:photo,
+      castleFront:active&&!!castlePhoto.map,castleFallback:active&&!castlePhoto.map};
+    for(const o of final.children)if(o.userData.layer)o.visible=visible[o.userData.layer];
+  }
+  return { group: final, replaced, photographic,
     masonry:projectStone(final,[stoneLight,stoneWarm,stonePink,stoneGrey,stoneDark,brick,cream]),
     tiles:projectStone(final,[roofRed,roofDark]) };
 }

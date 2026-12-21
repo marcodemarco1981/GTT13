@@ -82,11 +82,13 @@ export function cascades(scene,sun){
         directLight.color *= smoothstep(.37,.48,max(abs(vDirectionalShadowCoord[1].x-.5),abs(vDirectionalShadowCoord[1].y-.5)));
       #endif
     #endif`);
-  return (enabled,reflecting)=>{
+  let lastNear=-Infinity;
+  const nearPosition=new T.Vector3();
+  return (enabled,reflecting,night=false)=>{
     // La mappa lontana copre un'area molto più ampia. Dopo un salto
     // di camera o una variazione della luce va rigenerata subito.
     sun.shadow.autoUpdate=!enabled;
-    if(enabled&&(!near.visible||!sun.shadow.map||(++tick>=3&&!reflecting)||last.distanceToSquared(sun.position)>100)){
+    if(enabled&&(!near.visible||!sun.shadow.map||(++tick>=(night?5:3)&&!reflecting)||last.distanceToSquared(sun.position)>100)){
       tick=0;
       sun.shadow.needsUpdate=true;
       last.copy(sun.position);
@@ -96,7 +98,19 @@ export function cascades(scene,sun){
     if(enabled){
       near.color.copy(sun.color);near.intensity=sun.intensity;
       near.position.copy(sun.position);near.target.position.copy(sun.target.position);
+      // Con poca luce distribuisci i tre aggiornamenti su fotogrammi diversi.
+      // Ripristina subito l'ombra quando il centro o la direzione si spostano.
+      near.shadow.autoUpdate=!night;
+      if(night){
+        const now=performance.now(),elapsed=now-lastNear;
+        if(!near.shadow.map||nearPosition.distanceToSquared(sun.position)>2.25||
+           elapsed>43||(elapsed>=26&&!reflecting&&!sun.shadow.needsUpdate)){
+          near.shadow.needsUpdate=true;
+          nearPosition.copy(sun.position);lastNear=now;
+        }
+      }
     }
+    return enabled&&(sun.shadow.needsUpdate||near.shadow.needsUpdate);
   };
 }
 

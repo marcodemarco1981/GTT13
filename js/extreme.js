@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=26";
-import {dressCar} from "./cars3d.js?v=13";
+import {dressPerson,PERSON_K} from "./models3d.js?v=31";
+import {dressCar} from "./cars3d.js?v=18";
 import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -72,7 +72,9 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   for(let j=0;j<11;j++)put(stone,0x8b432e,0,45+.58*j,0,38-j*2.9,.7,21-j*1.72);
   stone.castShadow=true;sync(stone);
   const brushes=batch(root,new T.CylinderGeometry(1,1,.48,18),24);
-  let eventRun,beat=-1,aid;
+  let eventRun,beat=-1;
+  const crew=[];
+  ambulance.name="Ambulanza di soccorso";
   function street(G,x,z,night){
     moving.count=beacons.count=tracks.count=brushes.count=0;
     gate.visible=Math.hypot(x-gate.position.x,z-gate.position.z)<390;
@@ -95,6 +97,20 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       if(Math.hypot(c.x-x,c.y-z)>185)continue;
       const type=window.taxi3d.trafficType(c);
       const local=(m,col,u,y,v,w,h,d)=>put(m,col,c.x+u*Math.cos(c.angle)-v*Math.sin(c.angle),y+(c.lift||0),c.y+u*Math.sin(c.angle)+v*Math.cos(c.angle),w,h,d,-c.angle);
+      if(type==="bus"){
+        const f=c.platform?-c.stopIn:0;
+        const open=T.MathUtils.clamp(Math.min(f,3.4-f)*3,0,1);
+        local(moving,0x141d29,10,4.96,4.22,4.82,7.83,.48);
+        local(moving,0xffbc38,10,1.14,4.58,4.75,.22,.85);
+        local(moving,0xc0c8ce,10,1.55,4.42,4.43,.2,.4);
+        for(const s of [-1,1]){
+          const a=10+s*(1.12+open*1.67);
+          local(moving,0x172837,a,5,4.63,2.24,7.56,.21);
+          local(moving,0x3c596a,a,5.57,4.76,1.87,5.74,.07);
+          local(moving,0xf6be47,a-s*.91,4.82,4.83,.095,6.69,.09);
+          local(moving,0xf2bc4c,-4,4.45,s*4.32,21,.28,.14);
+        }
+      }
       if(type==="truck"){
         local(moving,0x48835d,-3,5,0,13,7.5,8.5);
         for(let i=0;i<5;i++)local(moving,0xacc3ae,-9+i*2.7,5,0,.24,7.7,8.8);
@@ -119,22 +135,38 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     }
     for(const g of crowd)g.visible=false;
     ambulance.visible=false;
-    if(aid&&(aid.run!==G.run||t-aid.t>11))aid=null;
-    if(!aid){
-      const hurt=G.peds.find(pd=>pd.down>1.5&&Math.hypot(pd.x-x,pd.y-z)<130);
-      if(hurt){
-        const road=map.nearestRoad(hurt.x,hurt.y);
-        if(road){
-          const a=Math.atan2(hurt.y-road.y,hurt.x-road.x)-Math.PI/2;
-          aid={run:G.run,t,x:road.x,z:road.y,a};
+    const aid=G.rescue;
+    for(const g of crew)g.visible=false;
+    if(aid){
+      const {age:u,x:ax,y:az,angle:a,patient}=aid;
+      const cs=Math.cos(a),sn=Math.sin(a);
+      ambulance.position.set(ax,.5,az);ambulance.rotation.y=-a;ambulance.visible=true;
+      put(beacons,t%.4<.2?0x279eff:0x1b3661,ax,8.7,az,1,.62,4,-a);
+      if(u>2.6&&u<9){
+        if(!crew.length)for(const model of [7,10]){
+          const g=new T.Group();g.name="Soccorritore";g.userData.streetWalker=true;
+          dressPerson(g,model);g.scale.setScalar(PERSON_K);crew.push(g);root.add(g);
+        }
+        const reach=T.MathUtils.smoothstep(u,2.6,4.7)*(1-T.MathUtils.smoothstep(u,6.9,9));
+        const side=Math.sign((patient.y-az)*cs-(patient.x-ax)*sn)||1;
+        const target=aid.target??={x:patient.x,y:patient.y};
+        for(let i=0;i<2;i++){
+          const g=crew[i],s=i?1:-1;
+          const bx=ax+cs*s*3-sn*5*side,bz=az+sn*s*3+cs*5*side;
+          const px=target.x+s*cs*3+sn*side*2.7,pz=target.y+s*sn*3-cs*side*2.7;
+          const gx=T.MathUtils.lerp(bx,px,reach),gz=T.MathUtils.lerp(bz,pz,reach);
+          const yaw=reach>.98?Math.atan2(target.y-gz,target.x-gx):Math.atan2(pz-bz,px-bx)+(u>6.9?Math.PI:0);
+          g.visible=true;g.position.set(gx,.36,gz);g.rotation.y=-yaw;
+          g.userData.brace=.57*T.MathUtils.smoothstep(reach,.88,1);
+          put(moving,0xde531e,gx,4.62,gz,1.91,1.91,2.62,-yaw);
+          put(moving,0xd7e3dd,gx,4.54,gz,1.98,.32,2.7,-yaw);
+        }
+        for(const s of [-1,1]){
+          const cx=ax-13*cs-sn*s*4,cz=az-13*sn+cs*s*4;
+          put(moving,0xf57b32,cx,1.43,cz,1.12,2.26,1.12,-a);
+          put(moving,0xf3edda,cx,1.7,cz,1.15,.42,1.15,-a);
         }
       }
-    }
-    if(aid){
-      const u=t-aid.t,d=-72*(1-T.MathUtils.smoothstep(u,0,2.4))+92*T.MathUtils.smoothstep(u,7,11);
-      const ax=aid.x+d*Math.cos(aid.a),az=aid.z+d*Math.sin(aid.a);
-      ambulance.position.set(ax,.5,az);ambulance.rotation.y=-aid.a;ambulance.visible=true;
-      put(beacons,t%.4<.2?0x279eff:0x1b3661,ax,8.7,az,1,.62,4,-aid.a);
       const mix=window.TaxiGame.audio.mix;
       if(mix&&u<2.4&&u>=(aid.siren||0)){
         aid.siren=u+.48;
@@ -188,6 +220,29 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   const signs=document.createElement("canvas");signs.width=1024;signs.height=512;
   const ctx=signs.getContext("2d");
   const labels=batch(root,new T.PlaneGeometry(),32,new T.MeshStandardMaterial({roughness:.62}));
+  const shopNames=["PANIFICIO","LIBRERIA","CAFFÈ","OTTICA","FIORI","SARTORIA","GELATERIA","BOTTEGA"];
+  const shopCanvas=document.createElement("canvas");
+  shopCanvas.width=512;shopCanvas.height=1024;
+  const ink=shopCanvas.getContext("2d");
+  shopNames.forEach((name,i)=>{
+    const y=i*128;
+    ink.fillStyle=["#48342d","#203945","#782f26","#204536"][i%4];
+    ink.fillRect(0,y,512,128);ink.strokeStyle="#c6a674";ink.lineWidth=3;
+    ink.strokeRect(11,y+10,490,108);ink.fillStyle="#fff1d2";
+    ink.font="bold 65px Georgia";ink.textAlign="center";ink.fillText(name,256,y+86,453);
+  });
+  const lettering=new T.CanvasTexture(shopCanvas);lettering.colorSpace=T.SRGBColorSpace;lettering.anisotropy=4;
+  const signs3d=batch(root,new T.PlaneGeometry(),52,new T.MeshStandardMaterial({
+    map:lettering,emissiveMap:lettering,emissive:0xffffff,roughness:.48}));
+  signs3d.name="Insegne delle botteghe";
+  signs3d.material.userData.shopAtlas=true;
+  const rows=new T.InstancedBufferAttribute(new Float32Array(52),1);
+  signs3d.geometry.setAttribute("shopRow",rows);
+  signs3d.material.onBeforeCompile=s=>{
+    s.vertexShader="attribute float shopRow;\n"+s.vertexShader.replace("#include <uv_vertex>",`#include <uv_vertex>
+      vMapUv.y=1.-(shopRow+.02+.96*(1.-uv.y))/8.;
+      vEmissiveMapUv=vMapUv;`);
+  };
   const atlas=new T.CanvasTexture(signs);atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
   labels.material.map=atlas;
   labels.material.onBeforeCompile=s=>{
@@ -210,16 +265,40 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   let t=0,lastX=Infinity,lastZ=Infinity,lastSeason,lastNight,nearest;
   function rebuild(x,z,season,night){
     lastX=x;lastZ=z;lastSeason=season;lastNight=night;
+    signs3d.count=0;rows.needsUpdate=true;
+    signs3d.material.emissiveIntensity=night?.84:.08;
     hard.count=plants.count=lights.count=iron.count=litter.count=labels.count=0;
     cones.count=holes.count=roadworks.count=0;
     const fronts=stores.filter(a=>Math.abs(a.x-x)<205&&Math.abs(a.z-z)<205);
     const dist=a=>(a.x-x)**2+(a.z-z)**2;
-    fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts[0];
+    fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts.find(a=>!a.alley);
     ctx.fillStyle="#ede4cd";ctx.fillRect(0,0,1024,512);
     for(const a of fronts.slice(0,52)){
       const yaw=a.yaw+(a.side<0?Math.PI:0),cs=Math.cos(yaw),sn=Math.sin(yaw);
       const part=(m,col,u,y,v,w,h,d)=>put(m,col,a.x+u*cs+v*sn,y,a.z-u*sn+v*cs,w,h,d,yaw);
       const w=a.sw,seed=Math.abs(a.seed);
+      if(a.alley){
+        // Portoni in legno, battenti, citofono e lanterna sui vicoli del centro.
+        for(const s of [-1,1]){
+          part(hard,0xc0ad92,s*2.35,4,.87,.52,8.2,.56);
+          part(hard,seed%2?0x4a382f:0x26433e,s*1.03,4,.86,2,7.9,.25);
+          for(let j=0;j<3;j++)part(hard,seed%2?0x614639:0x36554c,s*1.03,1.42+2.55*j,1.02,1.62,2.1,.14);
+          part(hard,0xb49052,s*.42,3.8,1.19,.17,.81,.19);
+        }
+        part(hard,0xceb997,0,8.42,1,5.7,.73,1);
+        part(hard,0x564f45,3.2,4.6,.93,.67,1.35,.27);
+        for(let i=0;i<4;i++)part(hard,0xddd4b7,3.2,4.2+i*.24,1.1,.45,.12,.08);
+        part(hard,0x282729,0,10.4,1.44,.2,.24,2.8);
+        part(hard,0x282729,0,10.1,2.6,1.43,.31,1.43);
+        part(night?lights:hard,night?0xffce73:0xe6d4ad,0,9.54,2.6,1,1,1);
+        continue;
+      }
+      if(seed%4===1){
+        for(let i=0;i<15;i++)part(hard,i%2?0x586165:0x727d7e,0,1.22+i*.39,.95,w-.28,.35,.17);
+        part(hard,0x31383c,0,1.05,1.06,1.45,.24,.14);
+      }else{
+        for(let j=-4;j<=4;j++)part(hard,j%2?0xf2e5cf:seed%2?0x803635:0x36524b,j*(w+2)/9,7.65,2.52,(w+2)/9,.89,.16);
+      }
       for(const s of [-1,1]){
         part(hard,0x463c35,s*w*.5,4,.86,.27,6.6,.24);
         part(hard,0xe7d2ab,s*w*.5,7.26,1,.49,.42,.49);
@@ -235,6 +314,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
           }
         }
       }
+      rows.setX(signs3d.count,Math.floor(seed)%shopNames.length);
+      part(signs3d,0xffffff,0,9.24,1.04,w*.91,1.56,1);
       if(labels.count<32){
         const n=labels.count,street=map.nearestRoad(a.x,a.z)?.name||"Udine";
         ctx.fillStyle="#264159";ctx.font="bold 13px Georgia";ctx.textAlign="center";
@@ -242,6 +323,12 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         part(labels,0xffffff,w*.52+2.86,7,1.09,5.25,1.23,1);
       }
       if(a.h>19&&seed%3!==0){
+        for(const s of [-1,1]){
+          part(hard,0x443b35,s*1.04,15.38,.54,2.06,6.18,.24);
+          part(hard,night&&seed%5===0?0xffce88:0x445661,s*1.04,15.42,.69,1.79,5.75,.08);
+          part(hard,0x514539,s*1.04,16.7,.76,1.87,.15,.13);
+          part(hard,seed%2?0x31443c:0x674139,s*2.88,15.38,.62,1.43,6.16,.22);
+        }
         part(hard,0xd3c2a8,0,12,1.6,w+1,.52,3.8);
         for(let j=0;j<=10;j++)part(hard,0x383538,(j/10-.5)*w,13.55,3.3,.105,3,.105);
         for(const y of [12.6,15])part(hard,0x383538,0,y,3.3,w+.28,.17,.19);
@@ -319,7 +406,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         for(let i=0;i<32;i++)put(plants,[0xeb9527,0xb73221,0x86a637][(i+j)%3],px-4+i%8*1.11,4.05,pz-1.6+Math.floor(i/8),.91,.84,.91);
       }
     }
-    sync(hard,plants,lights,iron,litter,labels,holes,cones,roadworks);
+    sync(hard,plants,lights,iron,litter,labels,signs3d,holes,cones,roadworks);
   }
   const fall=new T.ShaderMaterial({
     uniforms:{clock:{value:0},origin:{value:new T.Vector3()},tint:{value:new T.Color()},radius:{value:1}},
@@ -349,23 +436,29 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     street(G,x,z,night);
     if(lastSeason!==season||lastNight!==night||Math.hypot(lastX-x,lastZ-z)>48)rebuild(x,z,season,night);
     const hill=window.Terrain.heightAt;
-    if(nearest){
-      glow.position.set(nearest.x+Math.sin(nearest.yaw)*nearest.side*3,6+hill(nearest.x,nearest.z),nearest.z+Math.cos(nearest.yaw)*nearest.side*3);
+    // Spegni la luce prima di spostarla alla prossima vetrina.
+    const changing=glow.userData.front!==nearest;
+    if(changing&&glow.intensity<1){
+      glow.userData.front=nearest;
+      if(nearest)glow.position.set(nearest.x+Math.sin(nearest.yaw)*nearest.side*3,6+hill(nearest.x,nearest.z),nearest.z+Math.cos(nearest.yaw)*nearest.side*3);
     }
-    glow.intensity=nearest&&night?103:0;
-    red.position.set(p.x-9*Math.cos(p.angle),2.1+hill(p.x,p.y)+(p.lift||0),p.y-9*Math.sin(p.angle));
-    red.intensity=(night||rain>.15)&&!G.onFoot?6+55*(p.brakeP||0):0;
+    glow.intensity=T.MathUtils.damp(glow.intensity,!changing&&nearest&&night?103:0,14,dt);
+    red.position.set(p.x-11.6*Math.cos(p.angle),1.65+hill(p.x,p.y)+(p.lift||0),p.y-11.6*Math.sin(p.angle));
+    red.intensity=T.MathUtils.damp(red.intensity,(night||rain>.15)&&!G.onFoot&&!G.run?.free?.ride?3+24*(p.brakeP||0):0,23,dt);
     spray.count=wardrobe.count=0;
     flakes.count=[820,0,940,2400][season];flakes.visible=flakes.count>0;
     fall.uniforms.origin.value.set(x,hill(x,z),z);
     fall.uniforms.clock.value=t;fall.uniforms.radius.value=season===2?1.7:1;
     fall.uniforms.tint.value.set([0xffd6e7,0xffffff,0xdf882d,0xe3edf7][season]);
     if(rain>.14)for(const car of [p,...G.traffic]){
-      if(car.speed<19||Math.hypot(car.x-x,car.y-z)>130||car===p&&cockpit)continue;
+      if(spray.count>=spray.instanceMatrix.count)break;
+      if(!(car.speed>19)||Math.hypot(car.x-x,car.y-z)>130||car===p&&(cockpit||G.onFoot))continue;
       const sn=Math.sin(car.angle),cs=Math.cos(car.angle);
+      const force=T.MathUtils.smoothstep(car.speed,19,145),dir=car.vf<0?-1:1;
       for(let i=0;i<32;i++){
-        const k=(i*.382+t*2.4)%1,u=(i%4<2?-5:5)-k*car.speed*.13,w=(i%2?1:-1)*(3.48+k*2.65);
-        put(spray,0xc0e2f5,car.x+cs*u-sn*w,.46+(car.lift||0)+k*(1-k)*6*rain,car.y+sn*u+cs*w,1,1.9,1,-car.angle,.54);
+        const k=(i*.382+t*2.4)%1,u=(i%4<2?-5:5)-dir*k*car.speed*.13,w=(i%2?1:-1)*(3.16+k*(1+force*2.7));
+        const size=(.32+force)*rain*(1-k*k);
+        put(spray,night?0x839fb7:0xc0e2f5,car.x+cs*u-sn*w,.46+(car.lift||0)+k*(1-k)*(2+8*force)*rain,car.y+sn*u+cs*w,size,size*2,size,-car.angle,dir*(1.15-k*2));
       }
     }
     for(const g of peds){

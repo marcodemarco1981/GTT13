@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=26";
+import {dressPerson,PERSON_K} from "./models3d.js?v=31";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){
@@ -67,7 +67,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       if(shoppers<3&&Math.abs(phase-8)<2.6){
         const g=person(18+shoppers++),d=Math.abs(phase-8)*4;
         g.visible=d>1;g.scale.setScalar(.48);
-        g.position.set(a.x+nx*d,.32,a.z+nz*d);g.rotation.y=a.yaw+(phase>8?1:-1)*a.side*Math.PI/2;
+        g.position.set(a.x+nx*d,.32,a.z+nz*d);g.rotation.y=a.yaw+(phase>8?-1:1)*a.side*Math.PI/2;
       }
     }
     let buses=0;
@@ -75,13 +75,30 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       if(buses>=2||!(b.stopIn<0&&b.stopIn> -3.4)||window.taxi3d.trafficType(b)!=="bus"||Math.hypot(b.x-viewer.x,b.y-viewer.y)>240)continue;
       const sn=Math.sin(b.angle),cs=Math.cos(b.angle),f=-b.stopIn;
       const open=Math.min(1,f*3,(3.4-f)*3);
-      for(const s of [-1,1]){
+      if(!b.platform)for(const s of [-1,1]){
         const a=10+s*(1.12+open*1.67);
         put(doors,b.x+cs*a-sn*4.65,4.7+(b.lift||0),b.y+sn*a+cs*4.65,-b.angle,2.2,7.3,.24);
       }
-      const g=person(21+buses++),d=4+Math.abs(f-1.7)*5;
-      g.visible=d>4.7;g.scale.setScalar(.52);g.position.set(b.x+cs*10-sn*d,.44,b.y+sn*10+cs*d);
-      g.rotation.y=-b.angle+(f<1.7?1:-1)*Math.PI/2;
+      const slot=buses++;
+      if(b.platform){
+        // Chi scende si sposta verso la pensilina prima dell'imbarco.
+        const curb=Math.max(6,b.platform.offset-b.lat-2.7);
+        for(let i=0;i<2;i++){
+          const g=person(21+slot*2+i);
+          const progress=T.MathUtils.smoothstep(f,i?1.64:.28,i?3.12:1.75);
+          const outside=i?1-progress:progress;
+          const d=4+(curb-4)*outside,a=10+(i?-3:3)*outside;
+          g.visible=d>4.83;g.scale.setScalar(.52);
+          g.userData.ground=.42;
+          g.position.set(b.x+cs*a-sn*d,.44,b.y+sn*a+cs*d);
+          g.rotation.y=-b.angle+(i?1:-1)*Math.atan2(curb-4,3);
+        }
+      }else{
+        const g=person(21+slot),d=4+Math.abs(f-1.7)*5;
+        g.userData.ground=0;
+        g.visible=d>4.7;g.scale.setScalar(.52);g.position.set(b.x+cs*10-sn*d,.44,b.y+sn*10+cs*d);
+        g.rotation.y=-b.angle+(f<1.7?1:-1)*Math.PI/2;
+      }
     }
     let dog=false;
     for(const g of peds){
@@ -123,15 +140,18 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
   snow.frustumCulled=false;root.add(snow);
   const haze=new T.ShaderMaterial({
     side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{density:{value:0}},
+    uniforms:{density:{value:0},mistTime:{value:0},mist:{value:0}},
     vertexShader:`varying float strength;
       void main(){
         strength=uv.y;
         #include <begin_vertex>
         #include <project_vertex>
       }`,
-    fragmentShader:`varying float strength;uniform float density;
-      void main(){gl_FragColor=vec4(1.,.91,.73,density*pow(strength,2.4));}`
+    fragmentShader:`varying float strength;uniform float density,mistTime,mist;
+      void main(){
+        float bank=sin(strength*14.+mistTime*.8)*sin(strength*8.-mistTime*.44);
+        gl_FragColor=vec4(1.,.91,.73,density*pow(strength,2.4)*(1.+mist*.21*bank));
+      }`
   });
   const beams=batch(new T.CylinderGeometry(.63,12,65,24,1,true).rotateZ(Math.PI/2),haze,2);
   const cloth=new T.PlaneGeometry(1,1,12,2).translate(0,-.5,0);
@@ -170,8 +190,10 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     const p=G.player,c=G.call, speed=Math.abs(p.speed||0),cold=weather==="snow"||weather==="fog";
     t+=dt;horn=Math.max(0,horn-dt);
     haze.uniforms.density=weather==="fog" ? .23 : cold ? .15 : night ? .05+.06*rain : 0;
+    haze.uniforms.mistTime.value=t;
+    haze.uniforms.mist.value=weather==="fog"&&window.taxi3d?.quality==="extreme"?1:0;
     beams.count=0;
-    if(!G.onFoot&&haze.uniforms.density>0){
+    if(!G.onFoot&&G.run?.free?.ride!=="bike"&&haze.uniforms.density>0){
       for(const side of [-2.4,2.4])put(beams,p.x+41*Math.cos(p.angle)-side*Math.sin(p.angle),
         2.45+(p.lift||0),p.y+41*Math.sin(p.angle)+side*Math.cos(p.angle),-p.angle,1,.53,1,-.016);
       beams.instanceMatrix.needsUpdate=true;
@@ -216,7 +238,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     if((refresh-=dt)<=0 || !root.visible){
       refresh=.4;seats.length=fronts.length=0;
       for(const list of [terraces,benches])for(const a of list)if(nearby(a,viewer,190))seats.push(a);
-      for(const a of shops)if(nearby(a,viewer,230))fronts.push(a);
+      for(const a of shops)if(!a.alley&&nearby(a,viewer,230))fronts.push(a);
     }
     for(let i=0;i<Math.min(10,seats.length);i++){
       const a=seats[i],g=person(i);
@@ -243,14 +265,14 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       const g=peds[i],pd=g.userData.ped;
       if(!g.visible||!pd)continue;
       const d=Math.hypot(pd.x-p.x,pd.y-p.y);
-      g.userData.look=pd.pause>0&&pd.pause<1.6 ? .81*Math.sin(pd.pause*4) : 0;
+      g.userData.look=pd.crossing&&!pd.crossing.walking ? .92*Math.sin(pd.crossing.wait*6):pd.pause>0&&pd.pause<1.6 ? .81*Math.sin(pd.pause*4) : 0;
       g.userData.ground=pd.down?0:.28;
       g.userData.greet=0;
       g.userData.guard=0;
       g.userData.react=!G.onFoot && d<70 && (horn>0 || (speed>50 && d<34))?
         T.MathUtils.clamp(Math.sin(Math.atan2(p.y-pd.y,p.x-pd.x)-pd.angle),-1,1):0;
       g.userData.activity=!g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
-      if(i%6!==1||companions>=5||d>180||pd.down)continue;
+      if(i%6!==1||companions>=5||d>180||pd.down||pd.crossing)continue;
       const x=pd.x-Math.sin(pd.angle)*3.25,z=pd.y+Math.cos(pd.angle)*3.25;
       if(map.collideBuildings(x,z,1)||Math.hypot(x-p.x,z-p.y)<9)continue;
       const mate=person(10+companions++);mate.visible=true;

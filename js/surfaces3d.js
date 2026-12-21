@@ -35,7 +35,7 @@ function planar(material, span, snow=false) {
       #ifdef USE_ROUGHNESSMAP
         vRoughnessMapUv = pavementUv;
       #endif
-      #ifdef USE_ALPHAMAP
+      #if defined(USE_ALPHAMAP) && !defined(LEDRA_MASK)
         vAlphaMapUv = pavementUv;
       #endif
     `);

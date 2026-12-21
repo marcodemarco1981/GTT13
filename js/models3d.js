@@ -7,7 +7,7 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=13";
+import { carsReady } from "./cars3d.js?v=18";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
@@ -23,6 +23,34 @@ const figures = [], pendingFigures = [];
 const personMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
 const desktop = !window.TAXI_TOUCH;
 let detailed = false;
+let strideClip,loadingStride=false;
+// CMU 02_01: rotazioni relative al passo medio, in radianti. Il mixer
+// originale controlla gli appoggi, il busto segue la stessa fase del passo.
+function capturedStep(f,sit){
+  if(!loadingStride){
+    loadingStride=true;
+    fetch("assets/models/people/passo.json").then(r=>r.json()).then(frames=>{
+      if(frames.length===35&&frames.every(a=>a.length===10&&a.every(Number.isFinite)))strideClip=frames;
+    }).catch(()=>{});
+  }
+  if(!strideClip)return;
+  const action=f.actions.Walk;
+  const amount=action?.getEffectiveWeight()*(1-sit)*THREE.MathUtils.smoothstep(f.speed,1,6);
+  if(!action?.isRunning()||!(amount>.01))return;
+  const t=(action.time/action.getClip().duration%1)*strideClip.length;
+  const a=strideClip[Math.floor(t)],b=strideClip[(Math.floor(t)+1)%strideClip.length];
+  const sample=i=>THREE.MathUtils.lerp(a[i],b[i],t%1)*amount;
+  f.arms.chest?.rotateZ((sample(0)+sample(2))*.64);
+  f.arms.chest?.rotateY(sample(1)*.52+sample(3));
+  f.head?.rotateZ(sample(4)-sample(0)*.35);
+  f.head?.rotateY(sample(5)-sample(1)*.31);
+  if(f.group.userData.activity||f.group.userData.guard||f.group.userData.greet)return;
+  _lat.set(0,0,1).applyQuaternion(_gq);
+  swing(f.arms.ul,_lat,-sample(6)*.32);
+  swing(f.arms.ur,_lat,-sample(7)*.32);
+  swing(f.arms.ll,_lat,-sample(8)*.26);
+  swing(f.arms.lr,_lat,sample(9)*.26);
+}
 const fabric = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83,envMapIntensity:.65});
 // Coordinate di riposo: i dettagli restano solidali con il viso durante lo skinning.
 fabric.onBeforeCompile = function(shader) {
@@ -39,6 +67,12 @@ fabric.onBeforeCompile = function(shader) {
     if(part>.5 && part<1.5){
       roughnessFactor=.59;
       diffuseColor.rgb*=vec3(1.05,.95,.9);
+      if(uBeard>.5 && uPortrait>.5 && rest.y>1.55 && rest.z>.02){
+        float hairline=1.589+8.*rest.x*rest.x;
+        float grain=fract(sin(dot(floor(rest.xy*750.),vec2(19.73,42.01)))*24131.);
+        float beard=smoothstep(.04,.1,rest.z)*(1.-smoothstep(hairline-.011,hairline+.008,rest.y));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.032,.019),beard*(.68+.26*grain));
+      }
       if(rest.y>1.55 && rest.z>.119){
         vec2 face=vec2(abs(rest.x),rest.y);
         float cheek=1.-smoothstep(.009,.046,length(face-vec2(.058,1.658)));
@@ -46,20 +80,26 @@ fabric.onBeforeCompile = function(shader) {
         float lip=abs(rest.y-1.621-(3.+3.*sin(uFace*.73)-11.*uMood.y)*rest.x*rest.x);
         float aa=clamp(fwidth(rest.y),.001,.012);
         float smile=(1.-smoothstep(.002,.003+aa,lip/(1.+uMood.x*4.)))*(1.-smoothstep(.024,.033,face.x));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.041,.03),smile*.9);
+        if(uPortrait<.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.041,.03),smile*.9);
+        float socket=length((face-vec2(.045,1.692))*vec2(.8,1.25));
+        diffuseColor.rgb*=.79+.21*smoothstep(.011,.033,socket);
+        float stubble=fract(sin(dot(floor(rest.xy*860.),vec2(12.9898,78.233)))*4375.);
+        diffuseColor.rgb*=1.+(stubble-.5)*.045*(1.-smoothstep(.0008,.003,aa));
         float nose=length((face-vec2(.006,1.652))*vec2(.68,1.5));
         diffuseColor.rgb*=.7+.3*smoothstep(.002,.012,nose);
       }
     }else if(part>1.5 && part<2.5){
       roughnessFactor=.39;
-      diffuseColor.rgb*=.88+.12*sin(119.*rest.x+19.*rest.y);
+      float strand=rest.x+.19*rest.y+.05*sin(25.*rest.y+7.*rest.z);
+      float strandFade=1.-smoothstep(.0012,.004,fwidth(strand));
+      diffuseColor.rgb*=.91+.1*sin(119.*strand)+strandFade*(.12*sin(1370.*strand)+.07*sin(718.*strand));
       if(uSenior>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.38,.36),.79);
     }else if(part>2.5){
       roughnessFactor=.28;
       float glint=length(vec2(abs(rest.x)-.048,rest.y-1.695));
       diffuseColor.rgb+=vec3(.63)*(1.-smoothstep(.001,.004,glint));
       float blink=smoothstep(.945,.999,cos(1.48*uFace));
-      if(blink>0. && abs(rest.y-1.695)>.018*(1.-blink))discard;
+      if(uPortrait<.5&&blink>0. && abs(rest.y-1.695)>.018*(1.-blink))discard;
     }else{
       float fold=sin(rest.y*82.+sin(rest.x*24.+rest.z*27.)*2.);
       float seams=pow(abs(sin(rest.y*8.6+rest.z*2.)),8.);
@@ -67,6 +107,11 @@ fabric.onBeforeCompile = function(shader) {
       if(rest.y>.98 && rest.y<1.53 && abs(rest.x)<.72) {
         float strength=smoothstep(.98,1.08,rest.y)*(1.-smoothstep(1.43,1.53,rest.y));
         diffuseColor.rgb*=mix(vec3(1.),uCloth,strength);
+        float weave=sin(rest.y*960.)*sin((rest.x+rest.z)*720.);
+        float closeUp=1.-smoothstep(.001,.0035,fwidth(rest.y)+fwidth(rest.x));
+        diffuseColor.rgb*=1.+.085*weave*strength*closeUp;
+        float seam=abs(abs(rest.x)-.134+.012*sin(rest.y*28.));
+        diffuseColor.rgb*=1.-.19*strength*(1.-smoothstep(.001,.005,seam))*closeUp;
       }
       diffuseColor.rgb*=.78+.22*smoothstep(.04,1.1,rest.y);
     }`);
@@ -74,7 +119,9 @@ fabric.onBeforeCompile = function(shader) {
   shader.uniforms.uFace=this.userData.clock;
   shader.uniforms.uSenior={value:this.userData.senior?1:0};
   shader.uniforms.uMood=this.userData.mood;
-  shader.fragmentShader="uniform vec3 uCloth;uniform float uFace,uSenior;uniform vec2 uMood;\n"+shader.fragmentShader;
+  shader.uniforms.uPortrait=this.userData.portrait;
+  shader.uniforms.uBeard={value:this.userData.beard?1:0};
+  shader.fragmentShader="uniform vec3 uCloth;uniform float uFace,uSenior,uPortrait,uBeard;uniform vec2 uMood;\n"+shader.fragmentShader;
 };
 const clothes=[0xffffff,0xaccff4,0xffba87,0x92e4cc,0xe3b5f3,0xf1dfae].map(hex=>{
   const m=fabric.clone();
@@ -91,7 +138,7 @@ export function setPeopleQuality(value) {
 
 // Varianti anatomiche condivise: i nuovi dettagli seguono lo stesso scheletro.
 const shapes=new WeakMap();
-function portrait(base,style){
+function portrait(base,style,female){
   if(!shapes.has(base))shapes.set(base,new Map());
   const cache=shapes.get(base);
   if(cache.has(style))return cache.get(style);
@@ -119,9 +166,13 @@ function portrait(base,style){
   }
   const black=[.025,.018,.012],iris=style%2?[.06,.14,.12]:[.11,.055,.025];
   for(const s of [-1,1]){
-    detail(.047*s,1.695,.155,.014,.016,.009,iris);
-    detail(.047*s,1.695,.163,.007,.01,.004,black);
-    detail(.043*s,1.701,.167,.003,.003,.002,[.94,.97,1]);
+    const eyeY=female?1.69:1.694;
+    detail(.046*s,eyeY,.157,.021,.0105,.007,[.73,.69,.61]);
+    detail(.046*s,eyeY,.164,.009,.0095,.003,iris);
+    detail(.046*s,eyeY,.166,.0048,.006,.002,black);
+    detail(.043*s,eyeY+.003,.168,.0019,.002,.001,[.94,.97,1]);
+    detail(.046*s,eyeY+.008,.162,.021,.0021,.002,black);
+    detail(.046*s,eyeY-.01,.157,.021,.004,.006,null,true);
     detail(.104*s,1.659,.046,.017,.031,.018,null,true);
     if(style===1||style===3){
       for(let j=0;j<14;j++){
@@ -129,26 +180,34 @@ function portrait(base,style){
         detail(s*.047+.036*Math.cos(a),1.694+.029*Math.sin(a),.177,.009,.005,.004,black);
       }
     }
-    if(style===2)detail(.019*s,1.635,.171,.023,.007,.008,black);
     for(let i=0;i<4;i++)for(let j=0;j<3;j++)
       detail(s*(.803+j*.024+.008*Math.sin(i)),1.406-j*.002,.01+i*.024,.017,.011,.011,null,true);
-    detail(.047*s,1.728,.151,.032,.006,.007,black);
-    if(style===2)for(let j=0;j<8;j++)detail(s*(.012+j*.01),1.578+j*.004,.146-j*.004,.015,.022,.012,black);
   }
   if(style%2)detail(0,1.7,.177,.012,.004,.004,black);
-  detail(0,1.654,.171,.012,.017,.009,null,true);
-  detail(0,1.608,.166,.035,.009,.006,[.11,.03,.021]);
-  for(let i=-3;i<=3;i++)detail(i*.007,1.611,.172,.0036,.003,.002,[.89,.83,.76]);
+  detail(0,1.659,.165,.010,.023,.011,null,true);
+  for(const s of [-1,1]){
+    detail(s*.008,1.647,.17,.007,.006,.005,null,true);
+    detail(s*.007,1.643,.173,.003,.0016,.001,[.102,.045,.026]);
+  }
+  const lips=female?[.39,.082,.062]:[.27,.086,.057];
+  detail(0,1.615,.155,.031,.003,.005,[.046,.012,.009]);
+  detail(0,1.618,.156,.031,.0033,.005,lips);
+  detail(0,1.612,.156,.028,.0035,.005,lips.map(c=>c*1.35));
   const geo=mergeGeometries(parts),v=geo.attributes.position;
-  const targets=Array.from({length:4},()=>new THREE.BufferAttribute(new Float32Array(v.count*3),3));
+  const targets=Array.from({length:6},()=>new THREE.BufferAttribute(new Float32Array(v.count*3),3));
   for(let i=0;i<v.count;i++){
     const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
     if(y>1.55&&z>.1&&Math.abs(x)<.096){
-      targets[0].setY(i,-.021*Math.exp(-((y-1.6)**2/.0018+x*x/.003)));
+      const jaw=Math.exp(-((y-1.604)**2/.001+x*x/.003));
+      targets[0].setY(i,-.017*jaw*(1-THREE.MathUtils.smoothstep(y,1.612,1.618)));
+      const corner=Math.exp(-((y-1.615)**2/.00013+(Math.abs(x)-.026)**2/.00012));
+      targets[4].setXYZ(i,.003*Math.sign(x)*corner,.008*corner,0);
+      const brow=Math.exp(-((y-1.71)**2/.00006+x*x/.003));
+      targets[5].setY(i,.013*brow);
       const lips=Math.exp(-((y-1.606)**2/.00032+x*x/.0016));
       targets[3].setXYZ(i,-x*.68*lips,0,.012*lips);
       const eyes=Math.abs(x)>.025&&Math.abs(x)<.069&&y>1.672&&y<1.713&&z<.174;
-      if(eyes)targets[1].setY(i,(1.695-y)*.94);
+      if(eyes)targets[1].setY(i,((female?1.69:1.694)-y)*.96);
     }
     if(Math.abs(x)>.8){
       const curl=THREE.MathUtils.smoothstep(Math.abs(x),.8,.862);
@@ -253,14 +312,15 @@ function putPerson({ group, variant, skin }) {
   const source=clothes[group.userData.streetWalker ? (figures.length*5+2)%clothes.length : 0];
   const outfit=source.clone();
   outfit.onBeforeCompile=source.onBeforeCompile;
-  outfit.userData={...source.userData,mood:{value:new THREE.Vector2()}};
+  outfit.userData={...source.userData,mood:{value:new THREE.Vector2()},portrait:{value:0}};
+  outfit.userData.beard=figures.length%4===2&&PEOPLE[variant%PEOPLE.length].startsWith("man");
   if(mesh && detailed)mesh.material=outfit;
   const phase=figures.length*2.39996;
   const legs=group.userData.seated||group.userData.canSit?["UpperLegL","UpperLegR","LowerLegL","LowerLegR"].map(bone):[];
   const feet=legs.length||group.userData.streetWalker?["FootL","FootR"].map(bone).filter(Boolean).map(node=>({node,base:node.position.clone()})):[];
   const animated=["Head","Chest","UpperArmR","LowerArmR","UpperArmL","LowerArmL"].map(bone).concat(legs).filter(Boolean)
     .map(node=>({node,base:node.quaternion.clone()}));
-  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,outfit, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
+  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
     phase,time:phase,previous:false,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
@@ -279,11 +339,13 @@ export function updateModels(dt) {
     if (!shown(f.group)){f.previous=false;continue;}
     // Anche i passanti mossi dal gruppo padre devono camminare.
     f.group.getWorldPosition(_world);
+    const focus=window.taxi3d?.camera.position;
     const hero=detailed&&window.taxi3d?.quality==="extreme"&&
-      (window.taxi3d.insideBar||Math.hypot(_world.x-window.TaxiGame._debug.G.player.x,_world.z-window.TaxiGame._debug.G.player.y)<100);
+      (window.taxi3d.insideBar||_world.distanceToSquared(focus)<(f.hero?115:100)**2);
     if(f.mesh&&hero!==f.hero){
       f.hero=hero;
-      f.mesh.geometry=hero?portrait(f.original,f.style):f.original;
+      f.outfit.userData.portrait.value=+hero;
+      f.mesh.geometry=hero?portrait(f.original,f.style,f.female):f.original;
       f.mesh.updateMorphTargets();
     }
     const moved = Math.hypot(_world.x-f.last.x,_world.z-f.last.z);
@@ -391,6 +453,7 @@ export function updateModels(dt) {
       const mouth=talking?(.32+.68*Math.abs(Math.sin(t*17)))*Math.exp(-Math.min(.9,mix.c.currentTime-mix.pulse)):0;
       f.outfit.userData.mood.value.set(mouth,Math.abs(data.react||0)+(+!!data.guard)*.8);
       if(f.hero){
+        capturedStep(f,sit);
         const w=f.mesh.morphTargetInfluences;
         const letter=talking?mix.syllables?.[Math.floor((mix.c.currentTime-mix.pulse)*13)]:"";
         const rounded=/[oòóuù]/.test(letter||"");
@@ -398,7 +461,15 @@ export function updateModels(dt) {
         w[3]=rounded?1:0;
         w[1]=Math.pow(Math.max(0,Math.cos(t*1.83+f.phase)),220);
         w[2]=Math.min(1,Math.max(f.carry,data.guard||0,+(punch>0),data.cheer||0));
+        const smile=data.greet||data.cheer ? 1 : data.guard||data.react ? -.68 : .22+.15*Math.sin(t*.73);
+        const brows=talking ? .38+.31*Math.sin(t*7) : data.react ? 1 : data.guard ? -.5 : 0;
+        w[4]=THREE.MathUtils.damp(w[4]||0,smile,8,dt);
+        w[5]=THREE.MathUtils.damp(w[5]||0,brows,11,dt);
       }
+      const emphasis=talking?mouth*(.5+.5*Math.sin(5*t+f.phase)):0;
+      f.nod=THREE.MathUtils.damp(f.nod||0,emphasis,12,dt);
+      f.head?.rotateX(.14*f.nod);
+      f.arms.chest?.rotateX(.047*f.nod);
       f.head?.rotateY((data.look||0)+ (talking ? .12*Math.sin(5*t) : 0));
       f.arms.chest?.rotateX(data.brace||0);
       f.react=THREE.MathUtils.damp(f.react,data.react||0,10,dt);

@@ -6,8 +6,8 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { detailTaxi } from "./autoUltra.js?v=7";
-import { fleetFrame, measureCar } from "./flottaUltra.js?v=2";
+import { detailTaxi } from "./autoUltra.js?v=9";
+import { fleetFrame, measureCar } from "./flottaUltra.js?v=5";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
@@ -55,11 +55,18 @@ movingMaterial.onBeforeCompile=shader=>{
     }`);
 };
 export function renderFleet(scene,camera,dt,parked=[]) {
+  for(const v of vehicles){
+    if(!v.lod||!v.group.visible)continue;
+    const stopped=!!v.group.userData.parked;
+    if(stopped===!!v.stopped)continue;
+    v.stopped=stopped;
+    for(const level of v.lod.levels)level.object.material=stopped?parkedMaterial(v.car):v.running;
+  }
   if(!MOBILE)fleetFrame(scene,camera,dt,ultra,vehicles,parked);
 }
-function track(group,geometry,name,mesh,lod){
+function track(group,geometry,name,mesh,lod,car,running){
   if(MOBILE)return;
-  vehicles.push({group,fit:measureCar(geometry,name),mesh,lod,angle:0,speed:0,stop:0,last:null});
+  vehicles.push({group,fit:measureCar(geometry,name),mesh,lod,car,running,angle:0,speed:0,stop:0,last:null});
   if(mesh && ultra)mesh.material=movingMaterial;
   if(lod && ultra)lod.levels[1].distance=205;
 }
@@ -90,18 +97,26 @@ function trafficFinish(material, length) {
       diffuseColor.rgb *= .78+.22*smoothstep(.06,.23,vVehicle.y);
       roughnessFactor=mix(roughnessFactor,.205,.48*(1.-topGlass)*(1.-rubber));
       metalnessFactor+=.09*(1.-rubber);
-      #ifndef USE_INSTANCING
+      #ifndef GTT_PARKED
         vec2 driver=vec2(vVehicle.z-.056,vVehicle.y-.266);
+        vec2 seat=vec2(min(abs(vVehicle.z+.011),abs(vVehicle.z+.174)),vVehicle.y-.258);
+        float leather=1.-smoothstep(.88,1.,length(seat/vec2(.026,.034)));
+        float stitching=1.-smoothstep(.0008,.002,abs(seat.x-.016));
+        diffuseColor.rgb=mix(diffuseColor.rgb,${length>21?"vec3(.042,.051,.065)":length<19?"vec3(.105,.081,.069)":"vec3(.073,.055,.041)"}+.045*stitching,leather*topGlass*shoulder);
         float profile=1.-smoothstep(.83,1.,length(driver/vec2(.029,.039)));
         float jacket=1.-smoothstep(.9,1.,length((driver+vec2(.012,.065))/vec2(.055,.042)));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.016,.022,.03),topGlass*max(profile,jacket));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.016,.022,.03),topGlass*max(profile,jacket)*shoulder);
+        float belt=1.-smoothstep(.002,.005,abs(driver.x+.026+driver.y*.54));
+        diffuseColor.rgb*=1.-.41*belt*shoulder*topGlass;
       #endif
       float edge = smoothstep(.38,.435,abs(vVehicle.z))*smoothstep(.075,.112,abs(vVehicle.x));
       float band = edge * (1.-smoothstep(.015,.039,abs(vVehicle.y-.168)));
       vec3 rgb = diffuseColor.rgb;
       float lens=band*(1.-smoothstep(.028,.046,abs(abs(vVehicle.x)-.142)));
-      #ifdef USE_INSTANCING
-        if(vVehicle.z<0.) diffuseColor.rgb=mix(rgb,vec3(.28,.003,.004),lens*.8);
+      #ifdef GTT_PARKED
+        diffuseColor.rgb=mix(rgb,vVehicle.z<0.?vec3(.13,.006,.006):vec3(.08,.095,.105),lens*.86);
+        roughnessFactor=mix(roughnessFactor,.49,lens);
+        totalEmissiveRadiance=vec3(0.);
       #else
       float strip=1.-smoothstep(.003,.008,abs(vVehicle.y-.162));
       if(vVehicle.z<0.) {
@@ -154,29 +169,51 @@ function simplify(geometry, image, cell) {
   const pixels = ctx.getImageData(0, 0, 256, 256).data, ids = new Map(), map = new Int32Array(pos.count), sums = [], c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const k = (Math.min(255, Math.floor((uv.getY(i) % 1 + 1) % 1 * 256)) * 256 + Math.min(255, Math.floor((uv.getX(i) % 1 + 1) % 1 * 256))) * 4;
     const key = Math.round(x / cell) + "," + Math.round(y / cell) + "," + Math.round(z / cell);
     let id = ids.get(key);
     if (id === undefined) { id = sums.length; ids.set(key, id); sums.push([0, 0, 0, 0, 0, 0, 0]); }
     map[i] = id;
-    const k = (Math.min(255, Math.floor((uv.getY(i) % 1 + 1) % 1 * 256)) * 256 + Math.min(255, Math.floor((uv.getX(i) % 1 + 1) % 1 * 256))) * 4;
     c.setRGB(pixels[k] / 255, pixels[k + 1] / 255, pixels[k + 2] / 255, THREE.SRGBColorSpace);
     const s = sums[id];
     s[0] += x; s[1] += y; s[2] += z; s[3] += c.r; s[4] += c.g; s[5] += c.b; s[6]++;
   }
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), corners=[];
   const total = index ? index.count : pos.count;
   for (let i = 0; i < total; i += 3) {
     const a = map[index ? index.getX(i) : i], b = map[index ? index.getX(i + 1) : i + 1], d = map[index ? index.getX(i + 2) : i + 2];
     if (a === b || b === d || a === d) continue;
     const key = [a, b, d].sort((p, q) => p - q).join();
-    if (!seen.has(key)) { seen.add(key); out.push(a, b, d); }
+    if (!seen.has(key)) {
+      seen.add(key); out.push(a, b, d);
+      if(!MOBILE)for(let j=i;j<i+3;j++)corners.push(index?index.getX(j):j);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(sums.flatMap(s => [s[0] / s[6], s[1] / s[6], s[2] / s[6]]), 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(sums.flatMap(s => [s[3] / s[6], s[4] / s[6], s[5] / s[6]]), 3));
   geo.setIndex(out);
   geo.computeVertexNormals();
-  return geo;
+  if(MOBILE)return {low:geo};
+  // Le facce condividono la posizione semplificata, ma ciascun angolo
+  // mantiene le sue UV e la sua normale, anche sui bordi dei vetri.
+  const textured=new THREE.BufferGeometry(),positions=[],normals=[],coords=[],indices=[];
+  const idsByCorner=new Map(),normal=geometry.attributes.normal;
+  for(const src of corners){
+    if(!idsByCorner.has(src)){
+      idsByCorner.set(src,idsByCorner.size);
+      const s=sums[map[src]];
+      positions.push(s[0]/s[6],s[1]/s[6],s[2]/s[6]);
+      normals.push(normal.getX(src),normal.getY(src),normal.getZ(src));
+      coords.push(uv.getX(src),uv.getY(src));
+    }
+    indices.push(idsByCorner.get(src));
+  }
+  textured.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  textured.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));
+  textured.setAttribute("uv",new THREE.Float32BufferAttribute(coords,2));
+  textured.setIndex(indices);
+  return {low:geo,textured};
 }
 async function load(name, base) {
   const gltf = await loader.loadAsync(base + name + ".glb");
@@ -193,7 +230,7 @@ async function load(name, base) {
   for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) shrink(material[key], size);
   const length = LENGTH[name] || 22;
   if (!MOBILE) trafficFinish(material, length);
-  cars.set(name, { geometry, material, low: simplify(geometry, material.map.image, length / (MOBILE ? 30 : 36)), length });
+  cars.set(name, { geometry, material, ...simplify(geometry, material.map.image, length / (MOBILE ? 30 : 36)), length });
   carPaints.push(material);
 }
 // Ridipinge la sola vernice chiara: vetri scuri, gomme e cerchi restano com'erano.
@@ -256,10 +293,11 @@ function put({ group, kind, color, hide, variant }) {
   }
   const lod = new THREE.LOD();
   lod.addLevel(shadowed(new THREE.Mesh(car.geometry, near)), 0);
-  lod.addLevel(shadowed(new THREE.Mesh(farGeometry, far)), MOBILE ? 80 : 150);
+  const light=car.textured?new THREE.Mesh(car.textured,near):new THREE.Mesh(farGeometry,far);
+  lod.addLevel(shadowed(light), MOBILE ? 80 : 150,.08);
   lod.rotation.y = Math.PI / 2; lod.position.y = -0.5;
   group.add(lod);
-  track(group,car.geometry,name,null,lod);
+  track(group,car.geometry,name,null,lod,car,near);
 }
 export function dressCar(group, kind, color, hide, variant = 0) {
   const job = { group, kind, color, hide, variant };
@@ -294,11 +332,30 @@ export function showroomCar(){
   };
   return mesh;
 }
-export function parkedDetail(name,max){
+export function driveCar(name){
   const car=cars.get(name);
+  if(!car)return null;
+  const mesh=shadowed(new THREE.Mesh(car.geometry,car.material));
+  mesh.rotation.y=Math.PI/2;
+  return mesh;
+}
+function parkedMaterial(car){
   // Condivide la geometria a piena risoluzione e le mappe del traffico.
-  const mesh=new THREE.InstancedMesh(car.geometry,car.material,max);
-  mesh.userData.fit=measureCar(car.geometry,name);
+  if(!car.parked){
+    const parked=car.parked=car.material.clone();
+    parked.defines={...car.material.defines,GTT_PARKED:1};
+    parked.emissive.set(0);parked.emissiveMap=null;parked.emissiveIntensity=0;
+    parked.onBeforeCompile=car.material.onBeforeCompile;
+    parked.customProgramCacheKey=()=>car.material.customProgramCacheKey()+":parked";
+    carPaints.push(parked);
+  }
+  return car.parked;
+}
+export function parkedDetail(name,max,reduced=false){
+  const car=cars.get(name);
+  const mesh=new THREE.InstancedMesh(reduced?car.textured:car.geometry,parkedMaterial(car),max);
+  mesh.userData.longitudinal=true;
+  if(!reduced)mesh.userData.fit=measureCar(car.geometry,name);
   return mesh;
 }
 // Veicoli aggiuntivi (Rgsdev, CC0): pezzi con colori per vertice fusi in un'unica mesh, un solo draw call a veicolo.

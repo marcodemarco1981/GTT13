@@ -85,11 +85,11 @@ ${HILLS.map((k) => `  { vec2 dd = p - vec2(${f(k.x)}, ${f(k.y)}); float ri = len
   }
   // Aggiorna lo stato di un veicolo: sale sul ponte dalla rampa (non da sotto) e ne scende alla fine.
   function track(e, dt) {
-    const d = deckAt(e.x, e.y);
+    const d = deckAt(e.x, e.y,e.onBridge?e.deck?.id:undefined);
     if (e.onBridge) { if (!d) e.onBridge = false; }
-    else if (d && d.h < 2.5) e.onBridge = true;
+    else if (d && d.h < 1.2 && Math.abs(Math.cos(e.angle)*d.tx+Math.sin(e.angle)*d.ty)>.72) e.onBridge = true;
     const target = e.onBridge && d ? d.h : 0;
-    e.lift = e.lift === undefined ? target : e.lift + (target - e.lift) * Math.min(1, dt * 12);
+    e.lift = target;
     e.deck = e.onBridge ? d : null;
   }
   // Pendenza totale sotto un veicolo: colle + rampa del ponte.

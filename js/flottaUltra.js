@@ -31,6 +31,7 @@ export function measureCar(geometry,name) {
   const fit={axles:groups.map(([l,r])=>(l+r)*.5),side,radius,
     length:box.max.z-box.min.z, height:box.max.y,extra:!!partId};
   fit.style=partId ? (fit.length>23?2:1) : name.length%3;
+  fit.name=name;
   fit.plates=[-1,1].map(s=>{
     const height=partId?fit.height*.2:Math.min(s>0?2.45:3.26,fit.height*.37);
     let depth=0;
@@ -57,6 +58,12 @@ function rim(c,style){
     c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fillStyle=color;c.fill();
   };
   circle(128,"#171920");circle(122,"#363941");circle(119,"#191b20");
+  for(let j=0;j<72;j++){
+    c.rotate(Math.PI/36);c.fillStyle="#383a40";c.fillRect(117,-1,10,2);
+    c.fillStyle="#101216";c.fillRect(112,1,7,2);
+  }
+  c.fillStyle="#73767a";c.font="bold 9px Arial";c.textAlign="center";
+  c.fillText("RADIAL",0,-103);c.fillText("205 / 55",0,110);
   circle(97,"#4f5860");circle(92,"#d1d6dc");circle(87,"#10141c");
   circle(71,"#656a70");circle(47,"#252934");
   for(let i=0;i<32;i++){
@@ -72,6 +79,26 @@ function rim(c,style){
   if(style===2)circle(54,"#8d939b");
   circle(25,"#b5bdc6");circle(13,"#263343");
   for(let i=0;i<5;i++){c.rotate(Math.PI*.4);c.fillStyle="#14181d";c.fillRect(16,-2,6,5);}
+}
+
+// La geometria originale è condivisa: duplica solo il livello vicino colpito.
+function damage(v,hit){
+  if(v.hit===hit)return;
+  const mesh=v.mesh||v.lod.levels[0].object;
+  if(v.hit){mesh.geometry.dispose();mesh.geometry=v.original;}
+  v.hit=hit;
+  if(!hit)return;
+  v.original=mesh.geometry;
+  const geo=mesh.geometry=v.original.clone(),p=geo.attributes.position;
+  const {forward,side,depth}=hit;
+  const scale=Math.min(v.fit.length*.48/Math.max(.01,Math.abs(forward)),v.fit.side/Math.max(.01,Math.abs(side)));
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const r2=(x+side*scale)**2+(z-forward*scale)**2+(y-3.1)**2;
+    const d=depth*Math.exp(-r2/11)*T.MathUtils.smoothstep(y,1.45,2.6);
+    p.setXYZ(i,x+side*d,y+.14*d*Math.sin(y*4),z-forward*d);
+  }
+  geo.computeVertexNormals();
 }
 
 function makeKit(scene) {
@@ -109,17 +136,49 @@ function makeKit(scene) {
     mesh.setMatrixAt(mesh.count++,world);
   }
   const indicators=instances("Frecce",new T.BoxGeometry(.23,.25,.55),new T.MeshBasicMaterial({color:new T.Color(4,1.15,.01)}),128);
-  function details(matrix,fit,angle,braking,id,turn=0){
+  const alloy=new T.MeshStandardMaterial({color:0xbac1c9,metalness:.76,roughness:.27});
+  const rings=instances("Bordi torniti",new T.TorusGeometry(.704,.036,6,36),alloy,384);
+  const hubs=instances("Mozzi",new T.CylinderGeometry(.16,.19,.105,12).rotateX(Math.PI/2),alloy,384);
+  const bolts=instances("Bulloni ruota",new T.CylinderGeometry(.039,.042,.054,6).rotateX(Math.PI/2),alloy,960);
+  const bead=instances("Spalla pneumatico",new T.TorusGeometry(.91,.065,5,28),
+    new T.MeshStandardMaterial({color:0x212327,roughness:.83}),384);
+  const calipers=instances("Pinze freni",new T.BoxGeometry(.15,.37,.045),new T.MeshStandardMaterial({color:0x9c3025}),384);
+  const handles=instances("Maniglie",new T.BoxGeometry(1,.14,.18),alloy,384);
+  let extreme=false;
+  function details(matrix,fit,angle,braking,id,turn=0,hit,indicator=0){
     const {axles,side,radius,length,height,extra}=fit;
     if(radius<=0)return;
+    const close=extreme&&here.setFromMatrixPosition(matrix).distanceToSquared(cam)<78**2;
     for(const s of [-1,1]){
       local.scale.setScalar(radius*.97);
       local.rotation.set(0,s>0?0:Math.PI,-angle*s);
       for(const axle of axles){
         local.rotation.y=(s>0?0:Math.PI)+(axle>0?turn:0);
         local.position.set(axle,radius,s*(side+.035));put(wheels[fit.style],matrix);
+        if(close){
+          local.position.z+=s*.025;
+          put(rings,matrix);put(hubs,matrix);
+          put(bead,matrix);
+          for(let k=0;k<5;k++){
+            const a=k*Math.PI*.4-angle*s;
+            local.position.set(axle+.216*radius*Math.cos(a)*s,radius*(1+.216*Math.sin(a)),s*(side+.085));
+            put(bolts,matrix);
+          }
+          local.position.set(axle,radius,s*(side+.06));
+          local.rotation.z=0;
+          local.position.x+=radius*.45;
+          local.position.z+=s*.025;
+          put(calipers,matrix);
+          local.rotation.z=-angle*s;
+        }
       }
-      if(turn*s<-.08 && performance.now()%740<380){
+      if(close&&!extra){
+        local.rotation.set(0,0,0);local.scale.setScalar(1);
+        for(const x of (fit.name.includes("van")?[.12]:[.015,-.176])){
+          local.position.set(length*x,length*.184,s*(side-.08));put(handles,matrix);
+        }
+      }
+      if((indicator?indicator===s:turn*s<-.08) && performance.now()%740<380){
         local.rotation.set(0,0,0);local.scale.setScalar(1);
         for(const end of [-1,1]){
           local.position.set(end*length*(extra?.5:.463),Math.min(4,height*.5),s*side*.8);
@@ -129,7 +188,8 @@ function makeKit(scene) {
       if(plates.count<plates.instanceMatrix.count){
         const plate=fit.plates[s>0?1:0];
         plateId.setX(plates.count,id%32);
-        local.position.set(plate.depth,plate.height,0);
+        const dent=hit&&hit.forward*s>.8 ? hit.depth*Math.exp(-((hit.side*length*.48)**2+(plate.height-3.1)**2)/11) : 0;
+        local.position.set(plate.depth-s*dent,plate.height,0);
         local.scale.set(1,1,1);local.rotation.set(0,s*Math.PI/2,0);put(plates,matrix);
       }
       if(braking){
@@ -141,10 +201,12 @@ function makeKit(scene) {
   }
   const base=new T.Matrix4(),offset=new T.Matrix4().makeTranslation(0,-.5,0);
   function update(camera,dt,vehicles,parked) {
+    extreme=window.taxi3d?.quality==="extreme";
     root.visible=true;
     for(const m of root.children)m.count=0;
     camera.getWorldPosition(cam);
     for(const v of vehicles){
+      damage(v,extreme&&v.group.visible?v.group.userData.dent:undefined);
       if(!v.group.visible || v.group.parent!==scene) {v.last=null;continue;}
       const {group,fit}=v;
       group.updateMatrixWorld(true);
@@ -163,7 +225,8 @@ function makeKit(scene) {
       }
       if(here.distanceToSquared(cam)>150**2)continue;
       base.multiplyMatrices(group.matrixWorld,offset);
-      details(base,fit,v.angle,v.stop>0,group.id,v.turn);
+      const parked=group.userData.parked;
+      details(base,fit,v.angle,!parked&&v.stop>0,group.id,parked?0:v.turn,v.hit,group.userData.indicator);
     }
     for(const mesh of parked){
       if(!mesh.userData.fit)continue;
@@ -181,7 +244,14 @@ function makeKit(scene) {
 }
 const parkedInverse=new T.Matrix4().makeRotationY(-Math.PI/2);
 export function fleetFrame(scene,camera,dt,enabled,vehicles,parked){
-  if(!enabled){const kit=kits.get(scene);if(kit)kit.root.visible=false;return;}
+  if(!enabled){
+    const kit=kits.get(scene);
+    if(kit?.root.visible){
+      kit.root.visible=false;
+      for(const v of vehicles)if(v.hit)damage(v,undefined);
+    }
+    return;
+  }
   if(!kits.has(scene))kits.set(scene,makeKit(scene));
   kits.get(scene).update(camera,dt,vehicles,parked);
 }

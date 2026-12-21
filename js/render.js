@@ -706,6 +706,39 @@
     bctx.fillStyle = "#191411"; bctx.fillRect(0, 0, w, h);
     bctx.drawImage(mapCanvas, 0, 0, w, h);
     const bx = (wx) => ((wx - M.X0) / M.W) * w, by = (wy) => ((wy - M.Y0) / M.H) * h;
+    // Sosta reale a Udine: zone blu SSM, parcometri/aree e sosta su strada OSM.
+    const S = window.SOSTA_UDINE;
+    if (S && window.SOSTA_VIEW !== false) {
+      bctx.save();
+      bctx.lineCap = "round"; bctx.lineJoin = "round";
+      for (const z of S.zones) {
+        const fee = z[0], col = S.tariffColors[fee] || "#00aef0";
+        bctx.globalAlpha = fee === "0.60" ? 0.78 : 0.9;
+        bctx.strokeStyle = col; bctx.lineWidth = fee === "1.20" ? 3.4 : fee === "1.50" ? 2.9 : fee === "1.00" ? 2.6 : 2.2;
+        bctx.beginPath();
+        for (let i = 1; i < z.length; i += 2) { const x = bx(z[i]), y = by(z[i + 1]); if (i === 1) bctx.moveTo(x, y); else bctx.lineTo(x, y); }
+        bctx.stroke();
+      }
+      if (S.fills) for (const f of S.fills) {
+        const col = S.tariffColors[f[0]] || "#00aef0";
+        bctx.globalAlpha = 0.28; bctx.fillStyle = col;
+        bctx.beginPath();
+        for (const ring of f[1]) {
+          for (let i = 0; i < ring.length; i += 2) { const x = bx(ring[i]), y = by(ring[i + 1]); if (i === 0) bctx.moveTo(x, y); else bctx.lineTo(x, y); }
+          bctx.closePath();
+        }
+        bctx.fill("evenodd");
+      }
+      bctx.globalAlpha = 1;
+      for (const o of S.osm) {
+        bctx.strokeStyle = "rgba(120,235,150,0.85)"; bctx.lineWidth = 1.6; bctx.setLineDash([3, 2]);
+        bctx.beginPath();
+        for (let i = 0; i < o.pts.length; i += 2) { const x = bx(o.pts[i]), y = by(o.pts[i + 1]); if (i === 0) bctx.moveTo(x, y); else bctx.lineTo(x, y); }
+        bctx.stroke();
+      }
+      bctx.setLineDash([]);
+      bctx.restore();
+    }
     // varchi
     if (g.gates) {
       for (const gt of g.gates) {
@@ -735,6 +768,36 @@
         bctx.lineWidth = 3; bctx.strokeStyle = "rgba(18,12,10,0.8)"; bctx.strokeText(l.name, x, y - 10);
         bctx.fillStyle = "rgba(255,243,214,0.8)"; bctx.fillText(l.name, x, y - 10);
       }
+    }
+    // Parcometri e aree di sosta sopra le etichette dei luoghi, così restano leggibili.
+    if (S && window.SOSTA_VIEW !== false) {
+      bctx.save();
+      // Parcometri della zona blu: punto del colore della tariffa.
+      for (const m of S.meters) {
+        if (m.kind !== "blue") continue;
+        const x = bx(m.x), y = by(m.y);
+        if (x < -4 || x > w + 4 || y < -4 || y > h + 4) continue;
+        bctx.fillStyle = "#150f0c"; bctx.beginPath(); bctx.arc(x, y, 3.6, 0, 6.3); bctx.fill();
+        bctx.fillStyle = S.tariffColors[m.fee.toFixed(2)] || "#00aef0"; bctx.beginPath(); bctx.arc(x, y, 2.4, 0, 6.3); bctx.fill();
+      }
+      // Aree di sosta: un simbolo P per ciascuna area (media dei parcometri dell'area).
+      const areas = new Map();
+      for (const m of S.meters) if (m.kind === "area") {
+        const a = areas.get(m.areaName) || { x: 0, y: 0, n: 0 }; a.x += m.x; a.y += m.y; a.n++; areas.set(m.areaName, a);
+      }
+      bctx.textAlign = "center"; bctx.textBaseline = "middle";
+      for (const [name, a] of areas) {
+        const x = bx(a.x / a.n), y = by(a.y / a.n);
+        bctx.fillStyle = "#12324a"; bctx.fillRect(Math.round(x) - 8, Math.round(y) - 8, 16, 16);
+        bctx.fillStyle = "#2ba8e0"; bctx.fillRect(Math.round(x) - 7, Math.round(y) - 7, 14, 14);
+        bctx.strokeStyle = "#ffffff"; bctx.lineWidth = 1.5; bctx.strokeRect(Math.round(x) - 7.5, Math.round(y) - 7.5, 15, 15);
+        bctx.fillStyle = "#ffffff"; bctx.font = "bold 11px Arial, sans-serif"; bctx.fillText("P", x, y + 0.5);
+        const label = S.areas[name]?.name || name;
+        bctx.font = "bold 9px 'SF Mono', Menlo, Consolas, monospace";
+        bctx.lineWidth = 3; bctx.strokeStyle = "rgba(18,12,10,0.92)"; bctx.strokeText(label, x, y + 18);
+        bctx.fillStyle = "#c9f2ff"; bctx.fillText(label, x, y + 18);
+      }
+      bctx.restore();
     }
     // evidenzia cliente e destinazione
     const marker = (l, col, label, size) => {

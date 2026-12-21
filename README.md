@@ -1,5 +1,106 @@
 # TAXI UDINE — Turni in città
 
+### Extreme desktop · mobilità
+
+I pedoni controllano il traffico prima di attraversare sulle strisce attive.
+Le auto sulla stessa strada rallentano per lasciarli passare. In Arcade+
+il traffico considera anche larghezza della strada e precedenza a destra:
+sono regole simulate, senza dati sulla segnaletica dei singoli incroci.
+
+Gli autobus si fermano presso le pensiline compatibili con il senso di marcia
+e la larghezza della carreggiata. Le fermate usano i punti OpenStreetMap
+presenti nella scena. Linee e orari del trasporto pubblico non sono riprodotti.
+L'ora visiva regola anche l'affluenza all'esterno dei locali. In modalità
+**ciclo** lampioni, finestre e insegne cambiano intensità con il crepuscolo.
+
+Sui rettilinei a senso unico abbastanza larghi, alcune berline e utilitarie
+possono sorpassare o accostare per una sosta di circa nove secondi. Spengono
+fari e motore durante la sosta e aspettano che la corsia sia libera per ripartire.
+Restano veicoli del traffico, separati dalle auto rubabili con `G`.
+
+Quando un pedone della simulazione stradale cade vicino al taxi, se il tratto
+è accessibile può arrivare un'ambulanza con due soccorritori. L'intervento è
+locale: il mezzo percorre la strada dell'incidente, senza un itinerario
+completo dall'ospedale. Le auto che seguono rallentano.
+
+Test: `node tests/mobilita.cjs` e, con Chrome e Playwright, `node tests/fermate.cjs`,
+`node tests/manovre.cjs` e `node tests/soccorsi.cjs`.
+
+### Extreme desktop · dove si parcheggia a Udine
+
+Lo stradario (`M` / `Tab`) mostra un livello **SOSTA SU STRADA** attivabile con
+l'omonimo pulsante. I dati sono locali e funzionano offline (`js/sosta-data.js`):
+
+- **Zone blu SSM**: 121 tratti e 7 piazze riempite con i colori della tariffa
+  (0,60 €/h azzurro, 1,00 €/h magenta, 1,20 €/h viola, 1,50 €/h blu) e
+  152 parcometri (84 a 0,60 €/h, 30 a 1,00 €/h, 8 a 1,20 €/h, 30 a 1,50 €/h).
+  Orario indicato: lunedì–sabato 08:00–13:00 e 14:30–20:00.
+- **Aree di sosta a raso**: 5 aree (Ex Park Vascello, Teatro, Chiusaforte,
+  Ex Macello, Colugna) con 12 punti e tariffa 0,40 €/h (forfait 2,00 €/giorno)
+  oppure 0,60 €/h a Colugna.
+- **Sosta su strada OSM**: 16 tratti con tag `parking:*` attivi, tracciati in
+  verde tratteggiato.
+
+Il pannello dello stradario elenca i parcometri pagati più vicini al taxi, le aree
+di sosta e i tratti OSM più vicini, con distanza e tariffa. Il pulsante nasconde o
+riattiva il livello e il pannello. Gli stalli riservati alle persone con disabilità
+(mappa del Comune di Udine, 717 stalli) non sono conteggiati tra quelli liberi o
+pagabili.
+
+In Extreme la generazione 3D consulta inoltre 382 tratti con regole laterali
+OSM (`js/parking-data.js`, rigenerabile con `python3 tools/osm/bake_parking.py`).
+Sui tratti abbinati esclude le auto dai lati vietati, riservati o con disposizione
+non supportata. Dove è esplicita la sosta parallela, mantiene il lato reale;
+le delimitazioni sono blu solo con `fee=yes`, bianche solo con `fee=no`.
+L'estratto attuale non specifica questi valori sui tratti compatibili: le nuove
+delimitazioni restano quindi disattivate in attesa di un riscontro puntuale.
+La posizione dei singoli posti e l'occupazione restano simulate. Le zone tariffarie
+SSM non autorizzano automaticamente nuovi stalli. Dove mancano regole OSM rimane
+la generazione precedente. Anche le soste temporanee del traffico consultano i
+divieti disponibili. Test delle corrispondenze: `node tests/parking.cjs`.
+
+Fonti: mappa parcometri KML e mappa PDF delle zone a raso del **Sistema Sosta e
+Mobilità SpA / Comune di Udine** (aggiornamento 10/2025), pagina SSM *Sosta a raso
+Udine* consultata il 21/12/2026; tag `parking:*` dall'estratto OpenStreetMap locale
+(© OpenStreetMap contributors, ODbL). La mappatura OSM è parziale e le mappe non
+garantiscono disponibilità o regole aggiornate: verificare sempre la segnaletica.
+
+Test: `node tests/sosta.cjs` (con Chrome e Playwright) controlla dati, pixel
+dello stradario, pannello e pulsante di attivazione.
+
+### Extreme desktop · dettagli e danni
+
+`U` apre le quattro portiere del taxi da fermo. Dopo un urto, la portiera
+colpita può aprirsi meno e inclinarsi. Un colpo forte nella zona dello
+specchietto può staccarlo. Al termine della riparazione al distributore
+o in garage si ripristinano carrozzeria, specchietti e sterzo.
+Le crepe e i frammenti sono effetti grafici. Gli interni dettagliati
+riguardano il taxi; le insegne commerciali generiche sono di fantasia.
+
+`node tests/dettagli.cjs` controlla urto, riparazione e presenza delle
+insegne in Chrome con Playwright. Un percorso di cartella come argomento
+salva anche due immagini in modalità fotografia.
+
+### Extreme desktop · attività libere
+
+Apri **Visita Piazza Libertà** oppure **Circuito · guida libera**. In Piazza Libertà,
+vicino all’anello arancione, trovi Nico e una bici arancione. Premi `E` da fermo per
+scendere. La freccia indica la direzione rispetto al personaggio e il numero è la distanza
+in unità di gioco.
+
+- `G` a piedi: prendi la bici arancione o un’auto parcheggiata. I passanti si spostano e
+  intervengono i vigili. `E` lascia il mezzo; `T` a piedi ti riporta al taxi.
+- `X` vicino a Nico: parla, poi premi di nuovo per spendere 20 € e ottenere un lanciarazzi
+  di scena. Raggiungi il set immaginario **Club Neon** in Piazza Matteotti, scendi e premi
+  `X` a 17–84 unità dal centro. Torna da Nico e premi `X` per riscuotere.
+- `Y` vicino a Nico: ritira la pellicola. Premi `Y` a piedi presso il punto di consegna
+  in Piazza Matteotti. La consegna è ripetibile e paga 25 €.
+
+Entrambi gli incarichi sono senza scadenza. La cassa iniziale di 40 €, le multe dei
+furti e gli oggetti di queste attività durano una sessione e sono separati dalla carriera.
+Le corse dei turni mantengono le scadenze. `C` cambia telecamera; `R` scorre le radio
+con file locali e lo spegnimento. Le stazioni partono da una posizione casuale.
+
 Arcade di guida e gestione del tempo in pixel art 16-bit, ambientato nella **Udine reale**:
 strade, edifici, parchi, varchi ZTL e 30 luoghi simbolici della città sono ricavati dai dati
 **OpenStreetMap** (© OpenStreetMap contributors, licenza ODbL).
@@ -151,7 +252,7 @@ passeggero può dimenticare qualcosa. Le ordinazioni nei locali costano crediti.
 abbassano; tre ravvicinate fanno arrivare i vigili: fermandoti paghi € 5, altrimenti € 12.
 La visuale predefinita è ora **inseguimento racing**, con camera prospettica dietro
 al taxi, sterzo delle ruote, pneumatici animati e inclinazione visiva della carrozzeria.
-Premi **C** o il pulsante in alto per cambiare visuale. In Ultra puoi scegliere anche abitacolo e cinema.
+Premi **C** per cambiare visuale. In Ultra ed Extreme puoi scegliere anche abitacolo e cinema.
 La camera si avvicina al taxi quando una facciata blocca la visuale.
 Il percorso è indicato da grandi frecce gialle bordate, mentre il nome della via
 attuale compare in grande sotto il taxi. La guida facilitata limita la velocità
@@ -205,6 +306,22 @@ Il profilo automatico e l’avvio su telefono rimangono invariati.
 [Guida e garage](Udine-Extreme-Garage.jpg) · [Interni esplorabili](Udine-Interni.jpg)
 
 [San Giacomo e Torre dell’Orologio](Udine-Monumenti-HD.jpg) · [Taxi e abitacolo](Udine-Taxi-HD.jpg)
+
+[Anteprima BA–BC: traffico, personaggi e centro storico](Udine-BA-BC.jpg)
+
+- **BA**: cerchi con bordi e mozzi in rilievo, pinze e maniglie da vicino.
+  Sulle auto del traffico un urto con il taxi deforma la carrozzeria in base
+  al lato e alla velocità relativa. L’effetto è visivo, limitato al livello
+  di dettaglio vicino. Sagome di collisione e regole delle multe restano invariate.
+  Sedili e cinture dietro i vetri sono simulati nello shader.
+- **BB**: i personaggi esistenti hanno occhi, labbra e sopracciglia animati.
+  Il passo usa rotazioni del busto, della testa e delle braccia dalla sequenza
+  CMU 02_01, sincronizzate con la camminata originale. Le gambe mantengono gli
+  appoggi del modello. [Crediti del movimento](assets/models/people/License.txt).
+- **BC**: facciate fotografiche del Duomo (Geobia) e del Castello (BelPatty86,
+  ala destra ricostruita per simmetria), loggiato posteriore e
+  scalinata, pensiline della stazione, portoni nei vicoli del centro e
+  vetrine con tende o serrande. I volumi sono ricostruzioni approssimate.
 
 In Extreme la facciata e il campanile di San Giacomo in Piazza Matteotti
 usano una fotografia di GiorgioGaleotti. Il quadrante e il leone della
@@ -287,6 +404,7 @@ Le due mappe fotografiche 4K locali di Extreme occupano circa 14 MB. Per l’uso
 con service worker carica prima Extreme con il server raggiungibile. Test facoltativo
 con Chrome e `playwright-core` disponibile in Node: `node tests/extreme.cjs`.
 Per provare anche il percorso senza WebGPU: `GTT_CPU=1 node tests/extreme.cjs`.
+Per verificare le deformazioni e il riuso dei modelli: `node tests/flotta.cjs`.
 Se il server è già attivo, viene riutilizzato. Altrimenti lascia aperto il
 Terminale durante la partita e premi Ctrl+C alla fine. Funziona senza Internet.
 
@@ -834,3 +952,5 @@ python3 tools/osm/bake_map.py
 
 - **Musica del menu** (`js/menumusic.js`, `audio/menu.m4a`, 3,4 MB, ricavata da `audio/dub.flac` con AAC a 160 kb/s): suona in loop nel menu principale dopo il primo tocco o tasto (limite dei browser), si dissolve quando inizia un turno e rispetta il tasto muto. L'originale `dub.flac` (33 MB) non viene pubblicato.
 - **Aggiornamenti di OpenCode (monumenti e abitacolo)**: foto di San Giacomo e della Torre dell'Orologio (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`), texture coppi e facciate 4K con normali, interni del taxi con `U`.
+
+- **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).

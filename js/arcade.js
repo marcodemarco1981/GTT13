@@ -39,6 +39,7 @@
   function trafficSpeed(G,c,cruise,dt){
     if(cruise===0)return 0; // passaggio a livello o fermata autobus
     const wet=G.roadState.slippery,v=c.speed||0,margin=17+v*(.26+.2*wet);
+    const city=window.taxi3d?.quality==="extreme";
     const tx=Math.cos(c.angle),ty=Math.sin(c.angle);
     let target=cruise*(1-.13*wet);
     function check(o,kind){
@@ -52,12 +53,19 @@
       if(Math.abs(side)<(small?5:6.7)){
         if(along<-.6&&kind==="car")return;
         const lead=Math.max(0,along*speed);
-        target=Math.min(target,Math.max(0,lead+(ahead-(small?12:margin))*1.45),Math.max(0,(ahead-12)*3));
+        const extra=city?((c.cityService?9:0)+(o.cityService?9:0)):0;
+        target=Math.min(target,Math.max(0,lead+(ahead-extra-(small?12:margin))*1.45),Math.max(0,(ahead-12-extra)*3));
       }else if(Math.abs(across)>.55&&side*across<0&&speed>3){
         const eta=-side/(across*speed),crossing=ahead+along*speed*eta;
         if(eta>1.65||crossing<7||Math.abs(crossing/Math.max(12,v)-eta)>.62)return;
         // A parità di arrivo passa prima l'auto già presente da più tempo.
-        if(kind==="car"&&o.order>c.order)return;
+        if(kind==="car"){
+          if(city){
+            // Stessa quota e tempi simili: prima la strada maggiore, poi la destra.
+            const width=o.road.w-c.road.w;
+            if(Math.abs(width)>=6?width<0:side<0)return;
+          }else if(o.order>c.order)return;
+        }
         target=Math.min(target,Math.max(0,(crossing-16)*.76));
       }
     }

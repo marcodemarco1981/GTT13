@@ -93,6 +93,9 @@
     }
     return { i, kind, seed, flat, n: flat.length / 2, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   });
+  // Porta Manin: due spalle ai lati della carreggiata. L'edificio OSM
+  // descrive anche il piano superiore che attraversa la via.
+  const manin={x:9760.5,y:6581,yaw:Math.atan2(14,27),half:9,depth:14};
   const bldGrid = new Map();
   buildings.forEach((b, i) => {
     for (let gy = Math.floor(b.y0 / CELL); gy <= Math.floor(b.y1 / CELL); gy++) {
@@ -138,6 +141,18 @@
           if (seen.has(bi)) continue;
           seen.add(bi);
           const b = buildings[bi];
+          if(b.i===3623){
+            const {yaw,half,depth}=manin,c=Math.cos(yaw),s=Math.sin(yaw);
+            const u=(x-manin.x)*s+(y-manin.y)*c,v=(x-manin.x)*c-(y-manin.y)*s;
+            const du=Math.abs(u)-(half+15)/2,au=Math.abs(du)-(15-half)/2,av=Math.abs(v)-depth;
+            const d=Math.hypot(Math.max(0,au),Math.max(0,av))+Math.min(0,Math.max(au,av));
+            if(r-d>bestPush){
+              const nx=Math.sign(u)*Math.sign(du)*(d>0?Math.max(0,au)/d:+(au>=av));
+              const nz=Math.sign(v)*(d>0?Math.max(0,av)/d:+(av>au));
+              bestPush=r-d;bnx=nx*s+nz*c;bny=nx*c-nz*s;
+            }
+            continue;
+          }
           if (x < b.x0 - r || x > b.x1 + r || y < b.y0 - r || y > b.y1 + r) continue;
           const arcade=arcades?.get(b.i);
           if(arcade)for(const [cx,cy] of arcade.columns){
@@ -365,10 +380,11 @@
   // Percorso più conveniente da un punto qualsiasi (anche fuori strada) a un nodo:
   // sceglie il nodo d'ingresso che minimizza distanza dal taxi + strada fino a destinazione,
   // così il percorso non torna mai indietro a cercare un incrocio rimasto alle spalle.
+  const routeRadius=120;
   function routeTo(x, y, targetNode, hintNodes) {
     const dj = dijkstra(targetNode, false);
     let best = -1, bestCost = Infinity;
-    const R = 120;
+    const R = routeRadius;
     for (let i = 0; i < N; i++) {
       const dd = dj.dist[i];
       if (dd === Infinity) continue;
@@ -471,7 +487,7 @@
       if (d < minD || d > maxD) continue;
       if (nearZone(x, y, 10) || collideBuildings(x, y, 6)) continue;
       const node = nearestNode(x, y);
-      if (Math.hypot(nodeX[node] - x, nodeY[node] - y) > 160) continue;
+      if (Math.hypot(nodeX[node] - x, nodeY[node] - y) > routeRadius) continue;
       const num = 1 + ((Math.abs(Math.round(x * 7 + y * 13)) % 90));
       return { id: 10000 + (addrSerial++ % 100000), dyn: true, name: r.name + " " + num, x, y, node, nx: nodeX[node], ny: nodeY[node] };
     }
@@ -479,6 +495,7 @@
   }
 
   window.GameMap = {
+    manin,
     D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters, waterways: D.waterways || [],
     ztl: D.ztl, gates: D.gates, locs, randomAddress,
     nodeX, nodeY, N,

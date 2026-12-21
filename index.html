@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <title>TAXI UDINE — Turni in città</title>
-  <link rel="stylesheet" href="css/style.css?v=8d-41">
+  <link rel="stylesheet" href="css/style.css?v=8d-42">
   <script type="importmap">
     { "imports": { "three": "./js/vendor/three/three.module.js" } }
   </script>
@@ -72,14 +72,15 @@
         <div id="minimap-wrap" class="panel">
           <canvas id="minimap" width="180" height="156"></canvas>
           <div class="map-hint"><b>M</b> / <b>Tab</b> stradario</div>
+          <div id="radio-card"><b>R</b> <span id="radio-label">Radio spenta</span></div>
         </div>
       </div>
 
       <div id="hud-bottom">
         <div class="panel speed-panel">
           <div class="speed-line"><span id="speed" class="digital speed-num">0</span><span class="speed-unit">km/h</span></div>
-          <div id="street-name" class="street-name">Via…</div>
         </div>
+        <div id="street-name" class="panel street-name">Udine</div>
         <div id="zone-alert" class="zone-alert hidden">VARCO ZTL <span id="zone-alert-state">ROSSO</span></div>
       </div>
 
@@ -170,7 +171,7 @@
                 <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></td><td>Accelera, sterza, frena / retromarcia</td></tr>
                 <tr><td><kbd>Spazio</kbd> (tocco)</td><td>Clacson: il traffico si scansa, il cliente ti nota</td></tr>
                 <tr><td><kbd>Spazio</kbd> (premi e tieni)</td><td>Freno a mano: derapata</td></tr>
-                <tr><td><kbd>M</kbd> / <kbd>Tab</kbd></td><td>Apri/chiudi lo stradario (in pausa)</td></tr>
+                <tr><td><kbd>M</kbd> / <kbd>Tab</kbd></td><td>Apri/chiudi lo stradario (in pausa): mappa, zone blu e sosta su strada di Udine</td></tr>
                 <tr><td><kbd>C</kbd></td><td>Cambia visuale. Ultra ed Extreme includono abitacolo e cinema. I comandi Ultra valgono anche in Extreme.</td></tr>
                 <tr><td><kbd>P</kbd></td><td>In pausa scegli la guida Arcade+ o classica. Su desktop, con qualità Extreme puoi cambiare anche la stagione.</td></tr>
                 <tr><td><kbd>U</kbd></td><td>Extreme: apri o chiudi le quattro portiere a taxi fermo.</td></tr>
@@ -215,7 +216,10 @@
         <div class="overlay-card map-card">
           <div class="overlay-head">
             <h2>STRADARIO DI UDINE</h2>
-            <button class="btn btn-small" id="map-close">CHIUDI <span class="muted">(M)</span></button>
+            <div class="map-head-buttons">
+              <button class="btn btn-small" id="map-sosta-toggle" aria-pressed="true">SOSTA SU STRADA</button>
+              <button class="btn btn-small" id="map-close">CHIUDI <span class="muted">(M)</span></button>
+            </div>
           </div>
           <div class="map-layout">
             <div class="bigmap-wrap"><canvas id="bigmap" width="880" height="720"></canvas></div>
@@ -228,7 +232,14 @@
                 <span><i class="dot dot-rival"></i>Taxi rivali</span>
                 <span><i class="dot dot-red"></i>Varco ZTL rosso</span>
                 <span><i class="dot dot-green"></i>Varco ZTL verde</span>
+                <span><i class="dot dot-fee06"></i>Blu 0,60 €/h</span>
+                <span><i class="dot dot-fee10"></i>Blu 1,00 €/h</span>
+                <span><i class="dot dot-fee12"></i>Blu 1,20 €/h</span>
+                <span><i class="dot dot-fee15"></i>Blu 1,50 €/h</span>
+                <span><i class="dot dot-area"></i>Area di sosta</span>
+                <span><i class="dot dot-osm"></i>OSM su strada</span>
               </div>
+              <div id="map-parking" class="map-parking"></div>
               <h3>Luoghi di Udine</h3>
               <ul id="map-places" class="map-places"></ul>
             </div>
@@ -258,28 +269,32 @@
   </div>
 
   <script src="js/mapdata.js?v=13"></script>
-  <script src="js/suono.js?v=2"></script>
-  <script src="js/audio.js?v=12"></script>
+  <script src="js/suono.js?v=4"></script>
+  <script src="js/audio.js?v=13"></script>
   <script src="js/furniture.js?v=4"></script>
   <script src="js/levels.js?v=4"></script>
   <script src="js/rail.js?v=5"></script>
   <script src="js/heights.js?v=6"></script>
-  <script src="js/terrain.js?v=5"></script>
+  <script src="js/terrain.js?v=6"></script>
   <script src="js/pedzones.js?v=2"></script>
-  <script src="js/map.js?v=8"></script>
+  <script src="js/map.js?v=10"></script>
   <script src="js/facadestyles.js?v=1"></script>
-  <script src="js/stations.js?v=1"></script>
-  <script src="js/render.js?v=8"></script>
+  <script src="js/stations.js?v=2"></script>
+  <script src="js/render.js?v=10"></script>
   <script src="js/venues.js?v=1"></script>
-  <script src="js/arcade.js?v=1"></script>
-  <script src="js/game.js?v=52"></script>
+  <script src="js/arcade.js?v=2"></script>
+  <script src="js/mobilita.js?v=3"></script>
+  <script src="js/sosta-data.js?v=1"></script>
+  <script src="js/parking-data.js?v=1"></script>
+  <script src="js/parking.js?v=1"></script>
+  <script src="js/game.js?v=59"></script>
   <script src="js/story.js?v=9"></script>
   <script src="js/career.js?v=3"></script>
   <script src="js/padel.js?v=6"></script>
-  <script src="js/main.js?v=9"></script>
+  <script src="js/main.js?v=11"></script>
   <script src="js/touch.js?v=5"></script>
   <script src="js/menumusic.js?v=1"></script>
-  <script src="js/view-switch.js?v=144"></script>
+  <script src="js/view-switch.js?v=151"></script>
   <script>
   // Parallasse leggera della locandina del menu (solo con mouse, non su touch né con "riduci movimento")
   (function () {

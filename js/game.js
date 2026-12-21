@@ -242,7 +242,7 @@
     // fumo dal cofano quando l'auto è molto danneggiata
     if (cond < 35 && p.speed > 5 && Math.random() < dt * 5) addSmoke(p.x + Math.cos(p.angle) * 9, p.y + Math.sin(p.angle) * 9, rand(-10, 10), rand(-10, 10), "rgba(60,60,60,0.5)");
     let near = null;
-    for (const s of list) if (Math.hypot(s.x - p.x, s.y - p.y) < 85) { near = s; break; }
+    for (const s of list) if (Math.hypot(s.x - p.x, s.y - p.y) < (s.scale?28:85)) { near = s; break; }
     if (!near || cond >= 100 || p.speed > 14) { run.repairT = 0; run.repairS = null; return; }
     if (run.repairS !== near) {
       run.repairS = near; run.repairT = 0;
@@ -258,6 +258,8 @@
     if (Math.random() < dt * 6) addSparks(p.x, p.y, 2, "#9fdcff");
     if (run.cond >= 99.9) {
       run.cond = 100;
+      p.dmg=p.pull=p.crashCd=p.brokenMirrors=0;
+      p.impact=null;
       const cost = Math.max(1, Math.round(run.repairPaid * 100) / 100); run.repairPaid = 0;
       run.fines = Math.round((run.fines + cost) * 100) / 100;
       addPop(p.x, p.y - 24, "Riparato! -" + fmtEur(cost), "#6fe08a", 11, 1.6);
@@ -292,15 +294,26 @@
   }
   // Urto contro un'auto in sosta (o altro ostacolo pesante): danni al taxi, multa, effetti a schermo.
   // Ritorna i danni inflitti al taxi (0..1) oppure null se è troppo presto per un altro urto.
+  function bodyImpact(p,x,y,power){
+    p.dmg=Math.min(1,(p.dmg||0)+power);
+    p.impact={x,y,power};
+    if(!p.pull)p.pull=Math.sin(p.angle)*(x-p.x)-Math.cos(p.angle)*(y-p.y)>0?1:-1;
+  }
+  function taxiImpact(x,y,speed){
+    if(window.taxi3d?.quality!=="extreme"||G.run?.free?.ride)return;
+    bodyImpact(G.player,x,y,clamp((speed-45)/480,.02,.28));
+  }
   function carCrash(info) {
     const p = G.player, impact = info.impact || 0;
     if ((p.crashCd || 0) > 0) return null;
     p.crashCd = 0.9;
     const add = clamp((impact - 30) / 320, 0.02, 0.3);
     const before = p.dmg || 0;
-    p.dmg = Math.min(1, before + add);
-    p.impact={x:info.x,y:info.y,power:add};
-    if (!p.pull) p.pull = Math.random() < 0.5 ? -1 : 1;
+    bodyImpact(p,info.x,info.y,add);
+    if(window.taxi3d?.quality==="extreme"&&!G.run?.free?.ride){
+      damageCar(add*35);
+      G.dmgCd=.4; // la successiva separazione dei veicoli è lo stesso urto
+    }
     audio.crash(); audio.thud(Math.min(1, 0.55 + impact / 220));
     G.camera.shake = Math.max(G.camera.shake, Math.min(11, 4 + impact / 16));
     flash("white", 90); setTimeout(() => flash("red", 500), 110);
@@ -380,6 +393,13 @@
     q.still = p.speed < 10 ? q.still + dt : 0;
     const stopped = q.still > 0.7 && q.t < 8;
     if (!stopped && q.t > 0) return;
+    if(q.free){
+      G.police=null;
+      const fine=stopped?5:12;
+      run.free.cash=Math.max(0,run.free.cash-fine);
+      toast(`Vigili · −${fine} € dalla cassa libera`,"bad");
+      return;
+    }
     const amount = stopped ? 5 : 12;
     addFine(amount);
     if (!stopped) changeRep(-8);
@@ -618,6 +638,7 @@
     if (resume) { p.x = resume.pos.x; p.y = resume.pos.y; p.angle = resume.pos.angle || 0; }
     p.inZtl = M.pointInZTL(p.x, p.y);
     G.call = null; G.rivals = []; G.traffic = []; G.peds = []; G.bikes = []; G.bikeSpawnT = 0; G.skids = []; G.particles = []; G.pops = [];
+    G.rescue=null;
     G.route = null; G.guidePoint = null; G.previewPickup = null;
     G.camera.x = p.x; G.camera.y = p.y; G.camera.zoom = 1; G.camera.shake = 0;
     G.nightTint = !!shift.night;
@@ -1118,8 +1139,9 @@
     if (input.spaceDown && !input.handbrake && performance.now() - input.spaceAt > 280) input.handbrake = true;
     const dm = p.dmg || 0; // danni: più il taxi è ammaccato, meno corre e più tira da una parte
     p.crashCd = Math.max(0, (p.crashCd || 0) - dt);
-    const maxSpeed = PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0)) * (1 - 0.3 * dm);
-    const accel = PHYS.accel * (1 + 0.10 * (up.turbo || 0)) * (1 - 0.25 * dm);
+    const cycling=G.run?.free?.ride==="bike";
+    const maxSpeed = cycling?42:PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0)) * (1 - 0.3 * dm);
+    const accel = cycling?24:PHYS.accel * (1 + 0.10 * (up.turbo || 0)) * (1 - 0.25 * dm);
     const gripMul = 1 + 0.18 * (up.gomme || 0), turnMul = 1 + 0.07 * (up.gomme || 0);
     const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
     let vf = p.vx * fx + p.vy * fy;
@@ -1156,7 +1178,7 @@
     if (!thr && !brk) vf *= Math.exp(-(offroad ? PHYS.dragOff : PHYS.dragOn) * dt);
     if (hb) vf *= Math.exp(-1.5 * dt);
     if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
-    if (vf < -PHYS.maxReverse) vf = -PHYS.maxReverse;
+    vf=Math.max(vf,cycling?-6:-PHYS.maxReverse);
     // Assistenza alle fermate: rallenta dolcemente soltanto rilasciando l'acceleratore.
     const call = G.call;
     const stop = call && (call.phase === "pickup" ? call.pickup : call.phase === "carrying" ? call.dest : null);
@@ -1228,13 +1250,16 @@
     // Sul ponte (in quota) edifici e ostacoli a terra non c'entrano.
     const aloft = (p.lift || 0) > 6;
     // La carrozzeria è lunga: due cerchi (muso e coda) invece di uno, così gli spigoli non entrano nei muri.
-    const bodyOffs = [4.7, -4.7];
-    const bump = (hit) => {
+    const bodyOffs = cycling?[1.6,-1.6]:[4.7, -4.7],bodyRadius=cycling?1.35:3.5;
+    const bump = (hit,off) => {
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
       if (vn < 0) {
         const impact = -vn, kn = hit.k == null ? 1 : hit.k;
-        if (impact > 75 && (G.dmgCd || 0) <= 0) { G.dmgCd = 0.4; damageCar(impact / 13); }
+        if (impact > 75 && (G.dmgCd || 0) <= 0) {
+          G.dmgCd = 0.4; damageCar(impact / 13);
+          if(off!==undefined)taxiImpact(p.x+nfx*off-hit.nx*bodyRadius,p.y+nfy*off-hit.ny*bodyRadius,impact);
+        }
         p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
         if (impact > 75 && G.wallCd <= 0 && hit.k == null) {
           G.wallCd = 0.3;
@@ -1245,16 +1270,16 @@
     };
     if (!aloft && (offroad || nr.dist > Math.min(roadW * 0.5, 10))) {
       for (const off of bodyOffs) {
-        const hit = M.collideBuildings(p.x + nfx * off, p.y + nfy * off, 3.5);
-        if (hit) bump(hit);
+        const hit = M.collideBuildings(p.x + nfx * off, p.y + nfy * off, bodyRadius);
+        if (hit) bump(hit,off);
       }
     }
     // Piazze pedonali rialzate: il taxi si ferma al gradino.
-    if (!aloft) for (const off of bodyOffs) { const z = M.collideZones(p.x + nfx * off, p.y + nfy * off, 3.5); if (z) bump(z); }
+    if (!aloft) for (const off of bodyOffs) { const z = M.collideZones(p.x + nfx * off, p.y + nfy * off, bodyRadius); if (z) bump(z); }
     // Volumi extra della vista 3D (locali, auto parcheggiate, folla, passaggi a livello).
     if (hooks.collideExtra && !aloft) {
       for (const off of bodyOffs) {
-        const extra = hooks.collideExtra(p.x + nfx * off, p.y + nfy * off, 3.5);
+        const extra = hooks.collideExtra(p.x + nfx * off, p.y + nfy * off, bodyRadius);
         if (extra) bump(extra);
       }
     }
@@ -1387,12 +1412,21 @@
     return false;
   }
   function spawnTraffic(target) {
+    if(window.taxi3d?.quality==="extreme"&&G.traffic.length<target&&!G.traffic.some(c=>c.routeBus)){
+      const bus=window.GttMobility.serviceOrigin(G,pointAtRoad);
+      if(bus)G.traffic.push(bus);
+    }
+    if(window.taxi3d?.quality==="extreme"&&G.traffic.length+2<=target)
+      window.GttMobility.localTraffic(G,pointAtRoad);
     let guard = 0;
     while (G.traffic.length < target && guard++ < 30) { if (!spawnOneTraffic(false)) break; }
   }
 
   function updateTraffic(dt) {
     const p = G.player, run = G.run;
+    const city=window.taxi3d?.quality==="extreme";
+    if(city)window.GttMobility.rescue(G,dt,pointAtRoad);
+    else G.rescue=null;
     G.trafficSpawnT -= dt;
     if (G.trafficSpawnT <= 0) {
       G.trafficSpawnT = 0.6;
@@ -1403,37 +1437,65 @@
       const c = G.traffic[i];
       if (c.yield > 0) c.yield -= dt;
       const yf = c.yield > 0;
-      const targetLat = yf ? c.lane * 2.15 : c.lane;
-      c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
+      const markedLane=city&&window.GttMobility.bays.has(c.road)&&!c.routeBus&&!c.cityService;
+      const targetLat = markedLane?4:yf&&!(city&&(c.routeBus||c.cityService)) ? c.lane * 2.15 : c.lane;
+      if(!city&&c.localCar){
+        c.localCar=c.parked=c.returning=c.leaving=false;c.bay=c.passing=null;c.signal=0;
+        c.lane=c.road.w*.24;
+      }
+      if(!c.localCar)c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
+      if(markedLane)window.GttMobility.plan(G,c);
+      const oldLat=c.lat;
       const bus=["ultra","extreme"].includes(window.taxi3d?.quality)&&window.taxi3d.trafficType(c)==="bus";
-      if(bus){
+      if(bus&&c.cityService!==city){
+        c.cityService=city;c.stopIn=null;c.platform=null;c.departure=0;
+      }
+      if(bus&&!city){
         c.stopIn=(c.stopIn??(5+i%9))-dt;
         if(c.stopIn< -4)c.stopIn=18;
       }
-      const stop=bus?clamp(c.stopIn< -3.4?(-3.4-c.stopIn)/.6:c.stopIn,0,1):1;
+      const stop=bus&&!city?clamp(c.stopIn< -3.4?(-3.4-c.stopIn)/.6:c.stopIn,0,1):1;
       const cruise = stop*c.baseSpeed * (yf ? 0.5 : 1) * (cityBusy(c.x, c.y) ? 0.62 : 1) * (window.RailState && window.RailState.blocked(c.x, c.y, c.angle) ? 0 : 1);
-      const sp=arcadePlus?window.GttArcade.trafficSpeed(G,c,cruise,dt):cruise;
+      let sp=arcadePlus?window.GttArcade.trafficSpeed(G,c,cruise,dt):cruise;
+      if(city){
+        sp=window.GttMobility.limit(G,c,sp);
+        if(bus)sp=window.GttMobility.busSpeed(c,dt,sp);
+        else if(c.localCar)sp=window.GttMobility.maneuver(G,c,dt,sp,pointAtRoad);
+      }
       c.s += c.dir * sp * dt;
+      if(city&&c.s>c.road._total&&c.road.oneway)window.GttMobility.continueRoad(c,M.roads);
       if (c.s > c.road._total) { if (c.road.oneway) c.dead = true; else { c.s = c.road._total; c.dir = -1; } }
       else if (c.s < 0) { if (c.road.oneway) c.dead = true; else { c.s = 0; c.dir = 1; } }
       if (c.dead) { G.traffic.splice(i, 1); continue; }
       const pos = pointAtRoad(c.road, c.s, c.dir, c.lat);
       c.x = pos.x; c.y = pos.y; c.angle = pos.angle; c.speed = sp;
+      if(c.localCar){
+        c.roadAngle=pos.angle;
+        if(sp>0)c.angle+=clamp(Math.atan2(c.lat-oldLat,sp*dt),-.32,.32);
+      }
       c.lift = Terrain.roadLift(c.road, c.x, c.y);
       const dx = c.x - p.x, dy = c.y - p.y;
       const distP = Math.hypot(dx, dy);
       if (distP > 2700) { G.traffic.splice(i, 1); continue; }
-      if (G.state === "playing" && !G.onFoot && distP < 12 && Math.abs(c.lift - (p.lift || 0)) < 7) {
+      // Un taxi parallelo può sfilare accanto a un'auto in sosta.
+      const clearSide=city&&c.localCar&&distP<12&&Math.abs(Math.sin(c.angle-p.angle))<.2&&
+        Math.abs(dy*Math.cos(c.angle)-dx*Math.sin(c.angle))>7.5;
+      if (G.state === "playing" && !G.onFoot && distP < 12 && !clearSide && Math.abs(c.lift - (p.lift || 0)) < 7) {
         // spinta: il taxi del giocatore viene respinto dal veicolo
         const d = distP || 1, nx = -dx / d, ny = -dy / d;
         const overlap = 12 - distP;
         p.x += nx * overlap * 0.65; p.y += ny * overlap * 0.65;
-        c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
+        if(!c.localCar)c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
         c.yield = Math.max(c.yield, 1.3);
         const rel = Math.hypot(p.vx - Math.cos(c.angle) * sp, p.vy - Math.sin(c.angle) * sp);
         const vn = p.vx * nx + p.vy * ny;
         if (vn < 0) { p.vx -= vn * nx * 1.15; p.vy -= vn * ny * 1.15; }
         if (rel > 55 && run.collideCd <= 0) {
+          taxiImpact((p.x+c.x)/2,(p.y+c.y)/2,rel);
+          if(window.taxi3d?.quality==="extreme"){
+            const a=Math.atan2(ny,nx)-c.angle;
+            c.dent={forward:Math.cos(a),side:Math.sin(a),depth:Math.min(1.55,(c.dent?.depth||0)+rel/135)};
+          }
           run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
           run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
           audio.thud(Math.min(1.2, rel / 130));
@@ -1492,6 +1554,7 @@
         if (vn > 0) { p.vx -= vn * nx * 1.1; p.vy -= vn * ny * 1.1; }
         r.stun = Math.max(r.stun || 0, 0.35);
         if (rel > 70 && run.collideCd <= 0) {
+          taxiImpact((p.x+r.x)/2,(p.y+r.y)/2,rel);
           run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
           run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
           audio.thud(Math.min(1.2, rel / 130));
@@ -1512,14 +1575,18 @@
   // ---------------- pedoni (decorativi) ----------------
   function updatePeds(dt) {
     const p = G.player;
+    const city=window.taxi3d?.quality==="extreme";
     G.pedSpawnT -= dt;
     if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 36 : G.nightTint ? 28 : 20) * (window.TAXI_TOUCH ? 0.5 : 1)) {
       G.pedSpawnT = 0.35;
+      const crossings=city&&window.GttMobility.walks.size?[...window.GttMobility.walks]:null;
       for (let tries = 0; tries < 14; tries++) {
-        const r = drivable[(Math.random() * drivable.length) | 0];
+        const marked=tries<4?crossings:null;
+        const roads=marked||drivable;
+        const r = roads[(Math.random() * roads.length) | 0];
         if (!r || r._total < 110) continue;
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        const s = rand(10, r._total - 10);
+        const dir = marked?-1:Math.random() < 0.5 ? 1 : -1;
+        const s = marked?rand(32,Math.min(105,r._total-10)):rand(10, r._total - 10);
         const side = Math.random() < 0.5 ? 1 : -1;
         const pos = pointAtRoad(r, s, dir, side * (r.w * 0.5 + 6.5));
         const d = Math.hypot(pos.x - p.x, pos.y - p.y);
@@ -1538,13 +1605,14 @@
     for (let i = G.peds.length - 1; i >= 0; i--) {
       const pd = G.peds[i];
       if (pd.down > 0) pd.down -= dt;
+      else if ((city||pd.crossing)&&window.GttMobility.pedestrian(G,pd,dt,pointAtRoad))pd.pause=0;
       else if (pd.pause > 0) pd.pause -= dt; // si ferma a guardare una vetrina o a chiacchierare
       else {
         pd.s += pd.dir * pd.sp * dt;
         if (pd.sp < 15 && Math.random() < dt * 0.06) pd.pause = rand(2.5, 8);
       }
-      if (pd.s > pd.road._total) { pd.s = pd.road._total; pd.dir = -1; }
-      else if (pd.s < 0) { pd.s = 0; pd.dir = 1; }
+      if (pd.s > pd.road._total) { pd.s = pd.road._total; pd.dir = -1; pd.lat=-pd.lat;pd.crossed=false; }
+      else if (pd.s < 0) { pd.s = 0; pd.dir = 1; pd.lat=-pd.lat; }
       const pos = pointAtRoad(pd.road, pd.s, pd.dir, pd.lat);
       pd.ox = pd.ox || 0; pd.oy = pd.oy || 0;
       const dx = pos.x + pd.ox - p.x, dy = pos.y + pd.oy - p.y, dist = Math.hypot(dx, dy);
@@ -1553,7 +1621,9 @@
         const side = -Math.sin(p.angle) * dx + Math.cos(p.angle) * dy >= 0 ? 1 : -1;
         pd.ox += -Math.sin(p.angle) * side * 42 * dt; pd.oy += Math.cos(p.angle) * side * 42 * dt;
       } else { const back = Math.exp(-0.8 * dt); pd.ox *= back; pd.oy *= back; }
-      pd.x = pos.x + pd.ox; pd.y = pos.y + pd.oy; pd.angle = pos.angle;
+      const mx=pos.x+pd.ox-pd.x,my=pos.y+pd.oy-pd.y;
+      pd.x = pos.x + pd.ox; pd.y = pos.y + pd.oy;
+      if(Math.hypot(mx,my)>.015)pd.angle=Math.atan2(my,mx);
       // Anche a bassa velocità (e in prova libera) il pedone è solido: il taxi non gli passa attraverso.
       if (driving && !(pd.down > 0) && !(p.speed > 45 && G.run && !G.run.practice)) {
         for (const off of [5.5, 0, -5.5]) {
@@ -1768,7 +1838,7 @@
       cam.shake = Math.max(0, cam.shake - dt * 16);
       if (cam.shake < 0.05) cam.shake = 0;
       // audio
-      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * 1.25)), input.up, true);
+      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * 1.25)), input.up, run.free?.ride!=="bike");
       const driftAmt = p.drifting ? clamp((Math.abs(p.vs) + p.speed * 0.25) / 190, 0, 1) : 0;
       audio.screech(driftAmt);
       // percorso guidato
@@ -1939,7 +2009,10 @@
     // ---- velocità, via, varco ZTL ----
     const kmh = String(Math.round(p.speed * 0.42));
     if (u.speed.textContent !== kmh) u.speed.textContent = kmh;
-    const street = p.streetName || "Udine";
+    const foot=G.onFoot&&window.taxi3d?.bars?.foot;
+    const street = (foot?M.nearestRoad(foot.x,foot.y)?.name:p.streetName) || "Udine";
+    const radio=$("radio-label"),label=audio.stationName||"Radio spenta";
+    if(radio&&radio.textContent!==label)radio.textContent=label;
     if (u.streetName.textContent !== street) u.streetName.textContent = street;
     const ng = G.nearestGate;
     let zaA = null, zaB = "", green = false;
@@ -1970,6 +2043,50 @@
       } else if (run) {
         box.innerHTML = "<b>Nessuna chiamata</b><br>La radio sta per squillare…";
       } else box.innerHTML = "";
+    }
+    const pkBox = $("map-parking");
+    if (pkBox) {
+      const S = window.SOSTA_UDINE;
+      if (!S || window.SOSTA_VIEW === false) pkBox.innerHTML = "";
+      else {
+        const fmtFee = (v) => Number(v).toFixed(2).replace(".", ",") + " €/h";
+        const nearestBlue = S.meters.filter((m) => m.kind === "blue")
+          .map((m) => ({ m, d: Math.hypot(m.x - p.x, m.y - p.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
+        const areas = new Map();
+        for (const m of S.meters) if (m.kind === "area") {
+          const a = areas.get(m.areaName) || { x: 0, y: 0, n: 0, fee: m.fee }; a.x += m.x; a.y += m.y; a.n++; areas.set(m.areaName, a);
+        }
+        const nearestAreas = [...areas].map(([name, a]) => ({ name, a, d: Math.hypot(a.x / a.n - p.x, a.y / a.n - p.y) }))
+          .sort((u, v) => u.d - v.d).slice(0, 2);
+        const segDist = (pts, x, y) => {
+          let best = Infinity;
+          for (let i = 2; i < pts.length; i += 2) {
+            const ax = pts[i - 2], ay = pts[i - 1], bx = pts[i], by = pts[i + 1];
+            const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+            const t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1);
+            best = Math.min(best, Math.hypot(x - (ax + dx * t), y - (ay + dy * t)));
+          }
+          return best;
+        };
+        const nearestOsm = S.osm.map((o) => ({ o, d: segDist(o.pts, p.x, p.y) })).sort((a, b) => a.d - b.d).slice(0, 3);
+        let html = "<h4>Sosta a pagamento più vicina</h4>";
+        for (const { m, d } of nearestBlue) {
+          const col = S.tariffColors[m.fee.toFixed(2)] || "#00aef0";
+          html += "<div class='pk-row'><b title='" + escapeHtml(m.desc) + "'>" + escapeHtml(m.desc) + "</b><span class='pk-fee' style='color:" + col + "'>" + fmtFee(m.fee) + "</span><span>" + fmtDist(d) + "</span></div>";
+        }
+        html += "<h4>Aree di sosta</h4>";
+        for (const { name, a, d } of nearestAreas) {
+          const meta = S.areas[name] || { name, where: "", fee: "" };
+          html += "<div class='pk-row'><b title='" + escapeHtml(meta.where) + "'>" + escapeHtml(meta.name) + "</b><span>" + fmtFee(a.fee) + "</span><span>" + fmtDist(d) + "</span></div>";
+        }
+        html += "<h4>Sosta su strada (OSM)</h4>";
+        for (const { o, d } of nearestOsm) {
+          html += "<div class='pk-row'><b>" + escapeHtml(o.name || "Strada senza nome") + "</b><span>" + fmtDist(d) + "</span></div>";
+        }
+        html += "<div class='pk-note pk-hours'>Zone blu: " + escapeHtml(S.hours) + ".</div>";
+        html += "<div class='pk-note'>Dati SSM aggiornati 10/2025 e OpenStreetMap: la mappatura OSM è parziale, verificare la segnaletica.</div>";
+        pkBox.innerHTML = html;
+      }
     }
     if (list) {
       const rows = M.locs.map((l) => ({ l, d: Math.hypot(l.x - p.x, l.y - p.y) })).sort((a, b) => a.d - b.d);
@@ -2022,6 +2139,7 @@
     G.tipsy = 0;
     const loc = M.locs.find((l) => l.name === "Piazzale Oberdan") || M.locs[0];
     const p = G.player;
+    G.rescue=null;
     G.run = null; G.call = null; G.rivals.length = 0; G.traffic.length = 0; G.peds.length = 0; G.skids.length = 0; G.pops.length = 0; G.particles.length = 0;
     G.route = null; G.guidePoint = null; G.previewPickup = null; G.police = null; hooks.story?.clear();
     Object.assign(p, makePlayer());

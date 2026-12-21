@@ -10,7 +10,9 @@ const finish = `
   float tire = 1.0 - smoothstep(1.70, 1.82, d);
   float glass = smoothstep(4.65, 5.12, height) * (1.0 - smoothstep(0.06, 0.37, hi));
   float enamel = mask * (1.0 - tire) * (1.0 - glass);
-  if(glass>.42 && lateral>2.7 && along> -4.15 && along<4.2 && abs(along)>.3 && height<6.32)discard;
+  // Mantieni il vetro curvo della scocca; apri solo la porzione abbassata.
+  if(uWindow>.005 && glass>.42 && lateral>2.7 && along>.3 && along<4.2
+     && height>6.36-uWindow*1.82 && height<6.36)discard;
   if(uPanels.x>.04 && along>5.5 && height>3.74 && lateral<3.36)discard;
   if(uPanels.y>.04 && along< -6.3 && height>4.33 && lateral<3.36)discard;
   if(uMotion.x>.01 && vCar.x< -3. && along> -4.18 && along<-.28 && height>1.55 && height<6.12)discard;
@@ -48,9 +50,15 @@ const finish = `
     float scratch=abs(height-2.94-.08*along-.054*sin(12.*along));
     float wear=(1.-smoothstep(.012,.085,scratch))*step(abs(along-uHit.x),uMotion.y*9.+.8)*step(0.,-vCar.x*uHit.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.36,.33),wear*enamel);
-    vec2 delta=vec2(vCar.x-1.3,height-5.58);
-    float crack=abs(sin(5.*atan(delta.y,delta.x)+.26*sin(length(delta)*13.)));
-    diffuseColor.rgb+=glass*vec3(.43)*(1.-smoothstep(.025,.079,crack))*step(length(delta),max(0.,uMotion.y-.38)*3.);
+    bool sideHit=abs(uHit.x)<4.4;
+    vec2 delta=vec2(sideHit?along-uHit.x:vCar.x+1.3*uHit.y,height-5.47);
+    float dist=length(delta);
+    float crack=abs(sin(5.*atan(delta.y,delta.x)+.26*sin(dist*13.)));
+    float region=sideHit?step(2.7,-vCar.x*uHit.y):step(3.2,along*sign(uHit.x));
+    float extent=max(0.,uMotion.y-.18)*3.1;
+    float rays=1.-smoothstep(.012,.036,crack*max(.12,dist));
+    float arcs=1.-smoothstep(.012,.032,abs(fract(dist*3.+crack*.125)-.5));
+    diffuseColor.rgb+=glass*region*vec3(.55,.64,.68)*max(rays,arcs*.52)*(1.-smoothstep(extent,extent+.08,dist))*step(.19,uMotion.y);
   }
   if(glass>.2 && along< -3. && uMotion.w>0.){
     vec2 refl=clamp(vec2(.5+vCar.x*.102,.48+(height-5.51)*.23),.01,.99);
@@ -86,7 +94,7 @@ const finish = `
     float led = 1.0-smoothstep(0.055,0.093,abs(abs(y)-0.165));
     float white = (1.-smoothstep(-0.49,-0.45,x)) * (1.-smoothstep(.07,.1,abs(y)));
     diffuseColor.rgb = mix(diffuseColor.rgb,mix(vec3(.29,.004,.007),vec3(.62),white),lens);
-    totalEmissiveRadiance += lens*(vec3(1.,.012,.003)*(.045+led*(.34+uLights.x*.64+uLights.y*3.4))
+    if(uLights.x>=0.)totalEmissiveRadiance += lens*(vec3(1.,.012,.003)*(.045+led*(.34+uLights.x*.64+uLights.y*3.4))
       + vec3(1.,.98,.85)*white*uLights.z*2.2);
     if (height < 1.68) diffuseColor.rgb *= 1.0 - .88*smoothstep(8.42,9.42,-along);
   }
@@ -97,7 +105,7 @@ const finish = `
     float led = 1.-smoothstep(.035,.075,abs(y+.17));
     float projector = 1.-smoothstep(.12,.22,length(vec2(x-.12,y)));
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.07,.10,.13),lens*.78);
-    totalEmissiveRadiance += vec3(.91,.97,1.)*lens*(led*(.85+uLights.x*1.6)+projector*(.25+uLights.x*5.));
+    if(uLights.x>=0.)totalEmissiveRadiance += vec3(.91,.97,1.)*lens*(led*(.85+uLights.x*1.6)+projector*(.25+uLights.x*5.));
   }
 `;
 
@@ -114,6 +122,7 @@ function coat(base, lights,motion,rear,panels,hit) {
     shader.uniforms.uLights = lights;
     shader.uniforms.uClimate=climate;
     shader.uniforms.uDoors=doors;
+    shader.uniforms.uWindow=paint.userData.window;
     shader.uniforms.uMotion=motion;shader.uniforms.uRear=rear;
     shader.uniforms.uPanels=panels;shader.uniforms.uHit=hit;
     shader.vertexShader="uniform vec4 uMotion;uniform vec2 uHit,uClimate;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
@@ -125,7 +134,7 @@ function coat(base, lights,motion,rear,panels,hit) {
         transformed.z-=sign(uHit.x)*crush*.64;
       }
       if(position.y<.46)transformed.y+=.095*(1.-smoothstep(.0,.46,position.y));`);
-    shader.fragmentShader = "uniform float uDoors; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
+    shader.fragmentShader = "uniform float uDoors,uWindow; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + finish)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
         material.clearcoat *= (1.0-tire);
@@ -230,7 +239,8 @@ export function detailTaxi(holder, body, oldParts) {
   part(new THREE.BoxGeometry(.09,.105,1.95),stop,-10.73,4.52,0);
   const glass=new THREE.MeshPhysicalMaterial({color:0x57758c,transparent:true,opacity:.37,depthWrite:false,roughness:.09,clearcoat:1,clearcoatRoughness:.06,side:THREE.DoubleSide});
   for(const m of door.children)if(m.position.y>3)m.material=glass;
-  const panes=[],mirrors=[],lids=[];
+  paint.userData.window={value:0};
+  const mirrors=[],lids=[];
   const salon=new THREE.Group(),extraDoors=[];
   kit.add(salon);
   const cover=document.createElement("canvas");cover.width=cover.height=512;
@@ -262,6 +272,15 @@ export function detailTaxi(holder, body, oldParts) {
   wheel.position.set(2.75,4.18,-1.7);wheel.rotation.y=1.28;salon.add(wheel);
   block(wheel,steel,0,0,0,1.48,.13,.09);
   block(wheel,trim,0,0,0,.61,.41,.19);
+  // Consolle, bracciolo, specchio centrale e pedaliera, visibili dalle porte aperte.
+  block(salon,fabric,.24,2.77,0,1.42,.34,.78);
+  block(salon,trim,3.98,5.87,0,.12,.43,1.58);
+  block(salon,steel,4.07,6.12,0,.19,.36,.15);
+  for(const z of [-2.03,-1.34])block(salon,steel,3.22,1.95,z,.09,.48,.32).rotation.z=.28;
+  for(const s of [-1,1]){
+    block(salon,trim,1.33,1.72,s*1.93,3.6,.06,2.46);
+    block(salon,steel,1.33,1.73,s*3.68,3.73,.08,.23);
+  }
   const red=new THREE.MeshStandardMaterial({color:0xac2214,metalness:.27,roughness:.39});
   const calipers=new THREE.InstancedMesh(new THREE.BoxGeometry(.265,.74,.072),red,4);
   calipers.frustumCulled=false;salon.add(calipers);
@@ -278,22 +297,24 @@ export function detailTaxi(holder, body, oldParts) {
     for(const k of [-1,1])block(salon,steel,x-1.36,5,1.86*s+.38*k,.073,.43,.073);
     block(salon,red,x-.39,2.85,.54*s,.31,.13,.21);
     block(salon,trim,x-1.53,3.75,1.86*s,.13,3.35,.2).rotation.x=.64*s;
-    if(x<0&&s>0)continue;
-    const pivot=new THREE.Group();kit.add(pivot);extraDoors.push(pivot);
-    pivot.position.set(x<0?-.24:4.14,1.55,s*4.08);
-    block(pivot,panel,-1.95,1.46,0,3.9,2.94,.24);
+    const pivot=x<0&&s>0?door:new THREE.Group();
+    if(pivot!==door){
+      kit.add(pivot);extraDoors.push(pivot);
+      pivot.position.set(x<0?-.24:4.14,1.55,s*4.08);
+      block(pivot,panel,-1.95,1.46,0,3.9,2.94,.24);
+      block(pivot,steel,-3.3,2.42,s*.2,.71,.13,.14);
+      block(pivot,glass,-1.95,3.76,-s*.27,3.84,1.65,.05).rotation.x=-s*.28;
+    }
     block(pivot,trim,-1.94,1.57,-s*.17,3.63,2.4,.22);
-    block(pivot,steel,-3.3,2.42,s*.2,.71,.13,.14);
-    block(pivot,glass,-1.95,3.76,-s*.27,3.84,1.65,.05).rotation.x=-s*.28;
+    block(pivot,fabric,-1.94,1.62,-s*.3,3.19,.89,.075);
+    block(pivot,trim,-1.89,1.18,-s*.43,2.37,.19,.38);
+    block(pivot,steel,-1.18,2.14,-s*.37,.69,.085,.12);
     block(pivot,trim,-1.95,4.58,-s*.51,3.92,.1,.13);
     for(const k of [-3.84,-.06])block(pivot,trim,k,3.76,-s*.27,.11,1.74,.12).rotation.x=-s*.28;
   }
   for(const s of [-1,1]){
-    for(const x of [-2.2,2.2]){
-      const pane=part(new THREE.PlaneGeometry(3.9,1.94),glass,x,5.48,3.83*s);
-      pane.rotation.x=-s*.32;panes.push(pane);
-    }
     const mirror=part(new THREE.BoxGeometry(.83,.47,.95),trim,3.55,4.93,4.49*s);
+    mirror.name=s<0?"Specchietto sinistro":"Specchietto destro";
     block(mirror,mirrorGlass,-.421,0,0,.025,.375,.84);
     mirrors.push(mirror);
     const lid=new THREE.Group();kit.add(lid);lid.position.set(s>0?5.5:-6.3,s>0?4.37:4.91,0);
@@ -308,6 +329,7 @@ export function detailTaxi(holder, body, oldParts) {
   const terminal=part(new THREE.BoxGeometry(1.04,.42,.71),trim,0,0,0);
   const shards=new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.2),new THREE.MeshStandardMaterial({color:0xb9e8fc,metalness:.7,roughness:.14}),18);
   shards.frustumCulled=false;kit.add(shards);
+  const allDoors=[door,...extraDoors];
   let dirt=0,impact,delay=0,windowPos=0,run,aboard=false,luggage=0,elapsed=0,pay=0;
   return {
     enable(value){
@@ -324,7 +346,6 @@ export function detailTaxi(holder, body, oldParts) {
       const angle=paint.userData.doors.value=salon.visible?THREE.MathUtils.damp(paint.userData.doors.value,+!!state.doors,7,dt):0;
       const open=Math.max(state.open||0,angle);
       wheel.rotation.z=-steer*1.35;
-      for(const d of extraDoors){d.visible=angle>.02;d.rotation.y=Math.sign(d.position.z)*angle*1.04;}
       if(run!==G.run){run=G.run;dirt=delay=windowPos=luggage=pay=0;impact=p.impact;aboard=false;}
       elapsed+=dt;
       const carrying=G.call?.phase==="carrying";
@@ -358,16 +379,26 @@ export function detailTaxi(holder, body, oldParts) {
         lid.visible=lid.userData.bay.visible=a>.04;lid.rotation.z=a*(j?1.13:-1.22);
       }
       windowPos=THREE.MathUtils.damp(windowPos,+!!state.windowOpen,6,dt);
-      for(const pane of panes){
-        const lift=pane.position.x>0?windowPos:0;
-        pane.visible=angle<=.02&&lift<.97&&!(pane.position.x<0&&pane.position.z>0&&open>.01);
-        pane.scale.y=1-lift;pane.position.y=5.48-lift*.94;
+      paint.userData.window.value=windowPos;
+      for(const mirror of mirrors){
+        const side=Math.sign(mirror.position.z);
+        mirror.visible=!salon.visible||!damage||!(p.brokenMirrors&(side>0?2:1));
+        mirror.rotation.z=(p.fxDust ? .09 : .009)*Math.sin(elapsed*59);
       }
-      for(const mirror of mirrors)mirror.rotation.z=(p.fxDust ? .09 : .009)*Math.sin(elapsed*59);
+      if(!damage)p.brokenMirrors=0;
       if(p.impact&&impact!==p.impact){
-        impact=p.impact;delay=.72;
+        impact=p.impact;delay=salon.visible?0:.72;
         const dx=impact.x-p.x,dz=impact.y-p.y;
-        hit.value.set(THREE.MathUtils.clamp(dx*Math.cos(p.angle)+dz*Math.sin(p.angle),-8,8),Math.sign(dz*Math.cos(p.angle)-dx*Math.sin(p.angle))||1);
+        const side=Math.sign(dz*Math.cos(p.angle)-dx*Math.sin(p.angle))||1;
+        hit.value.set(THREE.MathUtils.clamp((dx*Math.cos(p.angle)+dz*Math.sin(p.angle))/.8,-8,8),side);
+        if(salon.visible&&!G.run?.free?.ride&&impact.power>=.1&&fx){
+          const mirror=mirrors[side>0?1:0];
+          if(mirror.visible&&hit.value.x>-.8&&hit.value.x<7.6&&impact.power>=.16){
+            fx.dropMirror(mirror,p,side);
+            mirror.visible=false;p.brokenMirrors=(p.brokenMirrors||0)|(side>0?2:1);
+          }
+          fx.breakGlass(impact.x,4.4+(p.lift||0),impact.y,p,side);
+        }
       }
       delay=Math.max(0,delay-dt);shards.visible=delay>0;
       if(delay>0){
@@ -384,7 +415,15 @@ export function detailTaxi(holder, body, oldParts) {
       for(const decal of decals)decal.visible=decal.position.z>0?!door.visible:angle<=.02;
       if(tint)panel.color.copy(tint);
       door.rotation.y=open*1.04;
-      const light=night?1:rain*.8;
+      for(const d of extraDoors)d.visible=angle>.02;
+      for(const d of allDoors){
+        if(!d.visible)continue;
+        const side=Math.sign(d.position.z),opening=d===door?open:angle;
+        const dent=salon.visible&&side===hit.value.y?damage*Math.max(0,1-Math.abs(hit.value.x-d.position.x+1.95)/3.2):0;
+        d.rotation.y=side*opening*(1.04-.33*dent);
+        d.rotation.z=.12*dent*opening;
+      }
+      const light=G.onFoot?-1:night?1:rain*.8;
       sign.emissiveIntensity=night ? .32-.11*rain : .54;
       lights.value.set(light,+brake,+reverse,rain);
       const climate=paint.userData.climate.value;

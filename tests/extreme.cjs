@@ -27,7 +27,7 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
         const m=o.material;
         if(m?.map?.image?.width)loaded.add(m.map.image.src?.split("/").pop());
       });
-      return ["torre.jpg","giacomo.jpg","campanile.jpg","coppi-color.jpg"].every(n=>loaded.has(n));
+      return ["torre.jpg","giacomo.jpg","campanile.jpg","duomo.jpg","castello.jpg","coppi-color.jpg"].every(n=>loaded.has(n));
     });
     await hdReady();
     await page.evaluate(()=>{for(let i=0;i<3;i++)taxi3d.toggleCamera();});
@@ -56,6 +56,9 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
     for(const q of ["ultra","extreme","medium","extreme"]){
       await page.evaluate(q=>taxi3d.setQuality(q),q);await frames(6);
       assert.deepEqual(await page.evaluate(()=>[taxi3d.quality,taxi3d.renderer.getContext().getError()]),[q,0]);
+      const active=await page.evaluate(()=>[...new Set(taxi3d.landmarks.group.children
+        .filter(o=>o.visible&&o.userData.layer).map(o=>o.userData.layer))].sort());
+      assert.deepEqual(active,q==="extreme"?["castleFront","newFront","palace","station"]:["classic","oldFront"]);
     }
     await page.evaluate(async()=>{await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;});
     await page.reload();await play();
@@ -63,6 +66,7 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
     await page.waitForFunction(async()=>!!(await caches.match("js/vendor/three/three.tsl.js")));
     await page.waitForFunction(async()=>!!(await caches.match("assets/textures/ultra/lionello-fianco.jpg")));
     await page.waitForFunction(async()=>!!(await caches.match("assets/textures/ultra/coppi-color.jpg")));
+    await page.waitForFunction(async()=>!!(await caches.match("assets/models/people/passo.json")));
     await page.context().setOffline(true);await page.reload();await play();
     await hdReady();
     assert.equal(await page.evaluate(()=>taxi3d.season),"autunno");
@@ -92,8 +96,14 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
         startCall();
         const c=G.call;
         if(!i){
-          const end=c.stops.at(-1);
+          // La verifica dell'evento richiede una tappa da cui sia possibile
+          // ripartire, anche se la corsa casuale finisce in una strada a senso unico.
+          const end=M.locs.find(l=>l.name==="Piazzale Oberdan");
+          if(!end)throw Error("Tappa di prova assente");
+          c.stops[c.stops.length-1]=end;
+          if(c.stops.length===1)c.dest=end;
           event=M.locs.find(l=>l!==c.pickup&&Math.hypot(l.x-end.x,l.y-end.y)>160&&M.routeTo(end.x,end.y,l.node));
+          if(!event)throw Error("Evento di prova irraggiungibile");
           G.cityEvent={phase:999,loc:event,label:"Evento di prova"};
         }else if(!c.story&&c.pickup!==event)throw Error("Chiamata evento mancante");
         pickUp();

@@ -2,7 +2,7 @@
 // x,y = punto del distributore; ang = direzione della strada vicina (gradi), per orientare la pensilina.
 window.TaxiStations = [
   { name: "IP", street: "Via Monte San Michele", x: 9006, y: 1695, ang: -70 },
-  { name: "Esso", street: "Viale Trieste", x: 11224, y: 5302, ang: 69 },
+  { name: "Esso", street: "Viale Trieste", x: 11219, y: 5377, ang: 69, scale:.82 },
   { name: "Eni", street: "Viale del Ledra", x: 7253, y: 6932, ang: 74 },
   { name: "Q8", street: "Via Martignacco", x: 7377, y: 4262, ang: 47 },
   { name: "IP", street: "Via Antonio Caccia", x: 9536, y: 4275, ang: 176 },

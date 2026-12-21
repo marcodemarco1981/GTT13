@@ -82,6 +82,9 @@ function vegetation(sway, leaves, cypress, trunk) {
         vec3 origin=instanceMatrix[3].xyz;
         float phase=dot(origin.xz,vec2(.079,.058))+uSwayT*1.65;
         float strength=(.12+.20*uv.y)*uSwayK;
+        float gust=sin(dot(origin.xz,vec2(.032,.015))-uSwayT*1.24);
+        strength*=.87+.28*gust;
+        transformed.y+=.045*uv.y*uSwayK*sin(phase*4.2+position.x*5.);
         transformed.xz+=strength*vec2(sin(phase)+.28*sin(3.9*phase+position.y),cos(phase*.83+position.z*.21));`);
     };
     swaps.set(base,{geometry:base===cypress?cone:broad,material});

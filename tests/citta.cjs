@@ -37,10 +37,15 @@ const assert=require("node:assert/strict");
     await p.evaluate(()=>taxi3d.setWeather("clear",true));await check("WebGPU");
     await toggle();await check("WebGL");
     console.log("Città: guida WebGPU e ritorno a WebGL verificati.");
+    const url=p.url();
+    await p.context().close();
     const isolated=await browser.newPage({serviceWorkers:"block"});
     await isolated.route("**/strada4k-color.jpg",r=>r.abort());
     await isolated.route("**/lastre-normal.jpg",r=>r.abort());
-    await isolated.goto(p.url());
+    await isolated.route("**/duomo.jpg",r=>r.abort());
+    await isolated.route("**/castello.jpg",r=>r.abort());
+    await isolated.goto(url);
+    await isolated.waitForFunction(()=>window.taxi3d?.taxi.userData.tint);
     await isolated.waitForFunction(()=>{
       const maps=new Set();
       window.taxi3d?.scene.traverse(o=>{
@@ -49,6 +54,8 @@ const assert=require("node:assert/strict");
       });
       return ["asfalto-color.jpg","facciata4k-color.jpg","lastre-color.jpg","porfido-color.jpg"].every(n=>maps.has(n));
     });
-    console.log("Texture: asfalto di riserva, facciate 4K e pavimentazioni verificate.");
+    assert.ok(await isolated.evaluate(()=>taxi3d.landmarks.group.children.some(o=>o.visible&&o.userData.layer==="oldFront")));
+    assert.ok(await isolated.evaluate(()=>taxi3d.landmarks.group.children.some(o=>o.visible&&o.userData.layer==="castleFallback")));
+    console.log("Texture: asfalto, Duomo e Castello di riserva, facciate 4K e pavimentazioni verificate.");
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

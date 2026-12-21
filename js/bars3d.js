@@ -5,9 +5,9 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=3";
-import { dressPerson, PERSON_K } from "./models3d.js?v=26";
-import { initCrowd } from "./crowd3d.js?v=9";
+import { entrances,room } from "./interni.js?v=8";
+import { dressPerson, PERSON_K } from "./models3d.js?v=31";
+import { initCrowd } from "./crowd3d.js?v=10";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
@@ -675,7 +675,8 @@ export function initBars(ctx) {
     })).concat({label:"Ripara · 5 cr",use(){
       if((G.run.cond??100)>=100&&!G.player.dmg)return "Taxi già in ordine";
       if(!T.spendCredits(5))return "Crediti insufficienti";
-      G.run.cond=100;G.player.dmg=0;G.run.repairPaid=0;G.run.repairT=0;return "Taxi riparato";
+      G.run.cond=100;Object.assign(G.player,{dmg:0,pull:0,crashCd:0,brokenMirrors:0,impact:null});
+      G.run.repairPaid=0;G.run.repairT=0;return "Taxi riparato";
     }});
     if(type==="casa"||type==="hotel")return [{label:"Riposa · recupera lucidità",use(){
       foot.booze=G.tipsy=0;foot.soberTold=true;return "Riposo completato";
@@ -1014,7 +1015,7 @@ export function initBars(ctx) {
     document.documentElement.classList.remove("inside-bar");
     footHint.classList.remove("hidden");
     G.camera.x = foot.x; G.camera.y = foot.y;
-    showToast("Sei sceso dal taxi. Raggiungi un locale col segnalino luminoso e premi E!", "info");
+    showToast(G.run.free?.ride?"Mezzo lasciato · T per tornare al taxi":"Sei sceso dal taxi. Raggiungi un locale col segnalino luminoso e premi E!", "info");
     return true;
   }
 

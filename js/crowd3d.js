@@ -130,7 +130,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
       if (rnd() < 0.3) {
         const c = new THREE.Mesh(cigGeo, cigMat); c.position.set(3.4, 11.0, 0.5); c.rotation.y = 0.3; P.add(c);
         const em = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), emberMat); em.position.set(3.4 + Math.sin(0.3) * 0.75, 11.0, 0.5 + Math.cos(0.3) * 0.75); P.add(em);
-        smokers.push({ x: p0(P, 3.4, 0.5).x, y: p0(P, 3.4, 0.5).y });
+        smokers.push({ P,x: p0(P, 3.4, 0.5).x, y: p0(P, 3.4, 0.5).y });
       }
       if (rnd() < 0.25) { const hat = new THREE.Mesh(hatGeo, pick(hatMats)); hat.position.set(0, 14.9, 0); P.add(hat); }
       return fig;
@@ -172,13 +172,23 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   let t = 0, checkT = 0;
   function update(dt) {
     t += dt; checkT -= dt;
-    const night = !!G.nightTint;
+    const extreme=window.taxi3d?.quality==="extreme";
+    const hour=extreme?window.taxi3d.hour:null;
+    const night=hour==null?!!G.nightTint:hour<6||hour>=18;
     if (checkT <= 0) {
       checkT = 0.4;
       const cx = G.camera.x, cy = G.camera.y;
       for (const c of groups) {
         const on = Math.hypot(c.bar.x - cx, c.bar.y - cy) < 460 && (!c.nightOnly || night);
         if (on !== c.root.visible) c.root.visible = on;
+        if(!on)continue;
+        const h=hour??(night?22:G.run?.shift.id==="punta"?17:9);
+        const turnout=h<2?.65:h<6?.12:h<11?.38:h<15?.7:h<17?.46:h<23?1:.82;
+        const count=extreme?Math.ceil(turnout*c.people.length):c.people.length;
+        c.people.forEach((e,i)=>{
+          if(e.state!=="stand"||e.bubble?.visible)return;
+          e.absent=i>=count;e.P.visible=!e.absent;
+        });
       }
     }
     interact(dt);
@@ -199,7 +209,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
         c.smokers.forEach((s, i) => {
           for (let k = 0; k < c.PUF; k++) {
             const age = ((t * 0.35 + k / c.PUF + i * 0.17) % 1), o = (i * c.PUF + k) * 3;
-            arr[o] = s.x + Math.sin(age * 5 + k) * (1 + age * 2.5); arr[o + 1] = 11.8 + age * 13; arr[o + 2] = s.y + Math.cos(age * 4 + i) * (1 + age * 2.5);
+            arr[o] = s.x + Math.sin(age * 5 + k) * (1 + age * 2.5); arr[o + 1] = s.P.visible?11.8 + age * 13:-100; arr[o + 2] = s.y + Math.cos(age * 4 + i) * (1 + age * 2.5);
           }
         });
         c.smoke.geometry.attributes.position.needsUpdate = true;
@@ -252,7 +262,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   function startWitnesses(c, from, runover) {
     let shouted = false;
     for (const e of c.all) {
-      if (e === from || e.state !== "stand") continue;
+      if (e.absent||e === from || e.state !== "stand") continue;
       const d = Math.hypot(e.P.position.x - from.P.position.x, e.P.position.z - from.P.position.z);
       if (d > (runover ? 110 : 80) || rnd() < 0.15) continue;
       showBubble(e, (rnd() * SCREAMS.length) | 0);
@@ -288,6 +298,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     for (const c of groups) {
       if (!c.root.visible) continue;
       for (const e of c.all) {
+        if(e.absent)continue;
         const P = e.P, dx = P.position.x - pl.x, dz = P.position.z - pl.y, d = Math.hypot(dx, dz);
         if (e.bubble && e.bubble.visible) { e.bubbleT -= dt; if (e.bubbleT <= 0) e.bubble.visible = false; }
         switch (e.state) {
@@ -363,7 +374,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     for (const c of groups) {
       if (!c.root.visible) continue;
       for (const e of c.all) {
-        if (e.state === "down" || e.state === "gone") continue;
+        if (e.absent||e.state === "down" || e.state === "gone") continue;
         const dx = x - e.P.position.x, dz = y - e.P.position.z, d = Math.hypot(dx, dz), lim = rad + 2.4 * Math.max(K, 0.6);
         if (d < lim && (!best || lim - d > best.push)) best = { nx: d > 0.01 ? dx / d : 1, ny: d > 0.01 ? dz / d : 0, push: lim - d };
       }
@@ -378,7 +389,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     for (const c of groups) {
       if (!c.root.visible) continue;
       for (const e of c.all) {
-        if (e.state === "down" || e.state === "gone") continue;
+        if (e.absent||e.state === "down" || e.state === "gone") continue;
         const dx = e.P.position.x - x, dz = e.P.position.z - z, d = Math.hypot(dx, dz);
         if (d >= bd) continue;
         if (dx * ca + dz * sa > d * 0.05 || d < 7) { bd = d; best = e; bc = c; }

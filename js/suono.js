@@ -202,7 +202,7 @@
     traffic(G,view,dt){
       const sources=[];
       for(const obj of [...G.traffic,...G.rivals,G.police]){
-        if(!obj||obj.hidden)continue;
+        if(!obj||obj.hidden||obj.parked)continue;
         const pos=this.spatial(obj.x,obj.y);
         if(pos.d<260)sources.push({...pos,obj});
       }
@@ -335,14 +335,6 @@
           this.line++;this.talk(s.d<320?
             "Mi lasci pure qui vicino, grazie.":s.front<0?"La destinazione è alle nostre spalle.":Math.abs(s.pan)<.3?"Ci stiamo avvicinando.":`La destinazione è sulla ${s.pan>0?"destra":"sinistra"}.`,false,"passenger");return;
         }
-      }
-      if(this.time-this.sinceRadio>48&&!G.onFoot&&this.audio._station!==""&&levels.music>0){
-        this.sinceRadio=this.time;
-        const weather=({fog:"nebbia",snow:"neve",sunset:"cielo sereno al tramonto"})[view?.weatherMode]||((view?.rain||0)>.2?"pioggia":"tempo sereno");
-        const lines=[`Radio Friuli. A Udine oggi ${weather}.`,G.traffic.length>18?"Traffico intenso a Udine. Tenete le distanze.":"Viabilità a Udine: traffico scorrevole.",
-          "Spazio pubblicità. Questa sera, aperitivo da Pieri Mortadele. Mandi!",
-          "Giornale radio. Dal centro di Udine, un saluto a tutti i tassisti in servizio."];
-        this.talk(lines[this.report++%lines.length],false,"radio");
       }
     }
     update(G,view,dt){

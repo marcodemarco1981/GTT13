@@ -90,6 +90,7 @@
           // Se c'è almeno un file, la prima radio è quella di partenza (a meno che il giocatore ne abbia già scelta una).
           if (this._hasFile && this.station == null) {
             this.station = 0; this._station = "file:" + this._tracks[0];
+            this.stationName=this._labels[this._tracks[0]];
             if (this.baseTheme) { this.musicTheme = null; this.startMusic(this.baseTheme); }
           }
         });
@@ -353,13 +354,12 @@
     }
 
     // ---------- musica ----------
-    // Autoradio: cambia stazione (null = musica del turno, "" = spenta).
+    // Autoradio: solo i file disponibili, poi silenzio.
     nextStation() {
-      const list = [...this._tracks.map(n=>["file:"+n,this._labels[n]]),[null,"Radio Taxi"],["elettro","Friuli Dance"],["rock","Rock Udine"],["","Radio spenta"]];
-      this.station = ((this.station || 0) + 1) % list.length;
+      const list = [...this._tracks.map(n=>["file:"+n,this._labels[n]]),["","Radio spenta"]];
+      this.station = (list.findIndex(([id])=>id===this._station)+1)%list.length;
       this._station = list[this.station][0];
       this.stationName=list[this.station][1];
-      if(this._station!=="") [392,494,587,784].forEach((f,i)=>this.mix?.tone(f,f,.19,.09,0,i*.085,this.musicGain,"triangle"));
       const base = this.baseTheme; this.musicTheme = null;
       this.startMusic(base);
       return list[this.station][1];
@@ -383,7 +383,7 @@
       if (!themeName) return;
       this.baseTheme = themeName;
       if (themeName === "menu") { this.musicTheme = null; return; } // il menu resta muto
-      if (themeName !== "menu" && this._station != null) themeName = this._station;
+      themeName=this._station||"";
       if (themeName === "") { this.musicTheme = null; return; }
       if (typeof themeName === "string" && themeName.startsWith("file:")) { this.musicTheme = null; return; }
       if (!THEMES[themeName]) themeName = "morning";
@@ -399,7 +399,16 @@
       const el = new Audio(this._localTracks[name]||"audio/" + name + ".m4a");
       el.loop = true; el.preload = "auto"; el.playsInline = true;
       try { this.ctx.createMediaElementSource(el).connect(this.musicGain); } catch (e) {}
-      el.addEventListener("error", () => { this._tracks = this._tracks.filter((n) => n !== name); this._hasFile = this._tracks.length > 0; if (this._fileName === name) this._fileName = null; });
+      const start=performance.now(),fraction=.03+Math.random()*.93;
+      el.tune=()=>{
+        if(Number.isFinite(el.duration)&&el.duration>0)
+          el.currentTime=(fraction*el.duration+(performance.now()-start)/1000)%el.duration;
+      };
+      el.addEventListener("loadedmetadata",el.tune,{once:true});
+      el.addEventListener("error", () => {
+        this._tracks=this._tracks.filter(n=>n!==name);this._hasFile=!!this._tracks.length;
+        if(this._station==="file:"+name){this._station="";this.stationName="Radio spenta";this._fileName=null;}
+      });
       this._files[name] = el;
       return el;
     }
@@ -420,6 +429,7 @@
       this._fileName = want;
       if (!want) return;
       const el = this._ensureFileEl(want); if (!el) { this._fileName = null; return; }
+      el.tune();
       el.muted = false;
       const pr = el.play(); if (pr && pr.catch) pr.catch(() => { if (this._fileName === want) this._fileName = null; });
     }

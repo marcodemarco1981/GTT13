@@ -306,6 +306,17 @@
     });
     on("pause-quit", () => { T.audio.click(); T.quitToMenu(); });
     on("map-close", () => { T.audio.click(); T.closeMap(); });
+    const sostaBtn = document.getElementById("map-sosta-toggle");
+    if (sostaBtn) {
+      window.SOSTA_VIEW = true;
+      sostaBtn.addEventListener("click", () => {
+        window.SOSTA_VIEW = window.SOSTA_VIEW === false;
+        sostaBtn.setAttribute("aria-pressed", String(window.SOSTA_VIEW));
+        sostaBtn.textContent = window.SOSTA_VIEW ? "SOSTA SU STRADA" : "SOSTA NASCOSTA";
+        T.fillMapPanel();
+        T.audio.click();
+      });
+    }
 
     // audio sbloccato al primo gesto dell'utente
     const unlock = () => { T.ensureAudio(); };

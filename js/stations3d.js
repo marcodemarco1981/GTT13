@@ -40,6 +40,10 @@ export function initStations({ THREE, scene,slab }) {
   }
   for (const s of list) {
     const g = new THREE.Group(); g.position.set(s.x, 0, s.y); g.rotation.y = -s.ang * Math.PI / 180; group.add(g);
+    if(s.scale){
+      g.scale.set(s.scale,1,s.scale);
+      for(const x of [-30,30])add(g,slab,x,.15,-35,19,.32,13);
+    }
     const col = BR[s.name] || "#2d7d46", brand = std(col, 0.55);
     add(g, slab, 0, 0.35, 0, 96, 0.7, 62);                                // piazzale
     add(g, white, 0, 19, 0, 72, 2.2, 34);                                  // tetto pensilina
