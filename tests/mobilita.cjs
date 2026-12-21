@@ -3,7 +3,7 @@ global.window=global;
 require("../js/mobilita.js");
 require("../js/arcade.js");
 const m=GttMobility;
-global.taxi3d={quality:"extreme"};
+global.taxi3d={cityEnabled:true};
 for(const hz of [30,60,120]){
   const dt=1/hz,road={w:24,_total:400,_cum:[0,400]};
   m.reset();m.walks.add(road);

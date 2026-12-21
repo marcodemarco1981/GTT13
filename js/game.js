@@ -1446,7 +1446,7 @@
       if(!c.localCar)c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
       if(markedLane)window.GttMobility.plan(G,c);
       const oldLat=c.lat;
-      const bus=(city||window.taxi3d?.quality==="ultra")&&window.taxi3d.trafficType(c)==="bus";
+      const bus=city&&window.taxi3d.trafficType(c)==="bus";
       if(bus&&c.cityService!==city){
         c.cityService=city;c.stopIn=null;c.platform=null;c.departure=0;
       }
@@ -2166,6 +2166,7 @@
     let dt = (now - lastT) / 1000; lastT = now;
     if (!(dt > 0)) dt = 0.016;
     if (dt > 0.05) dt = 0.05;
+    if(G.packOpen)dt*=.18;
     update(dt);
     if(audio.mix&&G.state==="playing"){
       if(!audio.mix.playing)audio.mix.state(true);

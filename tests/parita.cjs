@@ -1,10 +1,12 @@
-const {chromium}=require("playwright-core");
+const {chromium,webkit,devices}=require("playwright-core");
 const assert=require("node:assert/strict");
 (async()=>{
-  const browser=await chromium.launch({channel:"chrome"});
+  const device=process.env.GTT_DEVICE,engine=process.env.GTT_WEBKIT?webkit:chromium;
+  const browser=await engine.launch(engine===chromium?{channel:"chrome"}:{});
   try{
-    const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
-    page.setDefaultTimeout(9000);
+    if(device)assert.ok(devices[device],device);
+    const page=await browser.newPage(devices[device]||{viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(18000);
     const errors=[];
     page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack)});
     page.on("console",m=>{if(m.text().includes("Shader Error"))errors.push(m.text())});
@@ -13,8 +15,10 @@ const assert=require("node:assert/strict");
       await tap(".t-top button:last-child");
       await page.getByRole("button",{name,exact:true}).tap();
     };
-    const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&touch=1&q=low";
+    const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d";
     await page.goto(url);
+    console.log(engine.name(),device||"844×390",await page.evaluate(()=>[innerWidth,innerHeight,navigator.userAgent,navigator.maxTouchPoints]));
+    assert.ok(await page.evaluate(()=>window.TAXI_TOUCH));
     await page.getByText("VISITA PIAZZA LIBERTÀ",{exact:true}).tap();
     await page.waitForFunction(()=>window.taxi3d?.taxi.userData.tint&&TaxiGame.run?.free);
     assert.deepEqual(await page.evaluate(()=>[taxi3d.quality,GttArcade.cityEnabled(),GttMobility.walks.size>0]),["low",true,true]);

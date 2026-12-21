@@ -29,10 +29,10 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let filter=0,aperture=1,savedTime;
   const controls={windowOpen:false,hood:false,trunk:false,wash:0,doors:false};
-  // On phones allocate one colour/depth pair only while using photo effects.
+  // Fuori da Extreme il filtro foto usa un passaggio dedicato.
   let preview;
   function drawPhoto(){
-    if(!window.TAXI_TOUCH||!photo||(!filter&&!aperture))return false;
+    if(!photo||isExtreme()&&window.taxi3d.post||(!filter&&!aperture))return false;
     if(!preview){
       const target=new T.WebGLRenderTarget(1,1);
       target.depthTexture=new T.DepthTexture(1,1);
@@ -109,7 +109,7 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
       else if(e.code==="ArrowDown")alt=Math.max(-.04,alt-.05);
       return;
     }
-    if(e.repeat||(!window.GttArcade.cityEnabled()&&window.taxi3d?.quality!=="ultra")||G.onFoot||G.state!=="playing"||G.modal||G.run?.free?.ride)return;
+    if(e.repeat||!window.GttArcade.cityEnabled()||G.onFoot||G.state!=="playing"||G.modal||G.run?.free?.ride)return;
     const part={KeyV:"windowOpen",KeyB:"trunk",KeyH:"hood",KeyU:window.GttArcade.cityEnabled()?"doors":null}[e.code];
     if(part){
       if(part!=="windowOpen"&&G.player.speed>3){game.toast("Ferma il taxi per aprire il vano.","info");return;}

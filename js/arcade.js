@@ -1,7 +1,7 @@
 // Arcade+: risposta immediata dei comandi, variazioni graduali del fondo.
 (() => {
-  // La simulazione è comune a Extreme e ai profili touch, anche a qualità bassa.
-  const cityEnabled=()=>window.taxi3d?.cityEnabled??(window.taxi3d?.quality==="extreme");
+  // La simulazione dipende dalla vista 3D, mai dal profilo grafico.
+  const cityEnabled=()=>!!window.taxi3d?.cityEnabled;
   const limit=x=>Math.max(0,Math.min(1,x));
   const approach=(a,b,rate,dt)=>a+(b-a)*(-Math.expm1(-rate*dt));
   function roadState(G,map,view,dt){

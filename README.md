@@ -1,6 +1,6 @@
 # TAXI UDINE — Turni in città
 
-### Extreme e iPhone 3D · mobilità
+### Tutti i profili 3D · mobilità
 
 I pedoni controllano il traffico prima di attraversare sulle strisce attive.
 Le auto sulla stessa strada rallentano per lasciarli passare. In Arcade+
@@ -26,7 +26,7 @@ completo dall'ospedale. Le auto che seguono rallentano.
 Test: `node tests/mobilita.cjs` e, con Chrome e Playwright, `node tests/fermate.cjs`,
 `node tests/manovre.cjs` e `node tests/soccorsi.cjs`.
 
-### Extreme e iPhone 3D · dove si parcheggia a Udine
+### Tutti i profili 3D · dove si parcheggia a Udine
 
 Lo stradario (`M` / `Tab`) mostra un livello **SOSTA SU STRADA** attivabile con
 l'omonimo pulsante. I dati sono locali e funzionano offline (`js/sosta-data.js`):
@@ -47,7 +47,7 @@ riattiva il livello e il pannello. Gli stalli riservati alle persone con disabil
 (mappa del Comune di Udine, 717 stalli) non sono conteggiati tra quelli liberi o
 pagabili.
 
-In Extreme la generazione 3D consulta inoltre 382 tratti con regole laterali
+La generazione 3D consulta inoltre 382 tratti con regole laterali
 OSM (`js/parking-data.js`, rigenerabile con `python3 tools/osm/bake_parking.py`).
 Sui tratti abbinati esclude le auto dai lati vietati, riservati o con disposizione
 non supportata. Dove è esplicita la sosta parallela, mantiene il lato reale;
@@ -88,9 +88,9 @@ riguardano il taxi; le insegne commerciali generiche sono di fantasia.
 insegne in Chrome con Playwright. Un percorso di cartella come argomento
 salva anche due immagini in modalità fotografia.
 
-### Attività libere · Extreme desktop e iPhone 3D
+### Attività libere · Mac, iPhone, iPad e tablet in 3D
 
-Su iPhone scendi con **E** e avvicinati a Nico. Tocca **AZIONE** per parlare,
+Su telefono e tablet scendi con **E** e avvicinati a Nico. Tocca **AZIONE** per parlare,
 comprare, effettuare il lancio e riscuotere nelle rispettive tappe.
 **CONSEGNA** serve per la pellicola. La modalità touch mantiene la grafica leggera.
 In guida libera, a piedi, **MEZZI** permette di rubare una bici o un'auto vicina
@@ -103,7 +103,12 @@ Nei bar usa **ESPLORA** e **Al banco**. Durante una rissa compare **Parata**.
 
 Il profilo grafico touch mantiene un raggio di caricamento ridotto, specchi e
 particelle semplificati. Le regole di gioco restano attive anche cambiando qualità.
-`node tests/parita.cjs` verifica i comandi touch. Per provare la mobilità sul
+`node tests/profili.cjs` confronta tutti e sei i profili su Mac e con touch emulato.
+`node tests/auto3d.cjs` verifica il passaggio ad Auto con una missione in corso
+e una GPU simulata senza supporto per texture 4096. `node tests/parita.cjs` verifica i comandi touch.
+Per emulare un iPad con Playwright usa, ad esempio,
+`GTT_WEBKIT=1 GTT_DEVICE="iPad Pro 11 landscape" node tests/parita.cjs`.
+Per provare la mobilità sul
 profilo leggero usa `GTT_TOUCH=1` con `tests/fermate.cjs`, `tests/manovre.cjs`
 e `tests/soccorsi.cjs`.
 Il test `node tests/iphone.cjs` usa Chrome con touch emulato; passando una cartella
@@ -117,11 +122,24 @@ in unità di gioco.
 - `G` a piedi: prendi la bici arancione o un’auto parcheggiata. I passanti si spostano e
   intervengono i vigili. `E` lascia il mezzo; `T` a piedi ti riporta al taxi.
 - `X` vicino a Nico: parla, poi premi di nuovo per spendere 20 € e ottenere un lanciarazzi
-  di scena. Raggiungi la rappresentazione stilizzata di **MAMM Ciclofocacceria**
-  in **Largo del Teatro 2** (posizione OSM, nodo 5939645246), scendi e premi
+  di scena. Raggiungi il set cinematografico fittizio **Studio 06** in
+  **Largo del Teatro**, scendi e premi
   `X` a 17–84 unità dal centro. Torna da Nico e premi `X` per riscuotere.
 - `Y` vicino a Nico: ritira la pellicola. Premi `Y` a piedi presso il punto di consegna
   in Piazza Matteotti. La consegna è ripetibile e paga 25 €.
+
+**Zaino a sei spicchi.** In guida libera, a piedi e all'aperto, tieni premuto
+`Q` e sposta il mouse (oppure scegli `1–6`). Su touch trascina da **ZAINO** allo
+spicchio desiderato. Il tempo rallenta al 18%. Rilascia per equipaggiare,
+torna al centro per annullare. Usa `Z` o **USA**. Un tocco breve di `Q` para.
+Le mani libere danno un pugno, la torcia si accende e si spegne, la fotocamera
+salva un PNG senza interfaccia. Il kit monouso ripristina il passo normale
+dopo una ferita in rissa. Pellicola e lanciarazzi si ottengono da Nico.
+
+Lo scoppio lascia la facciata dello Studio 06 danneggiata, con macerie, fumo
+e focolai, fino alla fine della sessione. In pausa si può disattivare la
+vibrazione della telecamera. Il gioco rispetta anche «Riduci movimento».
+Test desktop e touch: `node tests/zaino.cjs` (Chrome e Playwright).
 
 Entrambi gli incarichi sono senza scadenza. La cassa iniziale di 40 €, le multe dei
 furti e gli oggetti di queste attività durano una sessione e sono separati dalla carriera.
@@ -279,7 +297,7 @@ passeggero può dimenticare qualcosa. Le ordinazioni nei locali costano crediti.
 abbassano; tre ravvicinate fanno arrivare i vigili: fermandoti paghi € 5, altrimenti € 12.
 La visuale predefinita è ora **inseguimento racing**, con camera prospettica dietro
 al taxi, sterzo delle ruote, pneumatici animati e inclinazione visiva della carrozzeria.
-Premi **C** per cambiare visuale. In Ultra, Extreme e su iPhone puoi scegliere anche abitacolo e cinema.
+Premi **C** per cambiare visuale. Tutti i profili 3D includono abitacolo e cinema.
 La camera si avvicina al taxi quando una facciata blocca la visuale.
 Il percorso è indicato da grandi frecce gialle bordate, mentre il nome della via
 attuale compare in grande sotto il taxi. La guida facilitata limita la velocità
@@ -312,19 +330,22 @@ La vista 3D cura un look urbano da gioco di guida moderno, tutto procedurale e o
   tonemapping ACES + sRGB (`OutputPass`), grading, vignettatura, grana, leggera aberrazione
   cromatica ai bordi e speed blur radiale quando si accelera. Vale anche per gli interni dei locali.
 
-**Profili qualità e qualità adattiva.** I profili sono `high`, `medium` e `low`: regolano pixel
+**Profili qualità e qualità adattiva.** I profili sono `extreme`, `ultra`, `high`, `medium` e `low`: regolano pixel
 ratio, risoluzione delle ombre, MSAA, bloom, grana e post-processing (`low` usa il rendering diretto
 con un overlay CSS leggero). Senza parametri la vista 3D sceglie il profilo di partenza in base
-all'hardware — GPU software (SwiftShader/llvmpipe) → `low`; schermo molto grande o densità pixel
+all'hardware — touch o GPU software (SwiftShader/llvmpipe) → `low`; schermo molto grande o densità pixel
 > 1.9 → `medium`; altrimenti `high` — e poi lo **adatta da sola agli FPS**: se resta sotto i 40 FPS
 per circa 3 secondi scende di un gradino (con un avviso), se supera i 56 FPS a lungo risale.
 Aggiungendo `&q=high`, `&q=medium` o `&q=low` a `?view=3d` il profilo parte forzato e resta
-manuale. In pausa (`P` / `Esc`) il selettore **QUALITÀ 3D** permette di scegliere `AUTO`, `ALTA`,
-`MEDIA` o `BASSA` in qualsiasi momento; `AUTO` riporta al profilo adatto al dispositivo.
+manuale. In pausa (`P` / `Esc`) il selettore **QUALITÀ 3D** permette di scegliere `AUTO`, `EXTREME`,
+`ULTRA`, `ALTA`, `MEDIA` o `BASSA` su tutti i dispositivi. Ultra ed Extreme passano ad
+Auto se la GPU non li supporta o dopo due intervalli consecutivi di 1,6 secondi sotto
+40 FPS durante il gioco. Auto evita il livello troppo pesante finché non selezioni
+nuovamente Auto. Le modalità di gioco, le regole e la partita in corso restano le stesse.
 
 **Avvio Mac**: doppio clic su `Avvia GTT Ultra.command` oppure `Avvia GTT Extreme.command` (richiede Python 3).
 
-**[Extreme · desktop](http://127.0.0.1:8791/index.html?view=3d&q=extreme)**: in pausa (`P`) scegli
+**[Extreme](http://127.0.0.1:8791/index.html?view=3d&q=extreme)**: in pausa (`P`) scegli
 **Qualità 3D → Extreme**. Sotto i profili, premi **Stagione** per alternare primavera, estate,
 autunno e inverno. La stagione viene ricordata e modifica chiome, prati, particelle e arredi.
 Il meteo è indipendente: per la neve sulla strada e sul tetto scegli anche **Neve**.
@@ -435,10 +456,10 @@ Per verificare le deformazioni e il riuso dei modelli: `node tests/flotta.cjs`.
 Se il server è già attivo, viene riutilizzato. Altrimenti lascia aperto il
 Terminale durante la partita e premi Ctrl+C alla fine. Funziona senza Internet.
 
-**Ultra (Mac e desktop)**: apri [GTT in Ultra](http://127.0.0.1:8791/index.html?view=3d&q=ultra)
+**Ultra**: apri [GTT in Ultra](http://127.0.0.1:8791/index.html?view=3d&q=ultra)
 oppure scegli `P` → **QUALITÀ 3D** → **ULTRA**. Richiede WebGL 2 con render target HDR
-e texture da 4096. Il profilo è manuale e non viene selezionato da AUTO o sui dispositivi touch.
-Usa ombre 4096, occlusione ambientale GTAO a metà risoluzione, raggi solari in spazio schermo,
+e texture da 4096. Sui dispositivi touch Ultra ed Extreme limitano il rendering a 2,4 megapixel.
+Usa ombre 4096 (2048 su touch), occlusione ambientale GTAO a metà risoluzione, raggi solari in spazio schermo,
 luce calda del mattino, tramonto nell'Ora di Punta e fari più intensi di notte.
 Su Retina la risoluzione interna si adatta agli FPS fino a 7,2 megapixel, con FXAA senza MSAA.
 I moduli GTAO e Poisson Denoise sono inclusi nella copia locale di Three.js r187 (MIT).
@@ -982,6 +1003,8 @@ python3 tools/osm/bake_map.py
 
 - **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).
 
-- **Aggiornamento di OpenCode (attività libere)**: la scena del lanciarazzi non è più il "Club Neon" immaginario ma una rappresentazione stilizzata di **MAMM Ciclofocacceria** in Largo del Teatro 2 (nodo OSM 5939645246), con insegna e punto di consegna della pellicola in Piazza Matteotti separato; piccoli aggiustamenti a `index.html`, `view3d.js`, `sw.js`, `tests/libera.cjs` e agli script `tools/osm/fetch_osm.py`, `bake_furniture.py`, `bake_rail.py`. MAMM Ciclofocacceria è un nome di locale reale scelto da OpenCode, non indicato da te.
+- **Attività libere**: lo Studio 06 in Largo del Teatro è un set di fantasia. La consegna della pellicola rimane in Piazza Matteotti.
 
 - **Altri aggiornamenti di OpenCode (iPhone 3D e sosta), riletti e sincronizzati**: controlli touch per le attività libere, i mezzi, le portiere, la modalità foto e i bar (`js/touch.js`, `css/style.css`, test `tests/iphone.cjs` e `tests/parita.cjs`); strisce di sosta da 48 poligoni OpenStreetMap con `fee` esplicito; ripartenza individuale delle auto in coda con Arcade+; nella musica del menu (`js/menumusic.js`, mio) e in `js/audio.js` correzioni per iOS, dove il volume dell'elemento audio può essere ignorato (il menu si ferma con `pause()` su touch e la radio parte dentro il gesto). Sintassi JS valida e nessun file mancante; non provato da me in browser o su iPhone.
+
+- **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: zaino a sei spicchi con `Q` (`js/zaino.js`), set di fantasia **Studio 06** in Largo del Teatro al posto del locale reale MAMM (`js/set3d.js`, danni alla facciata dopo lo scoppio), tutti i profili 3D con abitacolo e cinema, qualità Extreme e Ultra disponibili su tutti i dispositivi con ritorno ad Auto se la GPU non regge, e test `auto3d`, `profili`, `zaino`. Sintassi JS valida e nessun file mancante; non provato da me in browser.

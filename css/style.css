@@ -527,6 +527,28 @@ kbd { font-family: var(--font); font-size: 0.92em; background: #33261d; border: 
 .touch button { touch-action: manipulation; }
 .touch #game, .touch #world3d, .touch #touch { touch-action: none; }
 #touch { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+#pack-dock:not([hidden]) {position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:18%;display:flex;gap:6px;z-index:9}
+#pack-dock button {background:#0d1926e8;border:1px solid #ffffff59;color:#fff4d8;border-radius:12px;padding:10px 14px;font:700 13px system-ui;cursor:pointer;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#pack-dock button:first-child {color:#ffd27b;border-color:#ffc055aa}
+.filming :is(#toasts,#free-goal,.interact-prompt,.foot-hint,.city-event) {visibility:hidden}
+.filming #hud {opacity:.18}
+.filming :is(#pack-dock,.t-mission,.t-top) {opacity:.4}
+#blast-option {display:none}
+.practice-mode #blast-option {display:flex;align-items:center;gap:6px;color:#ffdf91;font:600 13px system-ui}
+.touch #pack-dock:not([hidden]) {bottom:calc(101px + env(safe-area-inset-bottom));flex-direction:column;align-items:start}
+.touch #pack-dock button {font-size:11px;min-height:40px;padding:8px 11px}
+.touch #pack-dock button:first-child {order:1}
+#pack-wheel:not([hidden]) {position:absolute;inset:0;display:grid;place-items:center;z-index:50;background:radial-gradient(circle,#0a14226b,#040912b0);touch-action:none;cursor:crosshair}
+.pack-open :is(#touch,#pack-dock,#free-goal,.interact-prompt,.foot-hint,#hud) {opacity:0;pointer-events:none}
+.pack-ring {position:relative;width:min(86vw,90vh,470px);aspect-ratio:1;border:2px solid #c5dbed82;border-radius:50%;background:repeating-conic-gradient(from -30deg,#d9ebff75 0deg .45deg,#0d1826db .45deg 60deg);box-shadow:0 12px 50px #0007,inset 0 0 0 6px #0003;font:700 clamp(11px,3.2vmin,16px)/1.1 system-ui;color:#fff;user-select:none}
+.pack-slot {position:absolute;left:50%;top:50%;width:32%;height:32%;display:grid;justify-items:center;align-content:center;gap:3px;transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-102%) rotate(calc(-1 * var(--angle)));text-align:center}
+.pack-slot svg {width:clamp(23px,7vmin,38px);stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.pack-slot small {color:#b4cad8;font-size:.82em}
+.pack-slot.empty {opacity:.44}
+.pack-slot.equipped {color:#81e7d8}
+.pack-slot.selected {color:#ffda8b;text-shadow:0 1px 5px #000;opacity:1}
+.pack-slot.selected:before {content:"";position:absolute;inset:1%;border-radius:50%;background:#ffa32829;border:2px solid #ffbd52;z-index:-1}
+.pack-center {position:absolute;inset:35%;border-radius:50%;border:1px solid #ffc872a8;display:grid;place-items:center;background:#09121f;color:#ffd27b;text-align:center;padding:5px}
 #touch [hidden] {display:none!important}
 #touch :is(.t-tools,.t-entry,.t-goods,.t-photo) {left:50%;transform:translateX(-50%);gap:6px;justify-content:center;flex-wrap:wrap}
 #touch :is(.t-tools,.t-entry,.t-goods,.t-photo) button {width:auto;height:auto;min-width:42px;min-height:40px;padding:6px 10px;border-radius:12px;background:#102433ef;font-size:12px}

@@ -6,7 +6,9 @@
 (function () {
   "use strict";
   const forced = new URLSearchParams(location.search).get("touch") === "1";
-  const touch = forced || (matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0);
+  const touch = forced || /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 0 && (matchMedia("(any-pointer: coarse)").matches ||
+      matchMedia("(pointer: coarse)").matches || navigator.platform==="MacIntel"));
   window.TAXI_TOUCH = touch;
   if ("serviceWorker" in navigator && (location.protocol === "https:"||["localhost","127.0.0.1"].includes(location.hostname)))
     navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -139,9 +139,9 @@ function trafficFinish(material, length) {
 }
 export function setCarQuality(enabled) {
   ultra = enabled;
-  // Only the player's taxi needs working panels on touch devices.
-  if ((enabled||MOBILE) && makeDetails && !details) details = makeDetails();
-  details?.enable(enabled||MOBILE);
+  // Le parti mobili del taxi sono comandi di gioco in ogni profilo.
+  if (makeDetails && !details) details = makeDetails();
+  details?.enable(true);
   for(const v of vehicles){
     if(v.mesh)v.mesh.material=enabled?movingMaterial:carMaterial;
     if(v.lod)v.lod.levels[1].distance=enabled?205:150;

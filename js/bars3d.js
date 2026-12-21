@@ -5,8 +5,8 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=9";
-import { dressPerson, PERSON_K } from "./models3d.js?v=32";
+import { entrances,room } from "./interni.js?v=10";
+import { dressPerson, PERSON_K } from "./models3d.js?v=33";
 import { initCrowd } from "./crowd3d.js?v=11";
 import { initStation } from "./station3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
@@ -1177,7 +1177,7 @@ export function initBars(ctx) {
     }
     if (e.code === "KeyF") { footPunch(); return; }
     if (!G.onFoot || foot.inside || G.state !== "playing") return;
-    if(e.code==="KeyQ"&&brawlOn&&performance.now()>guardUntil+430)guardUntil=performance.now()+490;
+    if(e.code==="KeyQ")guard();
     if (footKeys[e.code]) { keys[e.code] = true; e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { if (footKeys[e.code]) keys[e.code] = false; });
@@ -1319,7 +1319,7 @@ export function initBars(ctx) {
       const swayAng = tipsy > 0.02 ? Math.sin(t * 2.1) * 0.75 * tipsy : 0;
       foot.angle += (turn * 2.6 + swayAng) * dt;
       if (vel !== 0) {
-        const slow = 1 - 0.12 * tipsy;
+        const slow = (1 - 0.12 * tipsy)*(G.run?.free?.wounds ? .85 : 1);
         let nx = foot.x + Math.cos(foot.angle) * vel * slow * dt;
         let nz = foot.y + Math.sin(foot.angle) * vel * slow * dt;
         nx = clamp(nx, M.X0 + 30, M.X1 - 30); nz = clamp(nz, M.Y0 + 30, M.Y1 - 30);
@@ -1423,6 +1423,7 @@ export function initBars(ctx) {
   let tabOpen = false, cigs = 0;
   const brawlers = [];
   let brawlOn = false, brawlT = 0;
+  function guard(){if(brawlOn&&performance.now()>guardUntil+430)guardUntil=performance.now()+490;}
   function closeTab() { tabOpen = false; tabDlg.classList.add("hidden"); }
   function dlg(title, text, buttons) {
     tabDlg.replaceChildren();
@@ -1496,13 +1497,14 @@ export function initBars(ctx) {
         if (d < 7 && b.cd <= 0) {
           b.cd = 1.3; u.punch = 0.5;
           setTimeout(() => {
-            if (b.state !== "chase" || !G.onFoot || foot.inside || Math.hypot(foot.x - b.x, foot.y - b.y) > 10) return;
+            if (G.state!=="playing" || !brawlers.includes(b) || b.state !== "chase" || !G.onFoot || foot.inside || Math.hypot(foot.x - b.x, foot.y - b.y) > 10) return;
             if(performance.now()<guardUntil){showToast("Parata!","good");T.audio.thud(.3);return;}
-            T.spendCredits(2);
+            if(G.run?.free)G.run.free.wounds=1;
+            else T.spendCredits(2);
             G.camera.shake = Math.max(G.camera.shake, 6);
             T.audio.thud?.(0.9); T.flash?.("red", 260);
             foot.x += (dx / d) * 4; foot.y += (dy / d) * 4;
-            showToast("Ti prendi un pugno! -€ 2", "bad");
+            showToast(G.run?.free?"Ferito · usa il kit nello zaino":"Ti prendi un pugno! -€ 2", "bad");
           }, 170);
         }
       }
@@ -1539,6 +1541,8 @@ export function initBars(ctx) {
 
   return {
     get exploring(){return exploring;},
+    guard,
+    facePoint(p){orbit=0;foot.angle=Math.atan2(p.y-foot.y,p.x-foot.x);footCamReady=false;},
     touchActions(){
       const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
       return {entry:!foot.inside&&visit()?.name,guard:brawlOn,items:products(type).map(p=>p.label)};

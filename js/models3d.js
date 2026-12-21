@@ -7,7 +7,7 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=19";
+import { carsReady } from "./cars3d.js?v=20";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 

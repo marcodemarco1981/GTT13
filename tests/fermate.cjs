@@ -58,7 +58,7 @@ const assert=require("node:assert/strict");
       }
     }else{
       await page.evaluate(()=>taxi3d.setQuality("ultra"));
-      await page.waitForFunction(()=>!GttMobility.walks.size);
+      assert.ok(await page.evaluate(()=>GttMobility.walks.size&&GttMobility.stops.size));
       await page.evaluate(()=>taxi3d.setQuality("extreme"));
     }
     await page.waitForFunction(()=>GttMobility.walks.size&&GttMobility.stops.size);

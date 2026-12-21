@@ -36,12 +36,12 @@ export function initFx({ THREE, scene }) {
     smoke.push({ s, mat, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s0: 3, s1: 9, o: 0.5 });
   }
   let smokeAt = 0;
-  function emitSmoke(x, y, z, { size = 5, grow = 2.6, life = 1.6, up = 12, spread = 4, color = "#4a4a4c", opacity = 0.55 } = {}) {
+  function emitSmoke(x, y, z, { size = 5, grow = 2.6, life = 1.6, up = 12, spread = 4, color = "#4a4a4c", opacity = 0.55, wind=false } = {}) {
     const p = smoke[smokeAt++ % SMOKE_N];
     p.life = p.max = life * (0.8 + Math.random() * 0.5);
     p.vx = (Math.random() - 0.5) * spread; p.vz = (Math.random() - 0.5) * spread; p.vy = up * (0.7 + Math.random() * 0.6);
     p.s0 = size; p.s1 = size * grow; p.o = opacity;
-    p.wind=window.taxi3d?.quality==="extreme";
+    p.wind=wind||window.taxi3d?.quality==="extreme";
     p.mat.map=p.wind?smokeMap():puffTex;
     if(p.wind){
       p.mat.rotation=Math.random()*6.28;p.o*=.64;
