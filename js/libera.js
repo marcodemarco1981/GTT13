@@ -2,7 +2,9 @@ import {driveCar,PARKED_MODELS} from "./cars3d.js?v=18";
 
 // Solo la sessione corrente: nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseBike,spawnPedFigure,active,reset,refresh}){
-  const foot=bars.foot, dealer={x:9160,y:6810}, club={x:8740,y:6920};
+  // MAMM: OSM node 5939645246, Largo del Teatro 2. Scena di gioco stilizzata.
+  const foot=bars.foot, dealer={x:9160,y:6810}, club={x:11076.95,y:5883.60};
+  const delivery={x:8740,y:6920};
   const hud=document.createElement("div");
   hud.className="panel";
   hud.style.cssText="position:absolute;z-index:6;left:50%;top:12%;transform:translateX(-50%);padding:8px 14px;max-width:42vw;text-align:center;color:#ffdd91;font:600 14px system-ui;pointer-events:none";
@@ -29,7 +31,8 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
     }
     const c=document.createElement("canvas");c.width=512;c.height=96;
     const ctx=c.getContext("2d");ctx.fillStyle="#22182c";ctx.fillRect(0,0,512,96);
-    ctx.fillStyle="#ff9678";ctx.font="bold 60px system-ui";ctx.textAlign="center";ctx.fillText("CLUB NEON",256,70);
+    ctx.fillStyle="#ff9678";ctx.font="bold 54px system-ui";ctx.textAlign="center";ctx.fillText("MAMM",256,52);
+    ctx.font="24px system-ui";ctx.fillText("CICLOFOCACCERIA",256,84);
     const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
     const sign=new THREE.Sprite(new THREE.SpriteMaterial({map}));
     sign.position.y=18;sign.scale.set(24,4.5,1);building.add(sign);
@@ -91,7 +94,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
   function interact(){
     const s=state;
     if(s.stage===0&&dist(foot,dealer)<24){
-      s.stage=1;T.toast("Nico: «Il Club Neon è un set dismesso. Ti vendo il lanciarazzi di scena per 20 €. Ci stai?»","info",6000);
+      s.stage=1;T.toast("Nico: «La scena è al MAMM Ciclofocacceria, Largo del Teatro 2. Lanciarazzi di scena: 20 €. Ci stai?»","info",6000);
     }else if(s.stage===1&&dist(foot,dealer)<24){
       if(s.cash<20)return T.toast("Fondi insufficienti · Y per una consegna","bad");
       s.cash-=20;s.stage=2;T.toast("Inventario · lanciarazzi di scena ×1","info");
@@ -107,7 +110,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
     if(e.code==="KeyX")interact();
     if(e.code==="KeyY"){
       if(!state.parcel&&dist(foot,dealer)<24){state.parcel=true;T.toast("Nico: «Porta la pellicola al montatore in Piazza Matteotti.»","info");}
-      else if(state.parcel&&dist(foot,club)<45){state.parcel=false;state.cash+=25;T.toast("Pellicola consegnata · +25 €","good");}
+      else if(state.parcel&&dist(foot,delivery)<45){state.parcel=false;state.cash+=25;T.toast("Pellicola consegnata · +25 €","good");}
     }
     if(e.code==="KeyT"){
       foot.x=G.player.x;foot.y=G.player.y;bars.enterTaxi();reset();
@@ -152,11 +155,11 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,makeBike,poseB
       }
     }
     building.visible=s.stage>=2&&s.stage<4;
-    const target=s.parcel||s.stage===2?club:dealer;
+    const target=s.parcel?delivery:s.stage===2?club:dealer;
     ring.visible=true;ring.position.set(target.x,1.3,target.y);
     const d=Math.round(dist(who,target)),angle=Math.atan2(target.y-who.y,target.x-who.x)-who.angle;
     const arrow="↑↗→↘↓↙←↖"[(Math.round(angle*4/Math.PI)+8)%8];
-    const goal=s.parcel?"Matteotti · Y consegna": ["Nico in Piazza Libertà · X parla / Y consegna","X compra · 20 €","Club Neon · X spara da 17–84","Riprese","Nico · X riscuoti","Y nuova consegna"][s.stage];
+    const goal=s.parcel?"Matteotti · Y consegna": ["Nico in Piazza Libertà · X parla / Y consegna","X compra · 20 €","MAMM · Largo del Teatro 2 · X spara da 17–84","Riprese","Nico · X riscuoti","Y nuova consegna"][s.stage];
     const action=G.onFoot?`${nearest()?"G ruba":"G vicino a un mezzo"} · T torna al taxi`:s.ride?"E lascia il mezzo":"E scendi";
     hud.hidden=false;
     const text=`${s.cash} € · ${goal} ${arrow} ${d} · ${action}`;

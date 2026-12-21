@@ -91,7 +91,8 @@ in unità di gioco.
 - `G` a piedi: prendi la bici arancione o un’auto parcheggiata. I passanti si spostano e
   intervengono i vigili. `E` lascia il mezzo; `T` a piedi ti riporta al taxi.
 - `X` vicino a Nico: parla, poi premi di nuovo per spendere 20 € e ottenere un lanciarazzi
-  di scena. Raggiungi il set immaginario **Club Neon** in Piazza Matteotti, scendi e premi
+  di scena. Raggiungi la rappresentazione stilizzata di **MAMM Ciclofocacceria**
+  in **Largo del Teatro 2** (posizione OSM, nodo 5939645246), scendi e premi
   `X` a 17–84 unità dal centro. Torna da Nico e premi `X` per riscuotere.
 - `Y` vicino a Nico: ritira la pellicola. Premi `Y` a piedi presso il punto di consegna
   in Piazza Matteotti. La consegna è ripetibile e paga 25 €.
@@ -954,3 +955,5 @@ python3 tools/osm/bake_map.py
 - **Aggiornamenti di OpenCode (monumenti e abitacolo)**: foto di San Giacomo e della Torre dell'Orologio (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`), texture coppi e facciate 4K con normali, interni del taxi con `U`.
 
 - **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).
+
+- **Aggiornamento di OpenCode (attività libere)**: la scena del lanciarazzi non è più il "Club Neon" immaginario ma una rappresentazione stilizzata di **MAMM Ciclofocacceria** in Largo del Teatro 2 (nodo OSM 5939645246), con insegna e punto di consegna della pellicola in Piazza Matteotti separato; piccoli aggiustamenti a `index.html`, `view3d.js`, `sw.js`, `tests/libera.cjs` e agli script `tools/osm/fetch_osm.py`, `bake_furniture.py`, `bake_rail.py`. MAMM Ciclofocacceria è un nome di locale reale scelto da OpenCode, non indicato da te.

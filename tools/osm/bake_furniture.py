@@ -7,9 +7,10 @@ Uso: python3 tools/osm/bake_furniture.py
 import glob, json, math, os, xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LON0, LON1, LAT0, LAT1, PXM = 13.196, 13.252, 46.052, 46.084, 3.0
+LON0, LON1, LAT0, LAT1, PXM = 13.172, 13.272, 46.010, 46.092, 3.0
+ORG_LON, ORG_LAT = 13.196, 46.084  # origine storica
 MLAT = 110540.0
-MLON = 111320.0 * math.cos(math.radians((LAT0 + LAT1) / 2))
+MLON = 111320.0 * math.cos(math.radians((46.052 + 46.084) / 2))  # scala fissa
 RULES = [
     ("highway", "street_lamp", "lamp"), ("amenity", "bench", "bench"), ("amenity", "fountain", "fountain"),
     ("amenity", "drinking_water", "tap"), ("amenity", "waste_basket", "bin"), ("amenity", "bicycle_parking", "bikes"),
@@ -40,7 +41,7 @@ for path in sorted(glob.glob(os.path.join(HERE, "tiles", "*.osm"))):
 out = {}
 for kind, (lon, lat) in found.values():
     if LON0 <= lon <= LON1 and LAT0 <= lat <= LAT1:
-        out.setdefault(kind, []).append([round((lon - LON0) * MLON * PXM), round((LAT1 - lat) * MLAT * PXM)])
+        out.setdefault(kind, []).append([round((lon - ORG_LON) * MLON * PXM), round((ORG_LAT - lat) * MLAT * PXM)])
 for points in out.values():
     points.sort()
 with open(os.path.join(HERE, "..", "..", "js", "furniture.js"), "w", encoding="utf-8") as f:

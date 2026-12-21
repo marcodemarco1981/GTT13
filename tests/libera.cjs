@@ -16,7 +16,10 @@ const assert=require("node:assert/strict");
     await key("e");await page.waitForFunction(()=>g.onFoot);
     await foot(9162,6812);await key("x");await key("x");
     assert.equal(await page.evaluate(()=>g.run.free.stage),2);
+    // Il vecchio bersaglio a Matteotti non attiva più il lancio.
     await foot(8775,6920);await key("x");
+    assert.equal(await page.evaluate(()=>g.run.free.stage),2);
+    await foot(11112,5884);await key("x");
     await page.waitForFunction(()=>g.run.free.stage===4);
     await foot(9162,6812);await key("x");await key("y");
     await foot(8775,6920);await key("y");

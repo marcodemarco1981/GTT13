@@ -9,7 +9,7 @@ import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createSurfaces } from "./surfaces3d.js?v=7";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=9";
-import { freePlay } from "./libera.js?v=4";
+import { freePlay } from "./libera.js?v=5";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=5";
 import { initLevels } from "./levels3d.js?v=3";

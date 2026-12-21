@@ -15,7 +15,7 @@ for f in sorted(glob.glob(os.path.join(HERE, "tiles", "*.osm"))):
     for n in root.iter("node"):
         if any(t.get("k") == "railway" and t.get("v") == "level_crossing" for t in n.iter("tag")):
             x, y = bm.px(float(n.get("lon")), float(n.get("lat")))
-            if 0 <= x <= bm.W and 0 <= y <= bm.H and (int(x), int(y)) not in [tuple(c) for c in crossings]:
+            if bm.X0 <= x <= bm.X0 + bm.W and bm.Y0 <= y <= bm.Y0 + bm.H and (int(x), int(y)) not in [tuple(c) for c in crossings]:
                 crossings.append([int(round(x)), int(round(y))])
     for w in root.iter("way"):
         tags = {t.get("k"): t.get("v") for t in w.iter("tag")}
@@ -28,7 +28,7 @@ lines = []
 for wid, (pts, tags) in ways.items():
     xy = [bm.px(lon, lat) for lon, lat in pts]
     # tieni solo la parte dentro la mappa
-    xy = [p for p in xy if -50 <= p[0] <= bm.W + 50 and -50 <= p[1] <= bm.H + 50]
+    xy = [p for p in xy if bm.X0 - 50 <= p[0] <= bm.X0 + bm.W + 50 and bm.Y0 - 50 <= p[1] <= bm.Y0 + bm.H + 50]
     if len(xy) < 2:
         continue
     sp = [(int(round(x)), int(round(y))) for x, y in bm.simplify(xy, 1.2)]
