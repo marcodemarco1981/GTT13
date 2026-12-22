@@ -110,12 +110,16 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   }
   // Ciò che si tiene in mano o in testa segue le ossa del modello, che arriva qualche istante dopo.
   const hands = [], BARE = new Set([0, 3, 8, 9, 10]), wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), ws = new THREE.Vector3();
+  let handAt = 0;
   function holdThings(dt) {
+    // Le ossa si cercano solo per chi è in scena, quattro volte al secondo.
+    if ((handAt += dt) < 0.25) return; dt = handAt; handAt = 0;
     for (let i = hands.length - 1; i >= 0; i--) {
-      const h = hands[i], bone = h.fig.getObjectByName(h.hat ? "Head" : "WristL"); if (!bone) continue;
+      const h = hands[i]; let on = true; for (let o = h.fig; o; o = o.parent) if (!o.visible) { on = false; break; }
+      if (!on) continue;
+      const bone = h.fig.getObjectByName(h.hat ? "Head" : "WristL"); if (!bone) continue;
       if (!h.hat) h.fig.userData.drink = true;
-      let on = true; for (let o = h.fig; o; o = o.parent) if (!o.visible) { on = false; break; }
-      if (!on || (h.wait -= dt) > 0) continue;
+      if ( (h.wait -= dt) > 0) continue;
       h.fig.updateWorldMatrix(true, true); bone.getWorldQuaternion(wq); h.fig.getWorldQuaternion(pq); bone.getWorldScale(ws);
       const k = K / ws.x, inv = wq.invert();
       h.item.quaternion.copy(inv).multiply(pq);

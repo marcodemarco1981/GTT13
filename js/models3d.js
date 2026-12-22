@@ -6,6 +6,7 @@
 // deducono dal movimento del contenitore.
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
+import { lighter } from "./risparmio3d.js?v=1";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { carsReady } from "./cars3d.js?v=22";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
@@ -363,7 +364,7 @@ function putPerson({ group, variant, skin }) {
   const animated=["Head","Chest","UpperArmR","LowerArmR","UpperArmL","LowerArmL"].map(bone).concat(legs).filter(Boolean)
     .map(node=>({node,base:node.quaternion.clone()}));
   figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
-    phase,time:phase,previous:false,trunk:group.userData.hip&&bone("Body")?{node:bone("Body"),base:bone("Body").position.clone()}:null,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
+    phase,time:phase,previous:false,root:bone("Root"),trunk:group.userData.hip&&bone("Body")?{node:bone("Body"),base:bone("Body").position.clone()}:null,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
 export function dressPerson(group, variant, skin) {
@@ -375,11 +376,39 @@ export function dressPerson(group, variant, skin) {
 function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 const _world=new THREE.Vector3(), _direction=new THREE.Vector3();
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
-export function updateModels(dt) {
-  if (!(dt > 0)) return;
-  if(detailed)for(const m of clothes)m.userData.clock.value+=dt;
-  for (const f of figures) {
-    if (!shown(f.group)){f.previous=false;continue;}
+const _view=new THREE.Frustum(),_vp=new THREE.Matrix4(),_ball=new THREE.Sphere(new THREE.Vector3(),9);
+let turn=0,built=false;
+// Ogni quanti fotogrammi si aggiorna una persona: sempre vicino, uno sì e uno no da lontano, uno su quattro fuori campo.
+function pace(f,d2){
+  const u=f.group.userData;
+  if(d2<4900||window.taxi3d.insideBar||u.canSit||u.role||u.rider&&!u.hip||u.punch>0||!f.previous)return 1;
+  _ball.center.copy(_world);_ball.center.y+=4;
+  return !_view.intersectsSphere(_ball)?4:d2>28900?2:1;
+}
+export function updateModels(frameDt) {
+  if (!(frameDt > 0)) return;
+  if(detailed)for(const m of clothes)m.userData.clock.value+=frameDt;
+  turn++;built=false;
+  const eye=window.taxi3d?.camera;
+  if(eye){eye.updateMatrixWorld();_view.setFromProjectionMatrix(_vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));}
+  for (let n=0;n<figures.length;n++) {
+    const f=figures[n];
+    if (!shown(f.group)){f.previous=false;f.debt=0;f.group.userData.still=false;continue;}
+    if(eye){
+      f.group.getWorldPosition(_world);const d2=_world.distanceToSquared(eye.position),every=pace(f,d2);
+      if(every>1&&(turn+n)%every){f.debt=Math.min(.15,(f.debt||0)+frameDt);f.group.userData.still=true;continue;}
+      f.group.userData.still=false;
+      // Lontano bastano meno triangoli; una riduzione nuova al massimo per fotogramma.
+      if(f.mesh&&!f.hero){
+        const cell=d2>90000?.055:d2>25600?.03:0,had=f.mesh.geometry.userData.light?f.cell:0;
+        if(cell!==had&&!(cell&&had&&Math.abs(d2-90000)<9000)&&!(!cell&&d2>22500)&&!built){
+          f.cell=cell;f.mesh.geometry=cell?lighter(f.original,cell):f.original;built=!!cell;
+        }
+      }
+      // Le ossa non si disegnano: si nascondono al motore grafico, salvo quando reggono un oggetto.
+      if(f.root&&(turn+n)%30===0){let loaded=false;f.root.traverse(o=>{if(!o.isBone)loaded=true;});f.root.visible=loaded;}
+    }
+    const dt=frameDt+(f.debt||0);f.debt=0;
     // Anche i passanti mossi dal gruppo padre devono camminare.
     f.group.getWorldPosition(_world);
     const focus=window.taxi3d?.camera.position;
@@ -585,7 +614,7 @@ export function updateModels(dt) {
         f.head?.rotateZ(reading?0:-.14*amt);
         if(!f.prop){
           f.prop=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial());
-          f.wrist.add(f.prop);
+          f.wrist.add(f.prop);if(f.root)f.root.visible=true;
         }
         f.prop.visible=f.gesture>.43;
         f.prop.scale.set(smoking ? .012:.073,smoking ? .012:.14,smoking ? .091:.014);

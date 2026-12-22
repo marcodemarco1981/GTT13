@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=42";
+import {dressPerson,PERSON_K} from "./models3d.js?v=43";
 import {heroReady,showroomCar} from "./cars3d.js?v=22";
 
 // Le sale autonome usano materiali standard condivisi dai due renderer.

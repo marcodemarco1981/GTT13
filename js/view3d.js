@@ -6,6 +6,7 @@ import { ShaderPass } from "./vendor/three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
+import { createBakedLight } from "./lucicalcolate.js?v=3";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=11";
@@ -20,11 +21,11 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=82";
-import { createStreetLife } from "./vitaUltra.js?v=24";
+import { initBars } from "./bars3d.js?v=83";
+import { createStreetLife } from "./vitaUltra.js?v=25";
 import { createDirector } from "./regiaUltra.js?v=10";
-import { createExtreme } from "./extreme.js?v=24";
-import {drawRoom} from "./interni.js?v=19";
+import { createExtreme } from "./extreme.js?v=25";
+import {drawRoom} from "./interni.js?v=20";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -32,9 +33,10 @@ import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=24";
 import { initPedZones } from "./pedzones3d.js?v=5";
+import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=1";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=42";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=43";
 import { createCityDetails } from "./cittaUltra.js?v=6";
 import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=22";
 
@@ -161,6 +163,7 @@ scene.add(fill, fill.target);
 // Ogni vertice viene sollevato nello shader con la stessa funzione usata dalla fisica,
 // così strade, edifici, auto e persone seguono il colle senza toccare il resto del codice.
 const Terrain = window.Terrain;
+const baked=createBakedLight({T:THREE,terrain:Terrain,mobile:MOBILE,renderer,changed:()=>updateGroundProps()});
 {
   const decl = Terrain.glsl() + "\nfloat tDh = 0.0;\n";
   const WORLDPOS = "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\n worldPosition.y += tDh;\n#endif";
@@ -180,6 +183,7 @@ if (uBlastLight.w > 0.0) {
   };
   const patchTerrain = (material, shader) => {
     patchBlast(material, shader);
+    baked.patch(material, shader);
     const v = shader.vertexShader;
     if (material.isPointsMaterial || material.isLineBasicMaterial || material.isSpriteMaterial || !v.includes("#include <project_vertex>") || v.includes("hillH(")) return;
     const tilt = v.includes("#include <normal_vertex>") ? `
@@ -2093,6 +2097,7 @@ function* citySteps(x, z) {
       if(part)part.p.parts.push({batch,index:i,local:part.local});
     });
     batch.computeBoundingSphere(); city.add(batch);
+    if(first.geometry===casing)noReflectMeshes.push(batch); // nelle pozzanghere le cornici non si distinguono
     yield;
   }
   // Unisce le superfici statiche per materiale, evitando centinaia di draw call.
@@ -2199,6 +2204,7 @@ function commitCity(job) {
   updatePavement();
   updateCityDetails();
   updateGroundProps();
+  for (const child of city.children) freeze(child); // la città non si muove più
 }
 // Costruzione immediata: primo avvio e spostamenti istantanei (nuovo turno, teletrasporto).
 function buildCity(x, z) {
@@ -2726,7 +2732,7 @@ function updateGroundProps() {
   }
   const np = Math.min(lampPools.length >> 1, 900);
   for (let i = 0; i < np; i++) {
-    const s = 0.86 + ((i * 37) % 23) / 100;
+    const s = baked.covers(lampPools[i * 2], lampPools[i * 2 + 1]) ? 0 : 0.86 + ((i * 37) % 23) / 100;
     groundDummy.position.set(lampPools[i * 2], 0.5, lampPools[i * 2 + 1]);
     groundDummy.rotation.set(0, 0, 0);
     groundDummy.scale.set(s, 1, s);
@@ -2736,7 +2742,7 @@ function updateGroundProps() {
   lampPoolMesh.count = np; lampPoolMesh.instanceMatrix.needsUpdate = true;
   const nn = Math.min((neonPools.length / 3) | 0, NEON_MAX);
   for (let i = 0; i < nn; i++) {
-    const s = 0.82 + ((i * 29) % 21) / 70;
+    const s = baked.covers(neonPools[i * 3], neonPools[i * 3 + 1]) ? 0 : 0.82 + ((i * 29) % 21) / 70;
     groundDummy.position.set(neonPools[i * 3], 0.47, neonPools[i * 3 + 1]);
     groundDummy.rotation.set(0, 0, 0);
     groundDummy.scale.set(s, 1, s);
@@ -3326,6 +3332,12 @@ const GradeShader = {
     }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float dropHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    #ifdef EXTREME
+    vec3 eyeAt(ivec2 at,ivec2 last){
+      vec4 e=uInvProj*vec4((vec2(at)+.5)/vec2(last+1)*2.-1.,texelFetch(tSceneDepth,at,0).x*2.-1.,1.);
+      return e.xyz/e.w;
+    }
+    #endif
     void main(){
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
@@ -3370,7 +3382,16 @@ const GradeShader = {
         #ifdef EXTREME
           vec4 eye=uInvProj*vec4(vUv*2.-1.,texture2D(tSceneDepth,vUv).x*2.-1.,1.);
           vec3 pos=eye.xyz/eye.w;
-          vec3 normalEye=normalize(cross(dFdx(pos),dFdy(pos)));
+          // La scena è più piccola dell'immagine finale: con dFdx due pixel vicini possono leggere lo stesso
+          // punto di profondità e dare una normale sbagliata (righe nei riflessi). Si usano i punti veri.
+          vec3 normalEye;
+          {
+            ivec2 last=textureSize(tSceneDepth,0)-1,at=min(ivec2(vUv*vec2(last+1)),last);
+            vec3 p0=eyeAt(at,last),px=eyeAt(min(at+ivec2(1,0),last),last)-p0,mx=p0-eyeAt(max(at-ivec2(1,0),ivec2(0)),last);
+            vec3 py=eyeAt(min(at+ivec2(0,1),last),last)-p0,my=p0-eyeAt(max(at-ivec2(0,1),ivec2(0)),last);
+            vec3 side=at.x<last.x&&(at.x==0||abs(px.z)<abs(mx.z))?px:mx,rise=at.y<last.y&&(at.y==0||abs(py.z)<abs(my.z))?py:my;
+            normalEye=normalize(cross(side,rise));
+          }
           if(uExterior>.5&&pos.z> -155.){
             vec3 world=(uViewWorld*vec4(pos,1.)).xyz;
             vec4 bounce=texture2D(tCity,(world.xz-uCity)/640.);
@@ -3412,17 +3433,27 @@ const GradeShader = {
           if(vehicle||(uRain>.12&&facing>.91&&pos.z> -115.&&vUv.y<.65)){
             vec3 dir=reflect(normalize(pos),normalEye);
             vec4 sourceClip=uProj*vec4(pos,1.),dirClip=uProj*vec4(dir,0.);
+            float before=0.,shift=dropHash(gl_FragCoord.xy+floor(fract(uTime)*60.)*3.7);
             for(int j=1;j<=12;j++){
-              float stepLen=.53*float(j*j);
+              float at=float(j)-.5*shift,stepLen=.53*at*at;
               vec4 hit=sourceClip+dirClip*stepLen;
               vec3 ndc=hit.xyz/hit.w*.5+.5;
               if(hit.w<=0.||any(greaterThan(abs(ndc.xy-.5),vec2(.495))))break;
               float diff=ndc.z-texture2D(tSceneDepth,ndc.xy).r;
               if(diff>0.&&diff*hit.w*hit.w<2.8){
+                // Affina il punto d'incontro: senza, il riflesso si spezza a fasce.
+                float lo=before,hi=stepLen;
+                for(int k=0;k<4;k++){
+                  float mid=.5*(lo+hi);
+                  vec4 h=sourceClip+dirClip*mid;
+                  vec3 q=h.xyz/h.w*.5+.5;
+                  if(q.z>texture2D(tSceneDepth,q.xy).r){hi=mid;ndc=q;}else lo=mid;
+                }
                 float strength=vehicle?.09+.18*pow(1.-abs(dot(normalEye,normalize(pos))),2.):.22*uRain;
-                col=mix(col,texture2D(tDiffuse,ndc.xy).rgb,strength*(1.-float(j)/14.));
+                col=mix(col,texture2D(tDiffuse,ndc.xy).rgb,strength*(1.-sqrt(hi/.53)/14.));
                 break;
               }
+              before=stepLen;
             }
           }
         #endif
@@ -4033,6 +4064,7 @@ function renderReflection(inside) {
   if(refl.valid&&!director?.photo&&distance<225&&turn<.14&&refl.frame%interval!==0)return;
   refl.rotation??=new THREE.Quaternion();
   refl.rotation.copy(camera.quaternion);refl.updated=refl.valid=true;
+  placeAll();
   camera.updateMatrixWorld();
   const f = _rf, vc = refl.cam;
   f.pos.setFromMatrixPosition(camera.matrixWorld);
@@ -4269,6 +4301,7 @@ function updateWeatherFrame(dt, inside) {
   roadUniforms.uTime.value = t;
   const dusk=hour!==null?1-THREE.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.15,.16):+night;
   roadUniforms.uNight.value=dusk;
+  baked.update(extreme&&!inside,camera.position.x,camera.position.z,dusk,dt);
   if(hour!==null){
     winGlass.emissiveIntensity=ULTRA_SKY.notte.win*dusk*(1+.22*rainAmt);
     winDim.emissiveIntensity=.4*winGlass.emissiveIntensity;
@@ -4621,10 +4654,21 @@ let life,director;
 initPost();
 if(unsupported)toast3d("GPU non compatibile con "+QUALITY_LABELS[qualityParam]+" · AUTO: "+QUALITY_LABELS[profile],"info");
 const timer=new THREE.Timer(); timer.connect(document);
-renderer.setAnimationLoop(()=>{
+// Valore che insegue un bersaglio in movimento, con la soluzione esatta: il ritardo resta uguale anche se i fotogrammi
+// durano ora 16 ora 33 ms. Con il semplice lerp l'auto tremava rispetto alla camera ogni volta che il ritmo cambiava.
+const _step=new THREE.Vector3();
+function chaseTo(value,goal,before,k,dt){
+  if(!(dt>0))return;
+  const e=Math.exp(-k*dt);_step.subVectors(goal,before).divideScalar(dt*k);
+  if(_step.lengthSq()*k*k>640000)_step.set(0,0,0); // salto, non movimento
+  value.sub(before).add(_step).multiplyScalar(e).add(goal).sub(_step);
+}
+const placeAll=takeOver(scene);
+const focusBefore=new THREE.Vector3(),goalBefore=new THREE.Vector3();
+renderer.setAnimationLoop(stamp=>{
   renderer.info.reset();
   perfFrame(performance.now());
-  timer.update();
+  timer.update(stamp); // stesso orologio della simulazione (js/game.js): due tempi diversi facevano vibrare l'auto
   const dt=director?.photo?0:Math.min(0.05,Math.max(0,timer.getDelta()))*(G.packOpen ? .18 : 1);
   bars3d.frame(dt);
   serata.update(dt);
@@ -4759,7 +4803,8 @@ renderer.setAnimationLoop(()=>{
     const forward=new THREE.Vector3(Math.cos(cameraYaw),0,Math.sin(cameraYaw));
     const focusGoal=new THREE.Vector3(p.x,5+bl,p.y).addScaledVector(forward,cameraMode===0?13:cameraMode===1?10:0);
     if(snap) cameraFocus.copy(focusGoal);
-    else cameraFocus.lerp(focusGoal,1-Math.exp(-12*dt));
+    else chaseTo(cameraFocus,focusGoal,focusBefore,12,dt);
+    focusBefore.copy(focusGoal);
     if(cameraMode===4 && !director?.photo){
       const arc=cameraYaw+Math.sin((G.run?.elapsed||0)*.32)*.92;
       cameraGoal.set(p.x-36*Math.cos(arc),bl+10+4*Math.cos(arc),p.y-36*Math.sin(arc));
@@ -4788,7 +4833,8 @@ renderer.setAnimationLoop(()=>{
       if(camArm<wanted-0.01) cameraGoal.copy(origin).addScaledVector(toGoal,camArm);
     } else camArm=null;
     if(snap) camera.position.copy(cameraGoal);
-    else camera.position.lerp(cameraGoal,1-Math.exp(-10*dt));
+    else chaseTo(camera.position,cameraGoal,goalBefore,10,dt);
+    goalBefore.copy(cameraGoal);
     // Scossa negli urti.
     const jolt=Math.min(6,G.camera.shake||0);
     if(jolt>0.2 && G.state==="playing") { camera.position.x+=(Math.random()-0.5)*jolt*0.5; camera.position.y+=(Math.random()-0.5)*jolt*0.35; camera.position.z+=(Math.random()-0.5)*jolt*0.5; }
@@ -4884,6 +4930,7 @@ renderer.setAnimationLoop(()=>{
   if(quality==="ultra")cityDetails?.season(season);
   detailsX.frame(dt,G,season,rainAmt,inside,night,pedPool,shot?.cockpit);
   if(director?.photo){marker.visible=false;arrows.count=arrowBorders.count=0;}
+  placeAll();
   const showBody=taxiBody.visible;
   if(shot?.cockpit)taxiBody.visible=false;
   try{
@@ -4917,7 +4964,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,

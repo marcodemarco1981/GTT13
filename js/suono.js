@@ -76,6 +76,15 @@
     });
   }
   const kinds={truck:.54,bus:.61,fire:.67,sports:1.55,van:.78,ambulance:.84,city:1.17,hatch:1.11,pickup:.74,suv:.88};
+  // Il Mac ha molte voci "di fantasia" (Eddy, Flo, Rocko…) dal suono robotico: Chrome le elenca, Safari no. Restano fuori.
+  // Le voci scaricate in qualità migliorata, se ci sono, passano avanti.
+  const ROBOT=/^(eddy|flo|grandma|grandpa|nonna|nonno|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|junior|kathy|organ|ralph|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+  const FINE=/premium|enhanced|ottimizzat|migliorat|natural|siri/i;
+  function goodVoices(synth){
+    const all=synth.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().replace("_","-").startsWith("it")&&!ROBOT.test(v.name));
+    const fine=all.filter(v=>FINE.test(v.name+" "+v.voiceURI)),list=fine.length?fine:all;
+    return list.filter((v,i)=>list.findIndex(o=>o.name===v.name)===i);
+  }
   class Soundscape{
     static async preload(){
       const tracks=window.GTT_RECORDINGS;
@@ -165,7 +174,7 @@
       const synth=window.speechSynthesis;
       if(!synth||this.audio.muted||!levels.voice||!text)return;
       if(this.utterance||synth.speaking){if(!force)return;this.stopSpeech();}
-      const voices=synth.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith("it"));
+      const voices=goodVoices(synth);
       if(!voices.length)return;
       const u=this.utterance=new SpeechSynthesisUtterance(text);
       const i=({driver:1,central:0,station:2,radio:3})[role]??(this.passenger||0);
@@ -219,8 +228,15 @@
       return bank;
     }
     seamless(buffer){
-      // I loop sfumano fra coda e testa anche dopo la decodifica MP3.
-      if(buffer.duration<1)return buffer;
+      // I loop sfumano fra coda e testa. Prima si toglie il silenzio che l'MP3 aggiunge ai bordi: a ogni giro faceva un vuoto.
+      {
+        const d=buffer.getChannelData(0),w=Math.round(buffer.sampleRate*.01);let peak=0;for(let i=0;i<d.length;i+=7)peak=Math.max(peak,Math.abs(d[i]));
+        const loud=i=>{let e=0;for(let k=0;k<w;k++)e+=d[i+k]**2;return Math.sqrt(e/w)>peak*.12;};
+        let a=0,b=d.length-w;const max=Math.min(d.length*.2,buffer.sampleRate*.12);
+        while(a<max&&!loud(a))a+=w;while(d.length-b<max&&!loud(b))b-=w;
+        if(a||b<d.length-w){const cut=this.c.createBuffer(buffer.numberOfChannels,b+w-a,buffer.sampleRate);for(let k=0;k<cut.numberOfChannels;k++)cut.getChannelData(k).set(buffer.getChannelData(k).subarray(a,b+w));buffer=cut;}
+      }
+      if(buffer.duration<.4)return buffer;
       const edge=Math.min(Math.round(buffer.sampleRate*.09),buffer.length>>3);
       const out=this.c.createBuffer(buffer.numberOfChannels,buffer.length-edge,buffer.sampleRate);
       for(let channel=0;channel<out.numberOfChannels;channel++){
@@ -228,7 +244,7 @@
         to.set(from.subarray(edge));
         for(let i=0;i<edge;i++){
           const t=i/edge,j=to.length-edge+i;
-          to[j]=to[j]*(1-t)+from[i]*t;
+          to[j]=to[j]*Math.cos(t*Math.PI/2)+from[i]*Math.sin(t*Math.PI/2);
         }
       }
       return out;
@@ -305,22 +321,8 @@
       }
       this.playing=playing;
     }
-    motor(speed,throttle,gear,rpm){
-      if(this.gear!==undefined&&gear!==this.gear){
-        this.gearTime=this.c.currentTime;
-        this.effect("gear",.18,null,"engine");
-        this.tone(126,58,.12,.064,0,0,this.drive);
-        this.tone(570,290,.09,.019,0,.035,this.drive,"triangle");
-      }
-      this.gear=gear;
-      const bad=this.damage>.45&&Math.sin(this.time*22)<-.65 ? .44 : 1;
-      this.bed("idle",this.drivenEngine||"taxi-idle",.18*bad*(1-speed*.68),.81+.57*rpm+.08*gear,0,1400,this.drive,"idle");
-      this.bed("exhaust",this.drivenEngine||"taxi-load",(.031+speed*.05+(throttle ? .038 : 0))*bad,.76+.64*rpm+gear*.07,0,throttle?3800:1300,this.drive,"rpm");
-      this.loop("turbo","noise",throttle?speed*.035:0,1.3,0,2200+speed*4900,this.drive);
-      if(this.throttle&&!throttle&&speed>.23)this.tone(1200+speed*780,420,.36,.017,0,0,this.drive);
-      if(speed>.97&&this.time>(this.limit||0)){this.limit=this.time+.14;this.tone(172,105,.09,.055,0,0,this.drive);}
-      this.throttle=throttle;
-    }
+    // Attorno al motore (js/motore.js) resta solo il fruscio dell'aria, che cresce con la velocità.
+    motor(speed){this.loop("turbo","noise",speed*speed*.03,.8,0,500+speed*1500,this.drive);}
     spatial(x,y){
       const dx=x-(this.x??x),dy=y-(this.y??y),d=Math.hypot(dx,dy);
       const side=dy*this.cos-dx*this.sin,front=dx*this.cos+dy*this.sin;
@@ -499,13 +501,11 @@
       const speed=foot?(moved<8?Math.min(40,moved/dt||0):0):Math.abs(p.speed||0);
       const cabin=view?.cockpit&&!view?.windowOpen;
       const ride=G.run?.free?.ride,model=G.run?.free?.stolen?.model;
-      this.drivenEngine=ride==="car"?(model===1||model===4?"city":model===2?"diesel":"taxi-idle"):null;
+      this.drivenEngine=ride==="car"?(model===1||model===4?"city":model===2?"diesel":"taxi"):null;
       if(this.driving!==(!foot&&ride!=="bike") || G.run!==this.run){
-        this.run=G.run;this.driving=!foot&&ride!=="bike";this.gear=undefined;
+        this.run=G.run;this.driving=!foot&&ride!=="bike";
         if(this.driving){
           if(!this.effect("ignition",.27,null,"engine"))this.sample("start",.26,1,0,"engine");
-          this.tone(760,230,.055,.086,0,1.1,this.drive);
-          this.tone(1770,1060,.085,.034,0,1.18,this.drive);
         }else if(!this.effect("engine-off",.23,null,"engine"))this.sample("off",.22,1,0,"engine");
         if(!this.effect("door-open",.22))this.sample("door",.22,1,-.7);
         if(!this.effect("door-close",.27,null,"fx",.48))this.sample("shut",.27,.99,-.7,"fx",.48);

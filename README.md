@@ -1119,3 +1119,25 @@ python3 tools/osm/bake_map.py
   - Accettando, `G.run` del turno finisce in `run.parent` e al suo posto parte una corsa di guida libera con `run.mission`: tempo, clienti e incasso sono fermi. Le stesse regole di `js/libera.js`, `nongio3d.js`, `lavori3d.js` valgono con `only()` = missione unica. Armi solo quelle della missione, niente soldi di guida libera.
   - Finita la missione (`state.over`) si seminano i vigili e si torna al taxi: `resume` rimette il turno. Paga in crediti officina (metà se la missione era già stata fatta), non nell'incasso. Arresto da tre stelle o abbandono (dallo stradario) = fallita. Multe del turno `FINE` 5–25 €. Se i vigili ti vedono alla guida del tuo taxi, reputazione −4.
   - Le missioni fatte nei turni valgono anche in guida libera (`storeDone`). Chiudendo la pagina a metà missione si riprende dall'ultima corsa. Solo nella vista 3D.
+- **Motore del taxi** (`js/motore.js`, caricato prima di `suono.js`): un solo quattro cilindri calcolato all'avvio, senza file. Cicli a giri diversi, in tiro e in rilascio, sfumati fra loro; tre rapporti lunghi, perché l'auto arriva al massimo in poco più di un secondo. Sostituisce due registrazioni e un sintetizzatore che suonavano insieme con note diverse. I cicli MP3 (`seamless` in `js/suono.js`) perdono il silenzio ai bordi, che faceva un vuoto a ogni giro.
+- **Voci** (`goodVoices` in `js/suono.js`): escluse le voci robotiche del Mac (Eddy, Flo, Grandma, Rocko…), che Chrome elenca; precedenza a quelle scaricate in qualità migliorata.
+- **Movimento** (`js/view3d.js`): simulazione e disegno usano lo stesso orologio (`timer.update(stamp)`) e la camera insegue con `chaseTo`, che non dipende dal ritmo dei fotogrammi. Non tornare al semplice `lerp`: l'auto trema quando gli FPS variano.
+- **Prestazioni** (`js/risparmio3d.js`), a parità di immagine:
+  - Le posizioni si calcolano una volta per fotogramma (`placeAll`), saltando ciò che è nascosto; la città è ferma (`freeze`). `scene.matrixWorldAutoUpdate` è spento: chi disegna la scena per conto suo deve chiamare prima `placeAll()`. Un oggetto congelato (`_frozen`) che si muove non si aggiorna.
+  - Persone: posa a fotogrammi alterni oltre 170 unità e uno su quattro fuori campo (`pace` in `js/models3d.js`); triangoli ridotti oltre 160 (`lighter`); ossa nascoste al motore grafico se non reggono oggetti.
+  - Una sola lampada per tutti i locali (`streetLamp` in `js/bars3d.js`), davanti al più vicino. Ogni luce in più si paga su ogni pixel: non aggiungere `PointLight` nella scena principale.
+  - Cornici delle finestre fuori dai riflessi. Provato e scartato: dividere la città in riquadri (più lento).
+
+## Luce notturna precalcolata (centro e stazione, solo Extreme)
+
+- `js/lucicalcolate.js`: di notte vetrine, finestre, insegne e lampioni illuminano davvero muri, portici, strada, auto e persone, con ombre e rimbalzi. Si aggancia in `patchTerrain` (`js/view3d.js`) a tutti i materiali Standard e Lambert, come la luce delle esplosioni: **un nuovo materiale non richiede nulla**. Solo computer ed Extreme; altrove `uBake.z` vale 0.
+- Dati: `assets/textures/luce/X_Z.luce`, riquadri di 216 unità (72 m) da circa 300 KB, più `zone.json` con l'elenco. Coperti: riquadri 39–46 x 26–33 (San Giacomo, Mercatovecchio, Libertà, castello, Primo Maggio) e 44–51 x 41–44 (stazione, via Roma). Il gioco tiene in memoria 6x6 riquadri attorno alla telecamera e ne sostituisce al massimo uno per fotogramma. Dove finiscono i dati la luce sfuma e torna quella di prima.
+- Le chiazze disegnate a terra (`lampPoolMesh`, `neonPoolMesh`) spariscono dove c'è la luce vera (`baked.covers`).
+- **Se si cambiano palazzi, vetrine, insegne o lampioni in queste zone la luce va ricalcolata**, altrimenti resta quella vecchia. Con il gioco sulla porta 8793 e Chrome aperto con `--remote-debugging-port=9333`: `tools/luci/zona.sh <riquadro x> <riquadro z> <cartella di lavoro> assets/textures/luce` rifà un blocco di 4x4 riquadri (circa 2 minuti e mezzo su M4), poi `python3 tools/luci/elenco.py`. Lo stesso comando serve ad aggiungere zone nuove. Riquadro = coordinata del gioco / 216.
+- Auto, persone e oggetti mobili sono esclusi. Le botteghe dettagliate esistono solo vicino al taxi: l'esportatore fa il giro della zona per raccoglierle. Le intensità dei tipi di luce (`g`) sono in `calcola-luci.mjs`.
+- I materiali usano al massimo 13 texture su 16 disponibili: non aggiungerne altre a tutti i materiali senza controllare.
+
+## Riflessi in Extreme senza righe
+
+- In Extreme la scena è più piccola dell'immagine finale. Nel passaggio finale (`GradeShader`) **non usare `dFdx`/`dFdy` sulla profondità**: due pixel vicini possono leggere lo stesso punto e il calcolo dà righe. `eyeAt` legge i punti veri con `texelFetch`. La ricerca del riflesso ora affina il punto d'incontro con quattro dimezzamenti.
+- Prova separata in WebGPU: `/Volumes/Disco 2/GTT-Prova-WebGPU` (non fa parte del gioco e non va pubblicata).

@@ -5,10 +5,10 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=19";
-import { dressPerson, PERSON_K } from "./models3d.js?v=42";
+import { entrances,room } from "./interni.js?v=20";
+import { dressPerson, PERSON_K } from "./models3d.js?v=43";
 import { createDecor } from "./arredi3d.js?v=1";
-import { initCrowd } from "./crowd3d.js?v=61";
+import { initCrowd } from "./crowd3d.js?v=62";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
@@ -302,6 +302,15 @@ export function initBars(ctx) {
   // ============================================================
   // ESTERNI DEI TRE LOCALI
   // ============================================================
+  // Una sola lampada vera per tutti: sta davanti al locale più vicino (distano fra loro oltre 1000 unità e fanno luce per 140).
+  // Ogni luce in più, anche lontanissima, si paga su ogni pixel della città.
+  const lampSpots = [], lamp = new THREE.PointLight("#ffffff", 0, 130, 1.7); scene.add(lamp);
+  function streetLamp(g, pl) { g.updateWorldMatrix(true, false); lampSpots.push({ at: pl.position.clone().applyMatrix4(g.matrixWorld), color: pl.color, intensity: pl.intensity, distance: pl.distance }); }
+  function moveLamp() {
+    let best = null, d = Infinity; for (const s of lampSpots) { const e = s.at.distanceToSquared(camera.position); if (e < d) { d = e; best = s; } }
+    if (!best) return; lamp.position.copy(best.at); lamp.color.copy(best.color); lamp.distance = best.distance;
+    lamp.intensity = best.intensity * (1 - THREE.MathUtils.smoothstep(Math.sqrt(d), 420, 560));
+  }
   function barGroup(bar) {
     const g = new THREE.Group();
     g.position.set(bar.x, 0, bar.y); g.rotation.y = bar.ry; g.name = bar.name;
@@ -358,7 +367,7 @@ export function initBars(ctx) {
     addSign(g, ["OGGI", "VINO", "E TAGLIERI"], 5.4, 7.6, -14.8, 5.1, 7.26, { transparent: true, color: "#f2e2c2", w: 192, h: 256, scale: 0.82, font: "Georgia, serif" });
     for (const sx of [-1, 1]) { const leg = box(g, BM.woodDark, -14.8 + sx * 2.6, 0.9, 7.4, 0.5, 1.8, 0.5); leg.castShadow = false; }
     // Luce calda che si riversa su Via Trento.
-    const pl = new THREE.PointLight("#ffb45e", 320, 130, 1.7); pl.position.set(0, 17, 11); g.add(pl);
+    const pl = new THREE.PointLight("#ffb45e", 320, 130, 1.7); pl.position.set(0, 17, 11); streetLamp(g, pl);
     return g;
   }
 
@@ -420,7 +429,7 @@ export function initBars(ctx) {
     table(11.5, 18.4, true);
     table(21.0, 16.4, false);
     // Luce calda del locale.
-    const pl = new THREE.PointLight("#ffbe78", 380, 140, 1.7); pl.position.set(0, 15, 20); g.add(pl);
+    const pl = new THREE.PointLight("#ffbe78", 380, 140, 1.7); pl.position.set(0, 15, 20); streetLamp(g, pl);
     return g;
   }
 
@@ -465,7 +474,7 @@ export function initBars(ctx) {
     }
     // Ghirlanda di lampadine sotto la pensilina.
     for (let i = -4; i <= 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), BM.glow); b.position.set(i * 2.7, 13.0, 13.5); g.add(b); }
-    const pl = new THREE.PointLight("#ffd08a", 300, 120, 1.7); pl.position.set(0, 11.5, 13.5); g.add(pl);
+    const pl = new THREE.PointLight("#ffd08a", 300, 120, 1.7); pl.position.set(0, 11.5, 13.5); streetLamp(g, pl);
     return g;
   }
 
@@ -1373,6 +1382,7 @@ export function initBars(ctx) {
     foot.anim += dt;
     const t = foot.anim;
     pulseMarkers(dt);
+    moveLamp();
     crowd.update(dt);
     skate.update(dt);
     errands.update(dt, t, foot);

@@ -128,14 +128,8 @@
       this.musicGain.gain.value = 0.5;
       this.musicGain.connect(this.mix.radioFilter);
 
-      // motore: due oscillatori + filtro passa-basso
-      const eg = ctx.createGain(); eg.gain.value = 0; eg.connect(this.mix.drive);
-      const ef = ctx.createBiquadFilter(); ef.type = "lowpass"; ef.frequency.value = 380; ef.Q.value = 1.2; ef.connect(eg);
-      const o1 = ctx.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 48; o1.connect(ef);
-      const o2 = ctx.createOscillator(); o2.type = "square"; o2.frequency.value = 24;
-      const g2 = ctx.createGain(); g2.gain.value = 0.55; o2.connect(g2); g2.connect(ef);
-      o1.start(); o2.start();
-      this.engine = { o1, o2, filter: ef, gain: eg };
+      // Motore: un quattro cilindri solo (js/motore.js).
+      this.engine = new window.GttEngine(ctx, this.mix.drive);
 
       // sgommate: rumore filtrato
       const sn = ctx.createBufferSource(); sn.buffer = buf; sn.loop = true;
@@ -176,22 +170,11 @@
     }
 
     // ---------- loop di gioco ----------
+    // speedFrac: 0..1 su una scala che arriva a 1,25 volte la velocità massima.
     engineUpdate(speedFrac, throttle, playing) {
       if (!this.ready) return;
-      const t = this.ctx.currentTime;
-      const e = this.engine;
-      // Cinque marce: il motore sale di giri e ricala a ogni cambiata.
-      const gears = [0, 0.16, 0.33, 0.52, 0.73, 1.3];
-      let gear = 0;
-      while (gear < 4 && speedFrac > gears[gear + 1]) gear++;
-      const rpm = Math.max(0, (speedFrac - gears[gear]) / (gears[gear + 1] - gears[gear]));
-      if(playing)this.mix.motor(speedFrac,throttle,gear,rpm);
-      const f = 46 + rpm * 74 + gear * 11 + (throttle ? 7 : 0);
-      e.o1.frequency.setTargetAtTime(f, t, 0.06);
-      e.o2.frequency.setTargetAtTime(f * 0.5, t, 0.06);
-      e.filter.frequency.setTargetAtTime(320 + speedFrac * 900 + (throttle ? 180 : 0), t, 0.08);
-      const target = playing ? 0.02 + speedFrac * 0.04 + (throttle ? 0.012 : 0) : 0;
-      e.gain.gain.setTargetAtTime(target, t, 0.06);
+      if (playing) this.mix.motor(speedFrac, throttle);
+      this.engine.update(speedFrac * 1.25, !!throttle, !!playing, { kind: this.mix.drivenEngine || "taxi", damage: this.mix.damage || 0 });
     }
 
     // Campanello dei passaggi a livello: due rintocchi.
