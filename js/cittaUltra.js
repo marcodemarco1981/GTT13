@@ -187,10 +187,11 @@ export function createCityDetails({scene,city,leaves,cypress,trunk,sway,blob,per
     }
     originals.clear();trunks.length=0;grass.count=0;group.visible=false;
   }
-  function bind(){
+  // "lite": solo chiome e tronchi, per Media e Alta.
+  function bind(lite=false){
     restore();group.visible=true;
     for(const mesh of city.children){
-      if(mesh.material===grassMat || mesh.material===lawn){
+      if(!lite && (mesh.material===grassMat || mesh.material===lawn)){
         originals.set(mesh,{geometry:mesh.geometry,material:mesh.material});
         mesh.material=turf;continue;
       }

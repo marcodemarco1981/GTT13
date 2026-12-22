@@ -39,7 +39,7 @@
     { id: "padel", name: "Segreto di padel", desc: "Porta il cliente misterioso al Tennis Città di Udine", stat: "padel", goal: 1, reward: 20 },
     { id: "padelWin", name: "Smash vincente", desc: "Batti il Dott. Pittini a padel", stat: "padelWin", goal: 1, reward: 15 },
     { id: "venue5", name: "Giro dei locali", desc: "Porta clienti in 5 locali diversi di Udine", stat: "venue", goal: 5, reward: 8 },
-    { id: "venueAll", name: "Re dei locali", desc: "Porta clienti in tutti i locali di Udine", stat: "venue", goal: 11, reward: 20 },
+    { id: "venueAll", name: "Re dei locali", desc: "Porta clienti in tutti i locali di Udine", stat: "venue", goal: 13, reward: 20 },
     { id: "ricco", name: "Re del Ledra", desc: "Incassa 500 € in totale", stat: "earned", goal: 500, reward: 25 },
   ];
 

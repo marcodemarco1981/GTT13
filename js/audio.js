@@ -237,6 +237,7 @@
     // Passaggio del tergicristallo sul vetro bagnato.
     wiper() {
       if (!this.ready) return;
+      if(this.mix.effect("wiper",.22))return;
       const ctx = this.ctx, t = ctx.currentTime;
       const s = ctx.createBufferSource(); s.buffer = this.noiseBuffer;
       const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.6;
@@ -253,6 +254,7 @@
     thunder(strength = 1, delay = 0) {
       if (!this.ready) return;
       this.stopThunder();
+      if(this.mix.effect("thunder",.34*strength,null,"world",delay))return;
       const ctx = this.ctx, t = ctx.currentTime + delay, v = Math.max(0.2, Math.min(1.5, strength));
       const s = ctx.createBufferSource(); s.buffer = this.noiseBuffer; s.loop = true;
       const f = ctx.createBiquadFilter(); f.type = "lowpass";
@@ -311,6 +313,8 @@
 
     siren() { this._tone("square", 660, 660, 0.4, 0.05); this._tone("square", 880, 880, 0.4, 0.05, 0.42); }
     horn() {
+      if(window.TaxiGame?.run?.free?.ride==="bike"&&this.mix?.effect("bike-bell",.28))return;
+      if(this.mix?.effect("horn",.3))return;
       this._tone("square", 415, 415, 0.2, 0.13);
       this._tone("square", 523, 523, 0.2, 0.1);
       this._tone("sawtooth", 208, 208, 0.18, 0.05);
@@ -376,6 +380,10 @@
       this.mix?.talk(text,force,"passenger");
     }
     crash() {
+      if(this.mix?.effect("wreck",.38)){
+        this.mix.effect("glass",.16,null,"fx",.09);
+        return;
+      }
       this._noise(0.22, 0.16, "bandpass", 2600, 1.2);
       this._noise(0.34, 0.1, "highpass", 3800, 0.7, 0.05);
       this._tone("square", 140, 60, 0.18, 0.1);

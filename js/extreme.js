@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=33";
-import {dressCar} from "./cars3d.js?v=20";
+import {dressPerson,PERSON_K} from "./models3d.js?v=42";
+import {dressCar} from "./cars3d.js?v=22";
 import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -25,7 +25,9 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     }
   }
-  const hard=batch(root,cube,3800),plants=batch(root,new T.IcosahedronGeometry(.5,0),1850);
+  const hard=batch(root,cube,8200),plants=batch(root,new T.IcosahedronGeometry(.5,0),1850);
+  // Frutta del mercato: sfere lisce, con picciolo e foglia.
+  const fruit=batch(root,new T.SphereGeometry(.5,14,10),260,new T.MeshStandardMaterial({roughness:.42}));
   const lights=batch(root,new T.SphereGeometry(.5,7,5),700,new T.MeshBasicMaterial({toneMapped:false}));
   const iron=batch(root,new T.TorusGeometry(1.65,.072,5,28).rotateX(Math.PI/2),180,new T.MeshStandardMaterial({metalness:.69,roughness:.41}));
   const litter=batch(root,new T.CircleGeometry(.5,5).rotateX(-Math.PI/2),1800);
@@ -169,8 +171,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       }
       const mix=window.TaxiGame.audio.mix;
       if(mix&&u<2.4&&u>=(aid.siren||0)){
-        aid.siren=u+.48;
-        mix.tone(680,990,.44,.085/(1+Math.hypot(ax-x,az-z)/36),0,0,mix.buses.street);
+        aid.siren=u+4.4;
+        mix.siren("ambulance",{x:ax,y:az});
       }
     }
     const event=events.findIndex(l=>l&&Math.hypot(l.x-x,l.y-z)<210);
@@ -221,27 +223,28 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   const signs=document.createElement("canvas");signs.width=1024;signs.height=512;
   const ctx=signs.getContext("2d");
   const labels=batch(root,new T.PlaneGeometry(),32,new T.MeshStandardMaterial({roughness:.62}));
-  const shopNames=["PANIFICIO","LIBRERIA","CAFFÈ","OTTICA","FIORI","SARTORIA","GELATERIA","BOTTEGA"];
+  const shopNames=["PANIFICIO","LIBRERIA","CAFFÈ","OTTICA","FIORI","SARTORIA","GELATERIA","BOTTEGA",
+    "CALZATURE","PASTICCERIA","GIOIELLI","ENOTECA","PROFUMERIA","ABBIGLIAMENTO","CARTOLERIA","GASTRONOMIA"];
   const shopCanvas=document.createElement("canvas");
-  shopCanvas.width=512;shopCanvas.height=1024;
+  shopCanvas.width=512;shopCanvas.height=2048;
   const ink=shopCanvas.getContext("2d");
   shopNames.forEach((name,i)=>{
     const y=i*128;
-    ink.fillStyle=["#48342d","#203945","#782f26","#204536"][i%4];
+    ink.fillStyle=["#48342d","#203945","#782f26","#204536","#5b2745","#8a5a1e","#2b2b30"][i%7];
     ink.fillRect(0,y,512,128);ink.strokeStyle="#c6a674";ink.lineWidth=3;
     ink.strokeRect(11,y+10,490,108);ink.fillStyle="#fff1d2";
     ink.font="bold 65px Georgia";ink.textAlign="center";ink.fillText(name,256,y+86,453);
   });
   const lettering=new T.CanvasTexture(shopCanvas);lettering.colorSpace=T.SRGBColorSpace;lettering.anisotropy=4;
-  const signs3d=batch(root,new T.PlaneGeometry(),52,new T.MeshStandardMaterial({
+  const signs3d=batch(root,new T.PlaneGeometry(),84,new T.MeshStandardMaterial({
     map:lettering,emissiveMap:lettering,emissive:0xffffff,roughness:.48}));
   signs3d.name="Insegne delle botteghe";
   signs3d.material.userData.shopAtlas=true;
-  const rows=new T.InstancedBufferAttribute(new Float32Array(52),1);
+  const rows=new T.InstancedBufferAttribute(new Float32Array(84),1);
   signs3d.geometry.setAttribute("shopRow",rows);
   signs3d.material.onBeforeCompile=s=>{
     s.vertexShader="attribute float shopRow;\n"+s.vertexShader.replace("#include <uv_vertex>",`#include <uv_vertex>
-      vMapUv.y=1.-(shopRow+.02+.96*(1.-uv.y))/8.;
+      vMapUv.y=1.-(shopRow+.02+.96*(1.-uv.y))/16.;
       vEmissiveMapUv=vMapUv;`);
   };
   const atlas=new T.CanvasTexture(signs);atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
@@ -252,7 +255,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   };
   const counter=batch(interior,cube,240);
   const bottles=batch(interior,new T.CylinderGeometry(.41,.44,1,10),160,new T.MeshStandardMaterial({metalness:.18,roughness:.21}));
-  for(let i=0;i<3;i++){
+  // Le mensole aggiuntive non servono più: le bottiglie sono quelle di js/arredi3d.js.
+  for(let i=0;i<0;i++){
     put(counter,0x513121,0,9+i*4,-16,26,.36,2);
     put(counter,0xffcf80,0,8.75+i*4,-15.08,25,.1,.13);
     for(let j=0;j<17;j++){
@@ -264,17 +268,18 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   }
   sync(counter,bottles);
   let t=0,lastX=Infinity,lastZ=Infinity,lastSeason,lastNight,nearest;
+  let rebuilds=0;
   function rebuild(x,z,season,night){
     lastX=x;lastZ=z;lastSeason=season;lastNight=night;
     signs3d.count=0;rows.needsUpdate=true;
     signs3d.material.emissiveIntensity=night?.84:.08;
-    hard.count=plants.count=lights.count=iron.count=litter.count=labels.count=0;
+    hard.count=plants.count=fruit.count=lights.count=iron.count=litter.count=labels.count=0;
     cones.count=holes.count=roadworks.count=0;
     const fronts=stores.filter(a=>Math.abs(a.x-x)<205&&Math.abs(a.z-z)<205);
     const dist=a=>(a.x-x)**2+(a.z-z)**2;
     fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts.find(a=>!a.alley);
     ctx.fillStyle="#ede4cd";ctx.fillRect(0,0,1024,512);
-    for(const a of fronts.slice(0,mobile?8:52)){
+    for(const a of fronts.slice(0,mobile?12:84)){
       const yaw=a.yaw+(a.side<0?Math.PI:0),cs=Math.cos(yaw),sn=Math.sin(yaw);
       const part=(m,col,u,y,v,w,h,d)=>put(m,col,a.x+u*cs+v*sn,y,a.z-u*sn+v*cs,w,h,d,yaw);
       const w=a.sw,seed=Math.abs(a.seed);
@@ -294,7 +299,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         part(night?lights:hard,night?0xffce73:0xe6d4ad,0,9.54,2.6,1,1,1);
         continue;
       }
-      if(seed%4===1){
+      const closed=seed%11===1||night&&seed%4===1;
+      if(closed){
         for(let i=0;i<15;i++)part(hard,i%2?0x586165:0x727d7e,0,1.22+i*.39,.95,w-.28,.35,.17);
         part(hard,0x31383c,0,1.05,1.06,1.45,.24,.14);
       }else{
@@ -306,7 +312,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       }
       part(hard,0xa59a85,0,.7,1,w+.8,.37,1.1);
       // Scaffali arretrati nella cornice della vetrina.
-      if(seed%4!==1&&!night){
+      if(!closed&&!night){
         for(let j=0;j<2;j++){
           part(hard,0x71503d,0,2.1+j*1.8,.72,w*.89,.13,.43);
           for(let k=0;k<6;k++){
@@ -404,10 +410,27 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         put(hard,0x865333,px,2,pz,11,3.5,4.7);
         for(const s of [-1,1])put(hard,0x674832,px+5*s,4.7,pz,.28,9,.28);
         for(let i=-5;i<=5;i++)put(hard,i%2?0xffebcb:season===3?0x34604c:0xb14530,px+i*1.1,9,pz,1.11,.32,7,0,0,-.14);
-        for(let i=0;i<32;i++)put(plants,[0xeb9527,0xb73221,0x86a637][(i+j)%3],px-4+i%8*1.11,4.05,pz-1.6+Math.floor(i/8),.91,.84,.91);
+        // Quattro cassette per banco, ognuna con un solo tipo di frutta, inclinate verso il cliente.
+        const goods=[[0xe8871e,.92,.88],[0xb3271f,.9,.86],[0x86a637,.88,.9],[0xe9c02f,.8,1.12],[0x5d2a55,.74,.86],[0xd8542b,.94,.84]];
+        for(let c=0;c<4;c++){
+          const cx=px-3.95+c*2.64,[tint,w,h]=goods[(c+j*2)%goods.length];
+          put(hard,0xb98a54,cx,3.86,pz,2.5,.14,4);
+          for(const s of [-1,1]){
+            put(hard,0xc79a63,cx+s*1.22,4.12,pz,.1,.62,4);
+            put(hard,0xc79a63,cx,4.12,pz+s*1.97,2.5,.62,.1);
+          }
+          for(let i=0;i<12;i++){
+            const u=i%3,v=Math.floor(i/3),k=.94+((i*7+c*5+j)%5)*.03;
+            put(fruit,tint,cx-.76+u*.76+(v%2?.08:-.06),4.36+((i*5+c)%3)*.05,pz-1.38+v*.92,w*k,h*k,w*k,i*1.7);
+            if(tint!==0xe9c02f)put(hard,0x4a5a2a,cx-.76+u*.76+(v%2?.08:-.06),4.36+h*k*.5,pz-1.38+v*.92,.06,.16,.06,i,.3);
+          }
+          put(hard,0xf4efdf,cx,4.55,pz+2.05,1.1,.55,.06);
+          put(hard,0x2a2a2a,cx,4.58,pz+2.09,.7,.09,.04);
+        }
       }
     }
-    sync(hard,plants,lights,iron,litter,labels,signs3d,holes,cones,roadworks);
+    sync(hard,plants,fruit,lights,iron,litter,labels,signs3d,holes,cones,roadworks);
+    rebuilds++;
   }
   const fall=new T.ShaderMaterial({
     uniforms:{clock:{value:0},origin:{value:new T.Vector3()},tint:{value:new T.Color()},radius:{value:1}},
@@ -473,7 +496,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     sync(spray,wardrobe);
   }
   let dashboard;
-  return {frame,hide(){root.visible=interior.visible=false;lastX=Infinity;ruts.length=0;},
+  return {loose:[cones,roadworks],get rebuilds(){return rebuilds;},frame,hide(){root.visible=interior.visible=false;lastX=Infinity;ruts.length=0;},
     cabin(renderer,p,night,rain){dashboard??=makeCockpit();dashboard(renderer,p,night,rain);}};
 }
 

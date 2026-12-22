@@ -2,6 +2,7 @@
 
 Fonti OpenGameArt, pubblicate con [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 Le tracce musicali in `audio/` sono separate da questa raccolta.
+Le registrazioni aggiuntive hanno [crediti e licenze per file](registrazioni/CREDITI.md).
 
 | File locali | Autore e fonte |
 |---|---|

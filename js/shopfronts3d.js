@@ -321,6 +321,7 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
   {
     const roads = (window.MAPDATA ? window.MAPDATA.roads : []);
     VENUES.forEach((v, vi) => {
+      if (v.at) { cands.push({ at: { x: v.at[0], y: v.at[1] }, w: 18, venue: vi, h: 1000 + vi * 77, d: 0, fixed: true }); return; }
       const pieces = roads.filter(r => r[0] === v.street);
       if (!pieces.length) return;
       // il tratto più vicino al centro (o, col civico, vicino all'inizio della via)
@@ -356,7 +357,7 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     if (!F || F.len < 16) return;
     const gx = F.g.position.x, gz = F.g.position.z;
     if (placed.some(q => Math.hypot(q.x - gx, q.y - gz) < 24)) return;
-    const rd = M.nearestRoad(gx, gz); if (!rd || rd.dist > c.w / 2 + 16) return;
+    const rd = M.nearestRoad(gx, gz); if (!rd || !c.fixed && rd.dist > c.w / 2 + 16) return;
     const W = Math.max(15, Math.min(F.len - 3, v.kind === "tabacchi" ? 22 : v.kind === "ristorante" ? 34 : 26));
     F.g.userData.kind = v.kind;
     BUILDERS[v.kind](F.g, W, R, v.name, c.venue);

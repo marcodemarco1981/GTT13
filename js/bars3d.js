@@ -1,17 +1,19 @@
 // ============================================================
 // LOCALI DI UDINE & MODALITÀ A PIEDI (vista 3D)
 // Osteria Senza Nome (Via Trento), Bar Torriani (Via dei Torriani),
-// Love Street Food (Piazza Primo Maggio): esterni dedicati, interni 3D,
+// Dai Croati (Piazza Primo Maggio): esterni dedicati, interni 3D,
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=10";
-import { dressPerson, PERSON_K } from "./models3d.js?v=33";
-import { initCrowd } from "./crowd3d.js?v=11";
-import { initStation } from "./station3d.js?v=1";
+import { entrances,room } from "./interni.js?v=19";
+import { dressPerson, PERSON_K } from "./models3d.js?v=42";
+import { createDecor } from "./arredi3d.js?v=1";
+import { initCrowd } from "./crowd3d.js?v=61";
+import { initStation } from "./station3d.js?v=2";
+import { initSkate } from "./skate3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
-import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=1";
+import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=3";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -132,7 +134,7 @@ export function initBars(ctx) {
       const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 1.5, 8), gm);
       gl.position.set(0.9, -4.7, 0.2); arms[0].rotation.z = 0.95; arms[0].add(gl);
     }
-    g.userData = { legs, arms, canSit:!!opts.canSit };
+    g.userData = { legs, arms, canSit:!!opts.canSit, full:opts.full, hip:opts.hip||null, rider:!!opts.rider };
     dressPerson(g, opts.model ?? figureCount++, opts.skinTone);
     return g;
   }
@@ -175,18 +177,20 @@ export function initBars(ctx) {
       ],
     },
     {
-      id: "love", name: "Love Street Food", short: "Love",
-      x: 9795, y: 5809, ry: Math.atan2(16, -19), hw: 12.6, hd: 9, color: "#4fd67a",
-      street: "Piazza Primo Maggio", tag: "Chiosco verde · panini, porchetta e fritti",
-      intro: "«Oh, finalmente! Porchetta calda appena affettata.»",
-      cheers: "Sù, beviamoci su: una birretta ghiacciata ci sta tutta.",
-      sober: "Bibita fresca e si torna in strada.",
-      friends: ["Giulia", "Ricky", "Sara"],
-      wall: "#4d7d61", accent: "#1f6b46",
+      // "id" resta "love" (nome precedente) per non perdere visite e ordinazioni già salvate.
+      id: "love", name: "Dai Croati", short: "Dai Croati",
+      x: 9795, y: 5809, ry: Math.atan2(16, -19), hw: 12.6, hd: 9, color: "#ff5a4a",
+      street: "Piazza Primo Maggio", tag: "Chiosco · cevapcici alla griglia, Jelen e slivovica",
+      intro: "«Dobar dan! Cevapcici appena tolti dalla griglia.»",
+      cheers: "Živjeli! Piano con la slivovica, che scalda.",
+      sober: "Cevapcici, cipolla e ajvar: poi si torna in strada.",
+      friends: ["Ivana", "Goran", "Sara"],
+      wall: "#b9a184", accent: "#a3222c",
       menu: [
-        { id: "panino", label: "Panino con porchetta", desc: "Pane croccante, porchetta e salsa verde.", price: 7, alc: 0 },
+        { id: "cevapcici", label: "Cevapcici", desc: "Alla griglia, con lepinja, cipolla e ajvar.", price: 8, alc: 0 },
         { id: "patatine", label: "Patatine fritte", desc: "Croccanti, in cono di carta.", price: 4, alc: 0 },
-        { id: "birra", label: "Birretta ghiacciata", desc: "Bionda leggera, direttamente dal frigo.", price: 4, alc: 0.35 },
+        { id: "birra", label: "Birra Jelen", desc: "Bionda, ghiacciata.", price: 4, alc: 0.4 },
+        { id: "slivovica", label: "Slivovica", desc: "Grappa di prugne: un bicchierino basta.", price: 3, alc: 0.7 },
         { id: "bibita", label: "Bibita", desc: "Aranciata o cola, con ghiaccio.", price: 3, alc: 0 },
       ],
     },
@@ -284,7 +288,8 @@ export function initBars(ctx) {
     const street = v.street.replace("Piazzale Gio Batta Cella", "Piazzale Cella");
     const b = { id: "v-" + slug(v.name), name: v.name, short: v.name, venue: true, kind: v.kind, venueName: v.name, group: g,
       x: g.position.x - dx * (hd - 0.5), y: g.position.z - dz * (hd - 0.5), ry: g.rotation.y, hw: Math.max(8, W / 2), hd,
-      street: street + (v.num ? " " + v.num : ""), ...t };
+      street: street + (v.num ? " " + v.num : ""), ...t, menu: v.menu || [...t.menu, ...(v.extra || [])] };
+    for (const k of ["tag", "intro", "sober"]) if (v[k]) b[k] = v[k];
     b.door = { x: b.x + dx * (hd + 4), y: b.y + dz * (hd + 4) }; b.doorR = 13;
     BARS.push(b);
     footprints.push({ x: b.x, y: b.y, ry: b.ry, hw: b.hw + 2.2, hd: b.hd + 2.2 });
@@ -419,16 +424,16 @@ export function initBars(ctx) {
     return g;
   }
 
-  // ---- Love Street Food · Piazza Primo Maggio ----
+  // ---- Dai Croati · Piazza Primo Maggio ----
   function buildLove(bar) {
-    const g = barGroup(bar);
-    box(g, BM.greenDark, 0, 1.1, 0, 25, 2.2, 17);
-    box(g, BM.green, 0, 8.8, 0, 23.4, 13.2, 15.4);
+    const g = barGroup(bar), red = mat("#b3262e", { roughness: 0.62 }), blue = mat("#1f3f7a");
+    box(g, blue, 0, 1.1, 0, 25, 2.2, 17);
+    box(g, red, 0, 8.8, 0, 23.4, 13.2, 15.4);
     box(g, BM.cream, 0, 15.5, 0, 25.6, 1.4, 17.6);
-    box(g, BM.greenDark, 0, 16.6, 0, 24.2, 0.9, 16.2);
+    box(g, blue, 0, 16.6, 0, 24.2, 0.9, 16.2);
     // Pensilina a righe e pali di sostegno.
-    const can = box(g, BM.greenDark, 0, 14.4, 10.4, 25.2, 0.5, 6.6); can.rotation.x = 0.2;
-    for (let i = -2; i <= 2; i++) { const s = box(g, i % 2 ? BM.cloth : BM.green, i * 4.9, 14.48, 10.44, 2.5, 0.56, 6.64); s.rotation.x = 0.2; }
+    const can = box(g, blue, 0, 14.4, 10.4, 25.2, 0.5, 6.6); can.rotation.x = 0.2;
+    for (let i = -2; i <= 2; i++) { const s = box(g, i % 2 ? BM.cloth : red, i * 4.9, 14.48, 10.44, 2.5, 0.56, 6.64); s.rotation.x = 0.2; }
     for (const sx of [-1, 1]) box(g, BM.metal, sx * 11.6, 7.6, 13.0, 0.55, 14, 0.55);
     // Botola di servizio calda e bancone.
     box(g, BM.dark, 0, 9.7, 7.76, 15.4, 5.8, 0.3);
@@ -438,22 +443,22 @@ export function initBars(ctx) {
     // Teiera/piastra e panini in vetrina.
     box(g, BM.steel, -4.4, 8.2, 8.05, 3.6, 2.2, 1.6);
     for (let i = 0; i < 3; i++) { const roll = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), mat("#d9a154")); roll.scale.set(1.4, 0.8, 1); roll.position.set(1.6 + i * 2.1, 7.9, 8.05); g.add(roll); }
-    // Grande insegna sul tetto con cuore.
+    // Grande insegna sul tetto.
     for (const sx of [-1, 1]) box(g, BM.woodDark, sx * 8.6, 18.0, 8.2, 0.7, 3.2, 0.7);
     box(g, BM.woodDark, 0, 20.4, 8.35, 22.6, 5.2, 0.7);
-    addSign(g, ["♥ LOVE", "STREET FOOD"], 21.6, 4.7, 0, 20.4, 8.76, { bg: "#1f6b46", color: ["#ff6b6b", "#fff3d0"], border: "#f4d27a", w: 1024, h: 224, font: "Arial, sans-serif", weight: "900", scale: 0.95 });
-    // Insegna laterale luminosa a cuore.
-    addSign(g, ["♥", "LOVE"], 5.2, 5.6, 11.85, 11.8, 0.4, { bg: "#123826", color: ["#ff5a5a", "#ffe9b0"], border: "#f4d27a", w: 256, h: 276, rotY: Math.PI / 2, scale: 0.9 });
-    addSign(g, ["♥", "LOVE"], 5.2, 5.6, -11.85, 11.8, 0.4, { bg: "#123826", color: ["#ff5a5a", "#ffe9b0"], border: "#f4d27a", w: 256, h: 276, rotY: -Math.PI / 2, scale: 0.9 });
+    addSign(g, ["DAI CROATI"], 21.6, 4.7, 0, 20.4, 8.76, { bg: "#1f3f7a", color: "#ffffff", border: "#e8e0cf", w: 1024, h: 224, font: "Arial, sans-serif", weight: "900", scale: 0.9 });
+    // Fascia a scacchi bianchi e rossi sotto l'insegna.
+    for (let i = 0; i < 22; i++) for (const r of [0, 1]) box(g, (i + r) % 2 ? red : BM.white, (i - 10.5) * 1.03, 16.95 + r * 0.9, 8.6, 1.03, 0.9, 0.3);
+    for (const sd of [-1, 1]) addSign(g, ["DAI", "CROATI"], 5.6, 5.6, sd * 11.85, 11.8, 0.4, { bg: "#a3222c", color: "#ffffff", border: "#e8e0cf", w: 256, h: 256, rotY: sd * Math.PI / 2, font: "Arial, sans-serif", scale: 0.9 });
     // Menù su lavagnetta e sgabelli alti.
     box(g, BM.woodDark, -8.4, 9.2, 11.6, 3.4, 4.2, 0.4);
-    addSign(g, ["PANINO", "PORCHETTA", "€ 7"], 3.0, 3.8, -8.4, 9.2, 11.84, { transparent: true, color: "#f7ecd2", w: 192, h: 244, scale: 0.72, font: "Arial, sans-serif" });
+    addSign(g, ["CEVAPCICI", "JELEN", "SLIVOVICA"], 3.0, 3.8, -8.4, 9.2, 11.84, { transparent: true, color: "#f7ecd2", w: 192, h: 244, scale: 0.72, font: "Arial, sans-serif" });
     for (const sx of [-4.6, 4.4]) {
       const seat = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.7, 14), BM.wood); seat.position.set(sx, 6.3, 11.4); seat.castShadow = true; g.add(seat);
       box(g, BM.metal, sx, 3.1, 11.4, 0.55, 6.2, 0.55);
       box(g, BM.metal, sx, 0.3, 11.4, 3.2, 0.4, 3.2);
     }
-    // Fioriere verdi ai lati.
+    // Fioriere ai lati.
     for (const sx of [-1, 1]) {
       box(g, BM.woodDark, sx * 11.8, 2.6, 11.4, 3.0, 3.6, 3.8);
       for (let k = 0; k < 3; k++) { const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7 - k * 0.15, 0), mat(k % 2 ? "#4f8a4f" : "#3f7946")); bush.position.set(sx * 11.8 + (k - 1) * 0.8, 5.4 + k * 1.0, 11.4 + (k - 1) * 0.5); g.add(bush); }
@@ -484,6 +489,7 @@ export function initBars(ctx) {
   }, 5, 4);
   const bottleGeo = new THREE.CylinderGeometry(0.55, 0.68, 2.7, 8);
   const bottleNeckGeo = new THREE.CylinderGeometry(0.22, 0.32, 1.1, 8);
+  let decor;
   const drinkGlassGeo = new THREE.CylinderGeometry(0.62, 0.42, 1.5, 10);
   const bottleMats = ["#2f5a33", "#7a2c2c", "#c9a04a", "#3c6f8f", "#8a4b2a", "#4c7f4a"].map(c => mat(c, { roughness: 0.25, metalness: 0.15 }));
   const servingMats = new Map();
@@ -495,8 +501,11 @@ export function initBars(ctx) {
   function buildInterior(bar) {
     if (bar.venue) { const vs = venueStyle(bar.name, bar.kind); bar.wall = vs.wall || bar.wall; bar.accent = vs.accent || bar.accent; }
     const g = new THREE.Group(); g.name = "Interno · " + bar.name;
-    const wood = BM.wood, dark = BM.woodDark, cream = BM.cream;
-    const accent = mat(bar.accent, { roughness: 0.8 });
+    decor ??= createDecor({ THREE, mat, box, createPersonFigure });
+    const wood = BM.wood, dark = BM.woodDark, cream = BM.cream, shelves = decor.shelf();
+    // Il colore del locale resta, ma smorzato: su tutto il banco sarebbe un muro di tinta pura.
+    const accent = mat("#" + new THREE.Color(bar.accent).lerp(new THREE.Color("#4a3324"), 0.42).getHexString(), { roughness: 0.62 });
+    const boards = mat("#ffffff", { map: decor.panels, roughness: 0.6 });
     const wall = mat(bar.wall, { roughness: 0.92 });
 
     // ---- guscio della sala ----
@@ -508,10 +517,10 @@ export function initBars(ctx) {
     box(g, mat("#241812", { roughness: 0.95 }), 0, 32.5, 2, 64, 1.0, 50);
     box(g, mat("#1c130e", { roughness: 0.95 }), 0, 16, 27.7, 64, 32, 1.0);
     for (const sx of [-1, 1]) {
-      box(g, dark, sx * 30.55, 4.2, 2, 0.5, 8.4, 48);
+      box(g, boards, sx * 30.55, 4.2, 2, 0.5, 8.4, 48);
       box(g, wood, sx * 30.5, 8.8, 2, 0.6, 0.6, 48);
     }
-    box(g, dark, 0, 4.2, -18.55, 62, 8.4, 0.5);
+    box(g, boards, 0, 4.2, -18.55, 62, 8.4, 0.5);
     box(g, wood, 0, 8.8, -18.5, 62, 0.6, 0.6);
     box(g, cream, 0, 30.7, -18.5, 64, 1.3, 0.7);
     for (const sx of [-1, 1]) box(g, cream, sx * 30.5, 30.7, 2, 0.7, 1.3, 50);
@@ -529,9 +538,7 @@ export function initBars(ctx) {
       for (const x of [-22, -11, 0, 11, 22]) box(g, dark, x, y - 2.5, -17.2, 0.7, 5.0, 2.2);
     }
     function bottle(x, y, z, ci, s = 1) {
-      const m = bottleMats[((ci % bottleMats.length) + bottleMats.length) % bottleMats.length];
-      const b = new THREE.Mesh(bottleGeo, m); b.position.set(x, y + 1.35 * s, z); b.scale.setScalar(s); g.add(b);
-      const n = new THREE.Mesh(bottleNeckGeo, m); n.position.set(x, y + 3.2 * s, z); n.scale.setScalar(s); g.add(n);
+      shelves.add(x, y, z, ci * 5 + Math.round(Math.abs(x) * 3), s);
     }
     const rows = [{ y: 11.45, z: -16.3 }, { y: 16.75, z: -16.85 }, { y: 22.15, z: -16.85 }];
     rows.forEach((row, r) => {
@@ -542,16 +549,18 @@ export function initBars(ctx) {
       }
     });
     // insegna luminosa sopra il retrobanco
-    const signText = bar.id === "love" ? ["♥ LOVE", "STREET FOOD"] : [bar.name.toUpperCase()];
+    const signText = [bar.name.toUpperCase()];
     addSign(g, signText, 36, 5.2, 0, 27.6, -17.93, {
-      bg: bar.accent, color: bar.id === "love" ? ["#ff6b6b", "#fff3d0"] : "#f8e7c2", border: "#e0b25e",
+      bg: bar.accent, color: "#f8e7c2", border: "#e0b25e",
       w: 1024, h: 180, font: bar.id === "love" ? "Arial, sans-serif" : "Georgia, serif", scale: 0.9,
     });
 
     // ---- bancone ----
     box(g, wood, 0, 5.1, -1.8, 38, 10.2, 4.4);
-    box(g, accent, 0, 5.1, 0.5, 38.2, 8.8, 0.34);
-    for (let i = -4; i <= 4; i++) box(g, dark, i * 4.2, 5.1, 0.74, 0.42, 9.2, 0.3);
+    // Fronte del banco: specchiature in legno con riquadri nel colore del locale, zoccolo e cornice.
+    box(g, boards, 0, 5.1, 0.5, 38.2, 9.6, 0.34);
+    for (let i = -4; i <= 4; i++) { box(g, dark, i * 4.2 + 2.1, 5.4, 0.72, 0.36, 9, 0.24); if (i < 4 || true) { box(g, accent, i * 4.2, 5.7, 0.72, 2.9, 5.6, 0.12); box(g, wood, i * 4.2, 8.65, 0.76, 3.3, 0.22, 0.16); box(g, wood, i * 4.2, 2.75, 0.76, 3.3, 0.22, 0.16); } }
+    box(g, dark, 0, 0.7, 0.8, 38.4, 1.4, 0.5); box(g, wood, 0, 9.95, 0.9, 39, 0.5, 0.7);
     const topMat = bar.id === "love" ? mat("#d8d2c4", { roughness: 0.4 }) : mat("#3b2416", { roughness: 0.35, metalness: 0.05 });
     box(g, topMat, 0, 10.65, -1.7, 40, 0.95, 5.7);
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 38, 10), BM.gold);
@@ -575,9 +584,9 @@ export function initBars(ctx) {
     const tTop = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.45, 20), wood); tTop.position.set(6.4, 8.9, 4.4); g.add(tTop);
     box(g, BM.metal, 6.4, 4.4, 4.4, 0.6, 8.8, 0.6);
     const tBase = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.1, 0.4, 16), BM.metal); tBase.position.set(6.4, 0.2, 4.4); g.add(tBase);
-    const tBottle = new THREE.Mesh(bottleGeo, bottleMats[0]); tBottle.scale.setScalar(0.7); tBottle.position.set(6.4, 10.15, 4.4); g.add(tBottle);
+    shelves.add(6.4, 9.12, 4.4, 0, 0.62);
     for (const [ox, oz, col] of [[-1.4, 0.6, "#ff8a2a"], [1.2, -0.8, "#e9e2cf"], [1.2, 0.9, "#ff8a2a"]]) {
-      const gl = new THREE.Mesh(drinkGlassGeo, servingMat(col)); gl.scale.setScalar(0.72); gl.position.set(6.4 + ox, 10.6, 4.4 + oz); g.add(gl);
+      const gl = decor.glass(col); gl.scale.setScalar(0.72); gl.position.set(6.4 + ox, 9.13, 4.4 + oz); g.add(gl);
     }
     const friendDefs = [
       { x: 2.4, z: 5.6, jacket: "#3f6f8f", hair: "#4a3120", skin: "#e2b595", glass: "#c98a3a" },
@@ -597,14 +606,14 @@ export function initBars(ctx) {
 
     // ---- dettagli al banco per ogni locale ----
     function counterGlass(x, z, col) {
-      const m = new THREE.Mesh(drinkGlassGeo, servingMat(col)); m.position.set(x, 11.87, z); g.add(m); return m;
+      const m = decor.glass(col); m.position.set(x, 11.13, z); g.add(m); return m;
     }
     if (bar.id === "osteria" || bar.id === "stronza") {
       bottle(-12.2, 11.125, -2.0, 1, 0.85); bottle(-10.4, 11.125, -2.2, 0, 0.85);
       counterGlass(-8.9, -1.6, "#7a1f2b"); counterGlass(-8.1, -2.4, "#e9e2cf");
       box(g, BM.wood, 9.4, 11.2, -1.6, 6.6, 0.35, 2.8);
-      const ham = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.75, 5.2, 12), mat("#a24a3c", { roughness: 0.6 }));
-      ham.rotation.z = Math.PI / 2; ham.rotation.y = 0.35; ham.position.set(9.4, 12.65, -1.6); g.add(ham);
+      const ham = new THREE.Mesh(new THREE.LatheGeometry([[0,-2.6],[.35,-2.55],[.42,-1.7],[.95,-.7],[1.2,.5],[1.05,1.5],[.6,2.2],[0,2.35]].map(([r,y])=>new THREE.Vector2(r,y)), 18), mat("#b5674f", { roughness: 0.45 }));
+      ham.rotation.z = Math.PI / 2; ham.rotation.y = 0.35; ham.scale.setScalar(0.8); ham.position.set(9.4, 12.65, -1.6); g.add(ham);
       box(g, dark, 7.2, 11.9, -1.6, 0.5, 1.6, 0.5); box(g, dark, 11.6, 11.9, -1.6, 0.5, 1.6, 0.5);
     } else if (bar.id === "torriani") {
       box(g, BM.steel, -10.4, 13.4, -2.0, 5.2, 4.6, 3.0);
@@ -619,26 +628,36 @@ export function initBars(ctx) {
       box(g, BM.steel, -10.4, 12.7, -2.0, 5.4, 3.2, 3.2);
       box(g, dark, -10.4, 14.4, -2.0, 5.0, 0.5, 2.8);
       const basket = box(g, mat("#c9a25a", { metalness: 0.5, roughness: 0.4 }), -10.4, 14.1, -0.3, 2.6, 1.4, 0.8); basket.rotation.x = 0.35;
-      for (let i = 0; i < 3; i++) {
+      // Panini; dai Croati piatti di cevapcici: lepinja, rotolini di carne, cipolla e ajvar.
+      const meat = mat("#6b3420", { roughness: 0.8 }), bread = mat("#e0b26e");
+      if (bar.id !== "love") for (let i = 0; i < 3; i++) {
         const bun = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 8), mat("#d99a54")); bun.scale.set(1.25, 0.62, 1.25); bun.position.set(6.6 + i * 1.9, 11.78, -1.9); g.add(bun);
         box(g, mat("#7a3d22"), 6.6 + i * 1.9, 11.38, -1.9, 1.8, 0.35, 1.8);
+      } else for (const x of [6.4, 9.6]) {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.2, 0.18, 20), BM.white); plate.position.set(x, 11.22, -1.8); g.add(plate);
+        const flat = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.24, 18), bread); flat.position.set(x - 0.1, 11.42, -1.95); g.add(flat);
+        for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.85, 4, 8), meat); c.rotation.x = Math.PI / 2; c.position.set(x - 0.72 + i * 0.36, 11.7, -1.75); g.add(c); }
+        const ajvar = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 6), mat("#c8401e")); ajvar.scale.y = 0.55; ajvar.position.set(x + 1.0, 11.38, -1.2); g.add(ajvar);
+        const onion = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), mat("#f3eee2")); onion.scale.y = 0.5; onion.position.set(x - 0.6, 11.38, -0.85); g.add(onion);
       }
       for (const [x, col] of [[12.0, "#d33a2a"], [12.8, "#e8b93a"]]) { const sq = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 2.2, 8), mat(col)); sq.position.set(x, 12.25, -1.8); g.add(sq); }
     }
     // ---- quadri e insegne alle pareti ----
-    const wallArt = bar.venue ? [[bar.name.toUpperCase()], [bar.street.split(" ").slice(0, 3).join(" ").toUpperCase()]] : bar.id === "osteria" || bar.id === "stronza" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["♥"], ["STREET", "FOOD"]];
+    const wallArt = bar.venue ? [[bar.name.toUpperCase()], [bar.street.split(" ").slice(0, 3).join(" ").toUpperCase()]] : bar.id === "osteria" || bar.id === "stronza" ? [["VINI", "DEL", "FRIULI"], ["BON", "VIN"]] : bar.id === "torriani" ? [["CAFFÈ", "E AMICI"], ["UDINE", "SPRITZ"]] : [["ŽIVJELI!"], ["CEVAPCICI", "JELEN", "SLIVOVICA"]];
     addSign(g, wallArt[0], 9, 7, -30.35, 19.5, 3, { rotY: Math.PI / 2, bg: "#2a1a12", border: "#c79a4e", color: "#f1ddb8", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
-    addSign(g, wallArt[1], 9, 7, 30.35, 19.5, 3, { rotY: -Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: bar.id === "love" ? "#ff8a8a" : "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.85 });
+    addSign(g, wallArt[1], 9, 7, 30.35, 19.5, 3, { rotY: -Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.85 });
     addSign(g, wallArt[1], 9, 7, -30.35, 19.5, 15, { rotY: Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
 
     const vdeco = bar.venue ? decorateVenue(g, bar, { THREE, box, mat, addSign, proceduralTexture, BM }) : null;
-    // ---- luci calde dell'interno ----
-    g.add(new THREE.HemisphereLight("#ffe8c8", "#3a2416", 1.35));
-    const key = new THREE.PointLight("#ffd29a", 300, 120, 1.5); key.position.set(-4, 25, 12); g.add(key);
-    const back = new THREE.PointLight("#ffb066", 170, 90, 1.55); back.position.set(4, 19, -10); g.add(back);
-    const tint = new THREE.PointLight(bar.color, 70, 60, 1.7); tint.position.set(20, 12, 10); g.add(tint);
+    shelves.build(g);
+    const furniture = decor.furnish(g, bar, vdeco ? vdeco.seats || [] : []);
+    // ---- luci dell'interno: calde ma non arancioni, così legni e colori si distinguono ----
+    g.add(new THREE.HemisphereLight("#fff1df", "#4a3626", 1.75));
+    const key = new THREE.PointLight("#ffe3bd", 330, 130, 1.45); key.position.set(-4, 25, 12); g.add(key);
+    const back = new THREE.PointLight("#ffcf98", 120, 90, 1.55); back.position.set(4, 19, -10); g.add(back);
+    const tint = new THREE.PointLight(bar.color, 34, 60, 1.7); tint.position.set(20, 12, 10); g.add(tint);
 
-    g.userData = { bar, friends, tender, toast: 0, served: 0, spin: vdeco ? vdeco.spin : [] };
+    g.userData = { furniture, bar, friends, tender, toast: 0, served: 0, spin: vdeco ? vdeco.spin : [] };
     return g;
   }
 
@@ -654,12 +673,13 @@ export function initBars(ctx) {
   const snackGeo=new THREE.BoxGeometry(1.48,.63,1.04);
   const stool=new THREE.Mesh(new THREE.CylinderGeometry(1.86,1.52,4.2,12),servingMat("#674431"));
   let guardUntil=0;
-  playerFig.visible = false; scene.add(playerFig); playerFig.scale.setScalar(PERSON_K);
+  ctx.rigid?.(playerFig, "dritto"); playerFig.visible = false; scene.add(playerFig); playerFig.scale.setScalar(PERSON_K);
   const footShadow = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 }));
   footShadow.rotation.x = -Math.PI / 2; footShadow.position.y = 0.28; footShadow.visible = false; scene.add(footShadow); footShadow.scale.setScalar(PERSON_K + 0.15);
   const FK = PERSON_K + 0.07; // la camera a piedi si avvicina in proporzione
 
   const foot = { on: false, inside: null, x: 0, y: 0, angle: 0, booze: 0, walked: 0, phase: 0, anim: 0, soberTold: false, uiT: 0 };
+  G.walker = foot; // le mappe mostrano il personaggio quando è a piedi
   const footKeys = { ShiftLeft: 1, ShiftRight: 1, KeyW: 1, ArrowUp: 1, KeyS: 1, ArrowDown: 1, KeyA: 1, ArrowLeft: 1, KeyD: 1, ArrowRight: 1 };
   const keys = Object.create(null);
   const visits=entrances(M),rooms=new Map();
@@ -721,6 +741,7 @@ export function initBars(ctx) {
     if(!rooms.has(v.type))rooms.set(v.type,room(v));
     const r=rooms.get(v.type);
     r.reset(v.name);
+    if (!calmMotion.matches) { veil.style.transition = "none"; veil.style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => veilTo(0, 450))); doorSound(true); }
     foot.inside={id:"room:"+v.type,name:v.name,room:r,door:{x:foot.x,y:foot.y},ry:0};
     barScene.add(r.group);playerFig.visible=false;hidePrompt();
     roomInfo();
@@ -866,10 +887,10 @@ export function initBars(ctx) {
     const inter = interiorCache.get(bar.id);
     if (inter) {
       inter.userData.toast = 2.8;
-      const colors = { vino: "#7a1f2b", grappa: "#e9e2cf", spritz: "#ff8a2a", birra: "#e0a53a", caffe: "#efe6da", bibita: "#ffb347" };
+      const colors = { vino: "#7a1f2b", grappa: "#e9e2cf", slivovica: "#efe0b0", spritz: "#ff8a2a", birra: "#e0a53a", caffe: "#efe6da", bibita: "#ffb347" };
       const col = colors[item.id] || "#d9a154";
       const food=!colors[item.id]&&!item.alc;
-      const gl = new THREE.Mesh(food?snackGeo:drinkGlassGeo, servingMat(col));
+      const gl = food ? new THREE.Mesh(snackGeo, servingMat(col)) : decor.glass(col);
       inter.userData.order={gl,food};
       T.audio.mix?.tone(1570,1260,.28,.05,.22,.52,T.audio.mix.buses.fx);
       const k = inter.userData.served++;
@@ -889,7 +910,10 @@ export function initBars(ctx) {
     const mix=T.audio.mix,ultra=["ultra","extreme"].includes(window.taxi3d?.quality);
     const dance=mix&&mix.bar===bar ? .5+.5*Math.cos((mix.time-mix.beat)*mix.bpm*Math.PI/30):0;
     playerFig.userData.guard=0;
-    playerFig.userData.sit=ultra?1:0;stool.visible=ultra;
+    foot.arrive = Math.max(0, (foot.arrive || 0) - dt);
+    ud.furniture?.frame(dt, t);
+    const seatK = foot.arrive > 0 ? 0 : 1;
+    playerFig.userData.sit=ultra&&seatK?1:0;stool.visible=ultra;
     playerFig.userData.cheer=toast*1.52;
     if(ud.order&&ultra){
       const {gl,food}=ud.order;
@@ -912,11 +936,21 @@ export function initBars(ctx) {
     });
     const tu = ud.tender.userData;
     tu.greet=ud.toast>1.6 ? .97+.42*Math.sin(ud.toast*17) : 0;
-    ud.tender.position.x = -1.5 + Math.sin(t * 0.7) * 1.2;
+    // Il barista: a ogni ordinazione va allo scaffale, prende la bottiglia e torna al banco.
+    const work = ud.toast > 0 ? 1 - ud.toast / 2.8 : 0, trip = work > 0 && work < 0.62 ? Math.sin(work / 0.62 * Math.PI) : 0;
+    ud.tender.position.x = -1.5 + Math.sin(t * 0.7) * 1.2 * (1 - trip) + trip * 4.5;
+    ud.tender.position.z = -8.6 - trip * 4.6;
+    const facing = -Math.PI / 2 + (work > 0 && work < 0.36 ? Math.PI : 0);
+    ud.tender.rotation.y += Math.atan2(Math.sin(facing - ud.tender.rotation.y), Math.cos(facing - ud.tender.rotation.y)) * Math.min(1, dt * 9);
     tu.arms.forEach((arm, k) => { arm.rotation.z = Math.sin(t * 1.4 + k * 2) * 0.08 + (k === 0 ? Math.max(0, Math.sin(t * 0.6)) * 0.35 : 0); });
     const tipsy = Math.min(1, foot.booze);
     playerFig.rotation.z = Math.sin(t * 1.9) * 0.055 * tipsy;
     playerFig.position.y = 0.1 + Math.sin(t * 1.3) * 0.06;
+    if (!playerFig.userData.canWalkIn) playerFig.userData.canWalkIn = true;
+    const k = foot.arrive > 0 ? 1 - foot.arrive / ARRIVE : 1, e = Math.min(1, k * 1.12), walk = e * e * (3 - 2 * e);
+    playerFig.position.x = -1.2 + (-4.8 + 1.2) * walk; playerFig.position.z = 21.5 + (9.4 - 21.5) * walk;
+    playerFig.rotation.y = Math.PI / 2 + (walk < 1 ? 0.28 * Math.sin(walk * Math.PI) : 0);
+    barUi.classList.toggle("arriving", foot.arrive > 0.55);
   }
 
   let promptKey = "";
@@ -934,6 +968,10 @@ export function initBars(ctx) {
     const person = errands.target(foot);
     if (person && !(dTaxi < 12)) return { type: "npc", npc: person };
     if (dTaxi < 24) return { type: "taxi" };
+    // Un passante tranquillo a portata di voce.
+    let ped = null, reach = 10;
+    for (const pd of G.peds) { const d = Math.hypot(pd.x - foot.x, pd.y - foot.y); if (d < reach && window.GttPassanti.calm(pd) && !pd.talkTo) { reach = d; ped = pd; } }
+    if (ped) return { type: "ped", ped };
     return null;
   }
   function updatePrompt() {
@@ -957,6 +995,8 @@ export function initBars(ctx) {
     } else if (target.type === "npc") {
       key = "npc:" + target.npc.name;
       html = '<span class="key-badge">E</span><span>Parla con <b>' + target.npc.name + "</b></span>";
+    } else if (target.type === "ped") {
+      key = "ped"; html = '<span class="key-badge">E</span><span>Saluta</span>';
     } else if (foot.booze > 0.06) {
       key = "taxi:no"; cls += " warn";
       html = '<span class="key-badge">E</span><span>Torna al taxi <em>· sei brillo: vedrai doppio</em></span>';
@@ -986,6 +1026,7 @@ export function initBars(ctx) {
   function startOnFoot() {
     if (G.onFoot || G.state !== "playing" || !G.run) return false;
     const p = G.player;
+    if (p.plunge) { showToast("Aspetta: ti stanno ripescando.", "bad"); return false; }
     if (Math.abs(p.speed || 0) > 16) { showToast("Ferma il taxi per scendere (E).", "bad"); return false; }
     if (p.onBridge && (p.lift || 0) > 2) { showToast("Non puoi scendere sul ponte: aspetta di essere a terra.", "bad"); return false; }
     const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
@@ -1039,6 +1080,37 @@ export function initBars(ctx) {
     return true;
   }
 
+  // ---------- ingresso e uscita animati ----------
+  // Avvicinamento alla porta, dissolvenza, camminata fino al banco con la camera che segue.
+  const veil = document.createElement("div"); veil.id = "door-veil"; document.getElementById("app").append(veil);
+  const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const veilTo = (v, ms) => { veil.style.transition = "opacity " + ms + "ms ease"; veil.style.opacity = v; };
+  let approach = null;
+  const doorSound = (open) => { if (!T.audio.mix?.effect(open ? "door-open" : "door-close", 0.24)) T.audio.thud?.(0.25); };
+  function approachBar(bar) {
+    if (!G.onFoot || foot.inside || G.state !== "playing" || approach) return false;
+    if (calmMotion.matches) return enterBar(bar);
+    // Punto sulla soglia: dalla porta un passo verso il locale.
+    const dx = Math.sin(bar.ry), dz = Math.cos(bar.ry), d = Math.min(5, Math.max(2, bar.hd - 1));
+    approach = { bar, t: 0, fx: foot.x, fy: foot.y, tx: bar.door.x - dx * d, ty: bar.door.y - dz * d, angle: Math.atan2(-dz, -dx) };
+    hidePrompt(); for (const k in keys) keys[k] = false;
+    return true;
+  }
+  function updateApproach(dt) {
+    const a = approach; if (!a) return false;
+    if (!G.onFoot || G.state === "menu") { approach = null; veilTo(0, 0); return false; }
+    if (G.state !== "playing") return true;
+    const T0 = Math.max(0.55, Math.min(1.5, Math.hypot(a.tx - a.fx, a.ty - a.fy) / 13));
+    a.t += dt;
+    const k = Math.min(1, a.t / T0), e = k * k * (3 - 2 * k);
+    const nx = a.fx + (a.tx - a.fx) * e, ny = a.fy + (a.ty - a.fy) * e;
+    const want = k < 0.7 ? Math.atan2(a.ty - a.fy, a.tx - a.fx) : a.angle, da = Math.atan2(Math.sin(want - foot.angle), Math.cos(want - foot.angle));
+    foot.angle += da * Math.min(1, dt * 7); foot.x = nx; foot.y = ny;
+    if (!a.opened && k > 0.5) { a.opened = true; doorSound(true); }
+    if (!a.dark && a.t > T0 - 0.28) { a.dark = true; veilTo(1, 260); }
+    if (a.t > T0 + 0.05) { approach = null; enterBar(a.bar); }
+    return true;
+  }
   function enterBar(bar) {
     if (!G.onFoot || foot.inside || G.state !== "playing") return false;
     foot.inside = bar;
@@ -1048,9 +1120,12 @@ export function initBars(ctx) {
     inter.add(playerFig); playerFig.scale.setScalar(1);
     inter.add(stool);stool.position.set(-4.8,2.1,9.4);
     playerFig.visible = true;
-    playerFig.position.set(-4.8, 0.1, 9.4);
+    playerFig.position.set(-1.2, 0.1, 21.5);
     playerFig.rotation.set(0, Math.PI / 2, 0);
     inter.userData.toast = 0; inter.userData.served = 0;
+    inter.userData.furniture?.light(window.taxi3d?.hour != null ? window.taxi3d.hour < 6 || window.taxi3d.hour >= 18 : !!G.nightTint);
+    foot.arrive = calmMotion.matches ? 0 : ARRIVE; veil.style.transition = "none"; veil.style.opacity = foot.arrive ? 1 : 0;
+    if (foot.arrive) { requestAnimationFrame(() => requestAnimationFrame(() => veilTo(0, 420))); setTimeout(() => foot.inside && doorSound(false), 350); }
     barSave.visited[bar.id] = true;
     writeBarSave();
     renderBarMenu(bar);
@@ -1062,8 +1137,11 @@ export function initBars(ctx) {
     return true;
   }
 
+  const ARRIVE = 1.9;
   function exitBar() {
     if (!foot.inside || G.state !== "playing") return false;
+    foot.arrive = 0;
+    if (!calmMotion.matches) { veil.style.transition = "none"; veil.style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => veilTo(0, 380))); doorSound(true); if (!foot.inside.room) foot.leave = 0.55; }
     if(exploring)exploreBar(false);
     const bar = foot.inside, inter = interiorCache.get(bar.id);
     if(bar.room){
@@ -1102,8 +1180,9 @@ export function initBars(ctx) {
     const target = currentTarget();
     if (!target) { showToast("Qui non c'è nulla: cerca una persona o un locale col segnalino luminoso.", "info"); return false; }
     if (target.type === "tab") { if (brawlOn) { showToast("Prima finisci la rissa!", "bad"); return false; } openTab(); return true; }
-    if (target.type === "bar") return enterBar(target.bar);
+    if (target.type === "bar") return approachBar(target.bar);
     if (target.type === "npc") return errands.talk(target.npc);
+    if (target.type === "ped") { window.GttPassanti.talk(G, target.ped, foot, (t, force) => T.say(t, force), showToast); playerFig.userData.greet = 1.3; setTimeout(() => { playerFig.userData.greet = 0; }, 800); return true; }
     return enterTaxi();
   }
 
@@ -1138,16 +1217,33 @@ export function initBars(ctx) {
   let punchReady = 0;
   function footPunch() {
     if (G.state !== "playing" || !G.onFoot || foot.inside || errands.dialogOpen() || foot.anim < punchReady) return false;
+    const s=G.run?.free;
+    if(s?.equipped>=5)return false; // con un'arma in mano F spara o lancia
+    if(s){
+      if(s.down||s.jump||s.stamina<9)return false;
+      s.stamina-=9;s.rest=.7;s.crouch=false;
+    }
     punchReady = foot.anim + 0.5;
     playerFig.userData.punch = 0.5;
     // Il colpo arriva a metà del gesto, come nell'animazione: si valuta chi c'è davanti in quel momento.
-    setTimeout(() => { if (G.state === "playing" && G.onFoot && !foot.inside) T.punch(foot.x, foot.y, foot.angle); }, 170);
+    foot.strike=.17;
     return true;
   }
 
   addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) return;
+    const s=G.run?.free;
+    if(s&&G.onFoot&&!foot.inside&&G.state==="playing"){
+      if(s.down)return;
+      if(!errands.dialogOpen()&&!G.modal&&!s.jump){
+        if(e.code==="KeyX"||e.code==="KeyY")s.crouch=false;
+        if(e.code==="KeyV")s.crouch=!s.crouch;
+        if(e.code==="Space"&&s.stamina>=18){
+          s.crouch=false;s.jump=.68;s.stamina-=18;s.rest=.85;
+        }
+      }
+    }
     if (e.code === "KeyE") {
       if (G.state !== "playing") return;
       e.preventDefault(); interactKey(); return;
@@ -1209,9 +1305,11 @@ export function initBars(ctx) {
     }
     if(foot.inside?.room)return foot.inside.room.camera(camera);
     if (foot.inside) {
-      camera.position.set(0.8 + Math.sin(t * 0.22) * 1.6, 18.4 + Math.sin(t * 0.35) * 0.35, 27.2 + Math.cos(t * 0.19) * 0.8);
-      camera.fov = 55; camera.updateProjectionMatrix();
-      camera.lookAt(-0.8 + Math.sin(t * 0.18) * 0.7, 11.2, -4.5);
+      // All'ingresso la camera parte dietro le spalle, bassa, e si alza fino all'inquadratura del banco.
+      const k = foot.arrive > 0 ? 1 - foot.arrive / ARRIVE : 1, e = k * k * (3 - 2 * k), mix = (a, b) => a + (b - a) * e;
+      camera.position.set(mix(-1.2, 0.8 + Math.sin(t * 0.22) * 1.6), mix(13.6, 19.2 + Math.sin(t * 0.35) * 0.35), mix(26.6, 27.2 + Math.cos(t * 0.19) * 0.4));
+      camera.fov = mix(66, 62); camera.updateProjectionMatrix();
+      camera.lookAt(mix(-1.5, -0.8 + Math.sin(t * 0.18) * 0.7), mix(10.4, 10.2), -4.5);
       return;
     }
     if (!foot.on) return;
@@ -1257,11 +1355,13 @@ export function initBars(ctx) {
     }
     footCamPos.lerp(footCamGoal, 1 - Math.exp(-9 * dt));
     camera.position.copy(footCamPos);
-    const hillLift = (window.Terrain ? Terrain.heightAt(foot.x, foot.y) : 0)+ctx.loggiaLift(foot.x,foot.y);
-    camera.position.y += hillLift;
+    const ground = (x, z) => window.Terrain ? Terrain.heightAt(x, z) : 0, base = ctx.loggiaLift(foot.x, foot.y) + skate.lift(foot.x, foot.y);
+    const hillLift = ground(foot.x, foot.y) + base, behind = ground(camera.position.x, camera.position.z);
+    // La camera segue il terreno sotto di sé e guarda il terreno davanti: niente vista schiacciata in salita.
+    camera.position.y += base + Math.max(ground(foot.x, foot.y) * 0.25 + behind * 0.75, behind - 2);
     camera.fov = 55; camera.updateProjectionMatrix();
     const swell = tipsy > 0.02 ? Math.sin(t * 1.9) * 0.9 * tipsy : 0;
-    camera.lookAt(foot.x + fx * 9 * FK - fz * sway * 1.3, 10.6 * FK + swell + hillLift, foot.y + fz * 9 * FK + fx * sway * 1.3);
+    camera.lookAt(foot.x + fx * 9 * FK - fz * sway * 1.3, 10.6 * FK + swell + (hillLift + ground(foot.x + fx * 9 * FK, foot.y + fz * 9 * FK) + base) / 2, foot.y + fz * 9 * FK + fx * sway * 1.3);
     // Se un muro costringe la camera addosso al giocatore, meglio "in soggettiva" che con la testa davanti all'obiettivo.
     const camDist = Math.hypot(camera.position.x - foot.x, camera.position.z - foot.y);
     const showFig = camDist > 9.5 * FK;
@@ -1274,11 +1374,17 @@ export function initBars(ctx) {
     const t = foot.anim;
     pulseMarkers(dt);
     crowd.update(dt);
+    skate.update(dt);
     errands.update(dt, t, foot);
-    updateBrawl(dt);
+    if(G.state==="playing")updateBrawl(dt);
     station.update(dt, G.onFoot && !foot.inside);
     grigliata.update(dt, G.onFoot && !foot.inside);
     padel3d.update(dt);
+    if(!G.onFoot||foot.inside){
+      foot.strike=0;
+      if(G.run?.free){G.run.free.crouch=false;G.run.free.jump=0;}
+      playerFig.userData.down=false;
+    }
     if (!G.onFoot) {
       if (foot.on || foot.inside) cleanupFoot();
       return;
@@ -1308,18 +1414,37 @@ export function initBars(ctx) {
       if (foot.uiT <= 0 && playing) { foot.uiT = 0.25; updateBarUI(); }
       return;
     }
+    const s=G.run?.free;
     let moved = 0;
-    if (playing) {
+    const px0 = foot.x, py0 = foot.y;
+    if (approach && updateApproach(dt)) { if (foot.inside) return; moved = Math.hypot(foot.x - px0, foot.y - py0); G.camera.x = foot.x; G.camera.y = foot.y; }
+    else if (playing) {
+      if(foot.strike>0&&(foot.strike-=dt)<=0&&!s?.down)T.punch(foot.x,foot.y,foot.angle);
+      if(s){
+        s.jump=Math.max(0,s.jump-dt);
+        s.rest=Math.max(0,s.rest-dt);
+        if(s.down&&(s.down=Math.max(0,s.down-dt))===0){
+          s.health=60;s.wounds=0;s.stamina=65;showToast("Ti sei rialzato · salute 60","info");
+        }
+        if(s.stamina>=25)s.exhausted=false;
+      }
       const fwd = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
       const turn = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
       const tipsy = Math.min(1, foot.booze);
-      const running = (keys.ShiftLeft || keys.ShiftRight) && tipsy < 0.06;
-      const vel = errands.dialogOpen() ? 0 : fwd > 0 ? (running ? 31 : 15) : fwd < 0 ? -9 : 0;
+      const running = (keys.ShiftLeft || keys.ShiftRight) && tipsy < 0.06 && !ctx.aiming?.() && !s?.crouch&&!s?.exhausted;
+      if (foot.leave > 0) foot.leave -= dt; // uscendo si fanno due passi avanti
+      const vel = errands.dialogOpen()||s?.down ? 0 : foot.leave > 0 ? 13 : fwd > 0 ? (running ? 31 : ctx.aiming?.() ? 10 : 15) : fwd < 0 ? -9 : 0;
+      if(s){
+        if(vel===31){
+          s.stamina=Math.max(0,s.stamina-14*dt);s.rest=.55;
+          if(!s.stamina)s.exhausted=true;
+        }else if(!s.rest)s.stamina=Math.min(100,s.stamina+18*dt);
+      }
       if (vel !== 0) orbit *= Math.exp(-2.5 * dt);
       const swayAng = tipsy > 0.02 ? Math.sin(t * 2.1) * 0.75 * tipsy : 0;
-      foot.angle += (turn * 2.6 + swayAng) * dt;
+      foot.angle += (turn * (ctx.aiming?.() ? 1.1 : 2.6) + swayAng) * dt;
       if (vel !== 0) {
-        const slow = (1 - 0.12 * tipsy)*(G.run?.free?.wounds ? .85 : 1);
+        const slow = (foot.water ? (foot.water.deep ? .42 : .7) : 1)*(1 - 0.12 * tipsy)*(s?.wounds ? .85 : 1)*(s?.crouch ? .48 : 1);
         let nx = foot.x + Math.cos(foot.angle) * vel * slow * dt;
         let nz = foot.y + Math.sin(foot.angle) * vel * slow * dt;
         nx = clamp(nx, M.X0 + 30, M.X1 - 30); nz = clamp(nz, M.Y0 + 30, M.Y1 - 30);
@@ -1339,6 +1464,8 @@ export function initBars(ctx) {
         for (const c of G.traffic) solid(c.x, c.y, 8);
         for (const c of G.rivals) if (!c.hidden) solid(c.x, c.y, 8);
         for (const c of ctx.parkedCars) solid(c.x, c.z, 7.5);
+        const still=ctx.footSolid?.(nx,nz,1.4);
+        if(still&&!(s?.jump>0)){nx+=still.nx*still.push;nz+=still.ny*still.push;}
         for (const c of G.peds) solid(c.x, c.y, 3.2);
         solid(G.player.x, G.player.y, 7.5);
         moved = Math.hypot(nx - foot.x, nz - foot.y);
@@ -1364,16 +1491,31 @@ export function initBars(ctx) {
       updatePrompt();
       footHint.classList.add("hidden");
     }
+    // Acqua: tuffo all'ingresso, passi lenti con spruzzi, poi si risale.
+    const water=M.waterAt(foot.x,foot.y);
+    if(water&&!foot.water&&playing){
+      T.splash(foot.x,foot.y,water,water.deep?.42:.16);
+      if(water.deep)showToast(water.lake?"Splash! Sei finito nel laghetto.":"Splash! Sei finito nel Ledra.","info");
+    }
+    foot.water=water;
+    foot.sink=(foot.sink||0)+((water?water.deep?5-water.level:1.2-water.level:0)-(foot.sink||0))*(1-Math.exp(-dt*9));
+    if(water&&moved>.01&&(foot.wade=(foot.wade||0)-dt)<=0){foot.wade=water.deep?.5:.34;T.splash(foot.x,foot.y,water,.07,true);}
     const walking = moved > 0.02;
     if (!walking) foot.phase *= Math.max(0, 1 - dt * 9);
     const tipsy = Math.min(1, foot.booze);
     animateFoot(playerFig, walking, t);
-    playerFig.userData.ground=ctx.loggiaLift(foot.x,foot.y);
-    playerFig.position.set(foot.x, 0.06 + (walking ? Math.abs(Math.sin(foot.phase)) * 0.5 : 0.05 + Math.sin(t * 1.4) * 0.05), foot.y);
+    const lift=s?.jump?4.1*Math.sin(Math.PI*s.jump/.68):0;
+    playerFig.userData.down=!!s?.down;
+    playerFig.userData.crouch=!!s?.crouch;
+    playerFig.userData.airborne=lift>0;
+    playerFig.userData.ground=ctx.loggiaLift(foot.x,foot.y)+lift+(foot.ramp=skate.lift(foot.x,foot.y))/PERSON_K;
+    playerFig.scale.set(PERSON_K,PERSON_K*(s?.crouch ? .72 : 1),PERSON_K);
+    playerFig.position.set(foot.x, 0.06 + (walking ? Math.abs(Math.sin(foot.phase)) * 0.5 : 0.05 + Math.sin(t * 1.4) * 0.05)-foot.sink, foot.y);
     playerFig.rotation.set(0, -foot.angle, Math.sin(t * 2.0) * 0.055 * tipsy);
     playerFig.userData.guard=performance.now()<guardUntil?1:0;
+    playerFig.rotation.z+=(s?.crouch?-.24:lift?-.09:0);
     playerFig.rotation.x=tipsy*(.13*Math.sin(foot.phase)+.29*Math.pow(Math.max(0,Math.sin(t*1.43)),12));
-    footShadow.position.set(foot.x, 0.28+playerFig.userData.ground, foot.y);
+    footShadow.position.set(foot.x, 0.28+playerFig.userData.ground-lift-foot.ramp*(1/PERSON_K-1), foot.y);
   }
 
   // ============================================================
@@ -1423,7 +1565,13 @@ export function initBars(ctx) {
   let tabOpen = false, cigs = 0;
   const brawlers = [];
   let brawlOn = false, brawlT = 0;
-  function guard(){if(brawlOn&&performance.now()>guardUntil+430)guardUntil=performance.now()+490;}
+  function guard(){
+    const s=G.run?.free;
+    if((brawlOn||s)&&!s?.down&&performance.now()>guardUntil+430){
+      if(s){if(s.stamina<5)return;s.stamina-=5;s.rest=.5;}
+      guardUntil=performance.now()+490;
+    }
+  }
   function closeTab() { tabOpen = false; tabDlg.classList.add("hidden"); }
   function dlg(title, text, buttons) {
     tabDlg.replaceChildren();
@@ -1442,11 +1590,14 @@ export function initBars(ctx) {
     showToast("Entri al Manhattan: aria pesante, sguardi storti.", "info");
   }
   function buyCigs() {
-    const paid = T.spendCredits(5.5);
+    const s=G.run?.free;
+    const paid = s?s.cash>=5.5:T.spendCredits(5.5);
+    if(s&&paid)s.cash-=5.5;
     cigs++;
     dlg("Bar Tabaccheria Manhattan", (paid ? "Paghi € 5,50 e " : "Il banconista segna sul conto e ") + "prendi le sigarette. Un tizio alle tue spalle borbotta: «Cosa cazzo guardi, tassista?»", []);
     T.audio.say?.("Un pacchetto di bionde, grazie.");
-    setTimeout(startBrawl, 1500);
+    const run=G.run;
+    setTimeout(()=>{if(G.run===run&&tabOpen)startBrawl();},1500);
   }
   function startBrawl() {
     closeTab();
@@ -1498,13 +1649,23 @@ export function initBars(ctx) {
           b.cd = 1.3; u.punch = 0.5;
           setTimeout(() => {
             if (G.state!=="playing" || !brawlers.includes(b) || b.state !== "chase" || !G.onFoot || foot.inside || Math.hypot(foot.x - b.x, foot.y - b.y) > 10) return;
-            if(performance.now()<guardUntil){showToast("Parata!","good");T.audio.thud(.3);return;}
-            if(G.run?.free)G.run.free.wounds=1;
+            if(performance.now()<guardUntil){
+              showToast("Parata!","good");if(!T.audio.mix?.effect("guard",.26))T.audio.thud(.3);return;
+            }
+            if(G.run?.free){
+              const s=G.run.free;
+              if(s.down||s.jump>.15&&s.jump<.53)return;
+              s.wounds=1;s.health=Math.max(0,s.health-20);
+              if(!s.health){s.down=3;s.crouch=false;clearBrawl();}
+            }
             else T.spendCredits(2);
             G.camera.shake = Math.max(G.camera.shake, 6);
-            T.audio.thud?.(0.9); T.flash?.("red", 260);
+            if(!T.audio.mix?.effect("hit",.39))T.audio.thud?.(.9);
+            T.audio.mix?.effect("ouch",.14,null,"voice");
+            T.flash?.("red", 260);
             foot.x += (dx / d) * 4; foot.y += (dy / d) * 4;
-            showToast(G.run?.free?"Ferito · usa il kit nello zaino":"Ti prendi un pugno! -€ 2", "bad");
+            const s=G.run?.free;
+            showToast(!s?"Ti prendi un pugno! -€ 2":s.down?"A terra · riprendi fiato":s.kits?"Ferito · usa il kit nello zaino":"Ferito · cerca di parare","bad");
           }, 170);
         }
       }
@@ -1533,21 +1694,27 @@ export function initBars(ctx) {
   const padel3d = initPadel3d({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K });
   const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
+  function addBlock(b){const all=[{...b},{...b,hw:b.hw+.8,hd:b.hd+.8}];footprints.push(all[0]);camBoxes.push(all[1]);return on=>{for(const v of all)v.x=on?b.x:1e9;};}
+  const skate = initSkate({ THREE, scene, G, T, createPersonFigure, personK: PERSON_K, block: addBlock, foot, crowd });
+  { const blast = crowd.blast; crowd.blast = (x, z, near, far) => { blast(x, z, near, far); skate.blast(x, z, Math.max(near, far * 0.35)); }; }
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
-  T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad);
-  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a);
+  T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
+  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a);
 
   return {
     get exploring(){return exploring;},
-    guard,
+    guard,playerFig,
+    recentre(){orbit=0;footCamYaw=foot.angle;},
     facePoint(p){orbit=0;foot.angle=Math.atan2(p.y-foot.y,p.x-foot.x);footCamReady=false;},
     touchActions(){
       const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
       return {entry:!foot.inside&&visit()?.name,guard:brawlOn,items:products(type).map(p=>p.label)};
     },
-    crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    // Volume solido in più; la funzione restituita lo toglie (false) o lo rimette (true).
+    addBlock,
+    skate, crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }

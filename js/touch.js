@@ -33,7 +33,12 @@
       b.addEventListener("pointerdown", (e) => {
         e.preventDefault(); b.setPointerCapture(e.pointerId);
         // Safari grants media playback on touch release.
-        if(code!=="KeyR")press(code,b);
+        if(code!=="KeyR"&&code!=="KeyP")press(code,b);
+      });
+      if(code==="KeyP")b.addEventListener("pointerup",()=>{
+        // Il pulsante di gioco può soltanto mettere in pausa; Riprendi ha un suo comando.
+        releaseAll();
+        window.TaxiGame?.pauseGame();
       });
       if(code==="KeyR")b.addEventListener("pointerup",()=>{
         window.TaxiGame?.ensureAudio();
@@ -51,7 +56,7 @@
     ["ArrowDown", "FRENO", "big brake", "Freno e retromarcia"], ["ArrowUp", "GAS", "big gas", "Acceleratore"]]);
   const walk = group("t-right walk", [["KeyF", "PUGNO", "small punch", "Dai un pugno"], ["KeyE", "E", "small act", "Parla, entra o torna al taxi"],
     ["ArrowDown", "▼", "big", "Indietro"], ["ArrowUp", "▲", "big", "Avanti"]]);
-  const mission = group("t-mission", [["KeyX", "AZIONE", "small", "Parla, compra, lancia il razzo o riscuoti"], ["KeyY", "CONSEGNA", "small", "Ritira o consegna la pellicola"]]);
+  const mission = group("t-mission", [["KeyX", "AZIONE", "small", "Parla, compra, lancia il razzo o riscuoti"], ["KeyY", "CONSEGNA", "small", "Ritira o consegna la pellicola"], ["KeyG", "FERMA", "small mezzo", "Ferma o prendi il mezzo vicino"]]);
   // A piedi: tenendo premuto "avanti" per 3 secondi l'omino inizia a correre (finché non si rilascia).
   const fwdBtn = walk.querySelector('[aria-label="Avanti"]');
   let runT = 0;
@@ -69,8 +74,9 @@
     ["KeyU","Portiere"],["KeyV","Finestrino"],["KeyH","Cofano"],["KeyB","Bagagliaio"],
     ["KeyJ","Freccia sx"],["KeyK","4 frecce"],["KeyL","Freccia dx"],["KeyI","Lavaggio"],["KeyO","Foto"]
   ]);
-  const footTools=list("t-tools t-mezzi",[["KeyG","Ruba auto / bici"],["KeyT","Recupera taxi"]]);
+  const footTools=list("t-tools t-mezzi",[["KeyG","Ferma / ruba mezzo"],["KeyT","Recupera taxi"]]);
   const entry=list("t-entry",[["KeyN","Entra"],["KeyQ","Parata"]]);
+  const moves=list("t-moves",[["Space","Salta"],["KeyV","Abbassati"]]);
   const goods=list("t-goods",Array.from({length:5},(_,i)=>["Digit"+(i+1),String(i+1)]));
   const photo=list("t-photo",[["Minus","−"],["Equal","+"],["KeyF","Filtro"],["KeyA","Fuoco"],["KeyT","Ora"],["Enter","Salva"],["KeyO","Esci"]]);
   let expanded=false;
@@ -104,6 +110,11 @@
     const next=app.classList.contains("gtt-photo")?"photo":T.state!=="playing"?"off":
       inside?.room?"room":bars?.exploring?"explore":inside?"off":G.onFoot?"foot":"drive";
     const free=next==="foot"&&!!G.run?.free&&!G.run.visitLabel;
+    moves.classList.toggle("hidden",!free||expanded||!!G.run?.free?.down);
+    const posture=G.run?.free?.crouch?"Alzati":"Abbassati";
+    if(moves.lastChild.textContent!==posture){
+      moves.lastChild.textContent=posture;moves.lastChild.setAttribute("aria-label",posture);
+    }
     const actions=next==="foot"||next==="room"?bars?.touchActions():null;
     const items=actions?.items||[];
     goods.classList.toggle("hidden",!items.length);
@@ -117,9 +128,16 @@
     entry.children[1].hidden=!actions?.guard;
     entry.classList.toggle("hidden",!actions?.entry&&!actions?.guard&&next!=="explore");
     mission.classList.toggle("hidden",!free||!!items.length||expanded);
+    const ride=free?window.taxi3d?.mezzo?.()||"":"",rideButton=mission.children[2];
+    rideButton.hidden=!ride;
+    if(ride&&rideButton.textContent!==ride){rideButton.textContent=ride;rideButton.setAttribute("aria-label",ride);}
     more.hidden=!free&&(next!=="drive"||!!G.run?.free?.ride);
     if(more.hidden&&expanded)tools(false);
     document.documentElement.classList.toggle("has3d", !!window.taxi3d);
+    if(next==="foot"&&next===mode){
+      const held=free?G.run.free.equipped:0,armed=held>=5,label=armed?held===5?"FUOCO":"LANCIA":"PUGNO",b=walk.children[0];
+      if(b.textContent!==label){b.textContent=label;b.setAttribute("aria-label",armed?held===5?"Lancia il missile":"Lancia":"Dai un pugno");}
+    }
     if (next === mode) return;
     mode = next; releaseAll();tools(false);
     more.textContent=next==="foot"?"MEZZI":"AUTO";

@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=33";
+import {dressPerson,PERSON_K} from "./models3d.js?v=42";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){
@@ -123,9 +123,9 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     const r=map.nearestRoad(viewer.x,viewer.y);
     if(r){
       const cs=Math.cos(r.angle),sn=Math.sin(r.angle);
-      for(let j=0;j<12;j++){
-        const a=(t*4+j*19)%120-60,d=r.w*.53*(j%2?1:-1);
-        put(paper,r.x+a*cs-d*sn,.54+.73*Math.max(0,Math.sin(t*2+j)),r.y+a*sn+d*cs,t+j,1.11,.04,.77,.44*Math.sin(j+t*4));
+      for(let j=0;j<4;j++){
+        const a=(t*4+j*47)%120-60,d=r.w*.53*(j%2?1:-1);
+        put(paper,r.x+a*cs-d*sn,.54+.73*Math.max(0,Math.sin(t*2+j)),r.y+a*sn+d*cs,t+j,.42,.03,.3,.44*Math.sin(j+t*4));
       }
       if(rain>.14)for(const s of [-1,1])for(let j=0;j<24;j++){
         const a=(j*4+t*11)%96-48,d=s*r.w*.47;
@@ -267,19 +267,19 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       const d=Math.hypot(pd.x-p.x,pd.y-p.y);
       g.userData.look=pd.crossing&&!pd.crossing.walking ? .92*Math.sin(pd.crossing.wait*6):pd.pause>0&&pd.pause<1.6 ? .81*Math.sin(pd.pause*4) : 0;
       g.userData.ground=pd.down?0:.28;
-      g.userData.greet=0;
+      if(!g.userData.chatting&&!(pd.hello>0))g.userData.greet=0;
       g.userData.guard=0;
-      g.userData.react=!G.onFoot && d<70 && (horn>0 || (speed>50 && d<34))?
+      g.userData.react=pd.react>0?1:!G.onFoot && d<70 && (horn>0 || (speed>50 && d<34))?
         T.MathUtils.clamp(Math.sin(Math.atan2(p.y-pd.y,p.x-pd.x)-pd.angle),-1,1):0;
-      g.userData.activity=!g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
-      if(i%6!==1||companions>=5||d>180||pd.down||pd.crossing)continue;
+      g.userData.activity=!g.userData.chatting && !g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
+      if(i%6!==1||g.userData.chatting||companions>=5||d>180||pd.down||pd.crossing)continue;
       const x=pd.x-Math.sin(pd.angle)*3.25,z=pd.y+Math.cos(pd.angle)*3.25;
       if(map.collideBuildings(x,z,1)||Math.hypot(x-p.x,z-p.y)<9)continue;
       const mate=person(10+companions++);mate.visible=true;
       mate.position.set(x,.35,z);mate.rotation.y=g.rotation.y;mate.scale.setScalar(PERSON_K*.95);
       mate.userData.greet=0;
       mate.userData.guard=0;
-      if(pd.pause>0&&!g.userData.umbrella&&!g.userData.activity){
+      if(pd.pause>0&&!g.userData.chatting&&!g.userData.umbrella&&!g.userData.activity){
         const hello=Math.min(1,pd.pause*3);
         g.rotation.y-=hello*Math.PI/2;mate.rotation.y+=hello*Math.PI/2;
         g.userData.greet=hello*(1.12+.32*Math.sin(t*5));

@@ -39,12 +39,21 @@ async function start(canvas,sky){
     const span=material.userData.pavementSpan;
     if(node&&material.userData.shopAtlas){
       const uv=m.TSL.uv(),row=m.TSL.attribute("shopRow","float");
-      const tile=vec2(uv.x,row.add(.02).add(uv.y.oneMinus().mul(.96)).div(8).oneMinus());
+      const tile=vec2(uv.x,row.add(.02).add(uv.y.oneMinus().mul(.96)).div(16).oneMinus());
       const setup=node.setup;
       node.setup=function(builder){
         builder.context.getUV=()=>tile;
         return setup.call(this,builder);
       };
+    }
+    if(node&&material.userData.facade){
+      // Muri dei palazzi: stessa proiezione in coordinate di mappa del materiale WebGL, e colore della foto neutralizzato.
+      const c=material.userData.facade.mean.value,n=m.TSL.normalWorldGeometry||m.TSL.normalWorld,side=m.TSL.normalize(vec2(n.z.negate(),n.x));
+      if(material.map)node.colorNode=m.TSL.vec4(materialColor.rgb.div(vec3(c.r,c.g,c.b)),1);
+      if(!material.userData.facade.roof){
+        const uv=vec2(m.TSL.dot(positionWorld.xz,side),positionWorld.y),setup=node.setup;
+        node.setup=function(builder){builder.context.getUV=()=>uv;return setup.call(this,builder);};
+      }
     }
     if(node&&span&&material.defines?.UDINE_SURFACE){
       // Stessa scala per colore, rilievo, rugosità e vernice, anche sui box istanziati.

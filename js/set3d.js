@@ -1,7 +1,7 @@
 // Facciata scenografica indipendente dalla città: prima e dopo le riprese.
 export function filmSet(T,scene,site,fx,audio){
   const mobile=!!window.TAXI_TOUCH,root=new T.Group(),whole=new T.Group(),ruin=new T.Group();
-  root.name="MAMM Ciclofocacceria";ruin.name="Facciata danneggiata";
+  root.name="DA SAVIANO";ruin.name="Facciata danneggiata";
   root.position.set(site.x,0,site.y);root.rotation.y=2.03;
   root.add(whole,ruin);scene.add(root);
   let seed=3801;
@@ -44,8 +44,7 @@ export function filmSet(T,scene,site,fx,audio){
       c.fillStyle="#faf1d5";c.fillRect(x-18,y+209,136,12);
     }
     c.fillStyle="#18333c";c.fillRect(252,351,520,93);
-    c.fillStyle="#ffe7a4";c.font="900 52px system-ui";c.textAlign="center";c.fillText("MAMM",512,397);
-    c.font="700 35px system-ui";c.fillText("Ciclofocacceria",512,434);
+    c.fillStyle="#ffe7a4";c.font="900 52px system-ui";c.textAlign="center";c.fillText("DA SAVIANO",512,415);
     if(broken){
       for(let i=0;i<150;i++){
         const x=502+(rand()-.5)*410,y=rand()*638;
@@ -100,6 +99,40 @@ export function filmSet(T,scene,site,fx,audio){
   }
   // Noise carried upward through each flame. Only the small quads are shaded.
   const plane=new T.PlaneGeometry(1,1),clock={value:0},fires=[];
+  // Campionamento lungo il raggio nel volume della breccia.
+  const heat={value:1};
+  const volume=new T.Mesh(new T.BoxGeometry(1,1,1),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{time:clock,heat},
+    vertexShader:`varying vec3 entry,eye;
+      void main(){
+        entry=position;eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec3 entry,eye;uniform float time,heat;
+      void main(){
+        const int N=${mobile?7:15};
+        vec3 dir=normalize(entry-eye);
+        vec3 path=(sign(dir)*.5-entry)/(dir+vec3(.000001));
+        float stepSize=min(path.x,min(path.y,path.z))/float(N);
+        vec4 acc=vec4(0.);
+        for(int i=0;i<N;i++){
+          vec3 p=entry+dir*(float(i)+.5)*stepSize;
+          float h=p.y+.5;
+          vec3 q=p*vec3(19.,12.,16.)-vec3(0.,time*5.,0.);
+          float eddy=dot(sin(q+sin(q.yzx*1.72)),cos(q.zxy*.67))*.093;
+          float f=.5-length(p.xz)-h*.41+eddy;
+          float density=smoothstep(.0,.27,f)*smoothstep(0.,.16,h)*(1.-smoothstep(.59,1.,h));
+          float a=1.-exp(-density*stepSize*heat*6.);
+          vec3 col=mix(vec3(.16,.026,.008),vec3(3.2,1.04,.04),smoothstep(.11,.45,f));
+          acc+=vec4(col,1.)*a*(1.-acc.a);
+        }
+        gl_FragColor=vec4(acc.rgb/max(acc.a,.001),acc.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  volume.name="Fuoco volumetrico";volume.position.set(0,12,8);volume.scale.set(18,22,10);
+  volume.renderOrder=4;ruin.add(volume);
   function fire(x,y,z,w,h,burst=false){
     const material=new T.ShaderMaterial({
       transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
@@ -158,10 +191,14 @@ export function filmSet(T,scene,site,fx,audio){
     falling.visible=true;
     age=smoke=embers=0;
     const {x,y,z}=origin,k=1/(1+distance*.013);
-    audio.thud(k*1.45);
-    audio._noise(.38,.57*k,"bandpass",1100*k,1);
-    audio._noise(1.6,.72*k,"lowpass",245,.85,.045);
-    audio._noise(.93,.22*k,"bandpass",1900,1.3,.28);
+    const point={x,y:z};
+    if(!audio.mix?.effect(distance>76?"blast-far":"blast",.84,point)){
+      audio.thud(k*1.45);
+      audio._noise(.38,.57*k,"bandpass",1100*k,1);
+      audio._noise(1.6,.72*k,"lowpass",245,.85,.045);
+    }
+    audio.mix?.effect("glass",.35,point,"fx",.07);
+    audio.mix?.effect("rubble",.38,point,"fx",.23);
     fx.emitDebris(x,y,z,mobile?26:62,"#923d22",.34,-.16,68);
     fx.emitSparks(x,y,z,mobile?32:78,.3,-.15,82);
     for(let i=0;i<(mobile?8:18);i++)fx.emitSmoke(x,4+i%4*2,z,{size:10,grow:3.5,up:16,spread:33,life:3.6,opacity:.8,wind:true});
@@ -171,7 +208,11 @@ export function filmSet(T,scene,site,fx,audio){
     if(!root.visible)return;
     ruin.visible=s.stage>=4;whole.visible=!ruin.visible;
     if(!ruin.visible)return;
-    age+=dt;clock.value+=dt;
+    age=s.fireAge;clock.value+=dt;
+    heat.value=1-T.MathUtils.smoothstep(age,16,38);
+    volume.visible=heat.value>0&&distance<165;
+    ash.visible=heat.value>0;
+    ash.material.opacity=.91*heat.value;
     const t=clock.value;
     if(age<2.1||falling.visible){
       for(let i=0;i<trajectories.length;i++){
@@ -185,6 +226,7 @@ export function filmSet(T,scene,site,fx,audio){
       if(age>=2.1)falling.visible=false;
     }
     lamp.intensity=(reduced.matches?800:5200)*Math.exp(-age*12)+190+55*Math.sin(t*18)+32*Math.sin(t*32);
+    lamp.intensity*=heat.value;
     for(const {m,x,y,w,h,burst} of fires){
       if(burst){
         const a=(age-(w-22)*.032)/1.16;
@@ -194,11 +236,13 @@ export function filmSet(T,scene,site,fx,audio){
         m.scale.set(w*size,h*size,1);m.position.setX(x*size);m.position.y=y+a*16;
         m.material.uniforms.alpha.value=1-T.MathUtils.smoothstep(a,.23,1);
       }else{
+        m.visible=heat.value>0;
+        m.material.uniforms.alpha.value=heat.value;
         m.scale.y=h*(.84+.16*Math.sin(9*t+x)+.08*Math.sin(4*t+x));
         m.position.y=y+(m.scale.y-h)*.41;
       }
     }
-    if(distance>240)return;
+    if(distance>240||age>46)return;
     for(let i=0;i<count;i++){
       const u=(t*(.28+.07*(i%5))+i*.618)%1;
       positions.setXYZ(i,6*Math.sin(i*53)+u*4*Math.sin(i+t*3)-u*u*5,
@@ -207,9 +251,9 @@ export function filmSet(T,scene,site,fx,audio){
     positions.needsUpdate=true;
     if((smoke-=dt)<=0){
       smoke=mobile ? .26 : .14;
-      fx.emitSmoke(origin.x+(rand()-.5)*10,13+rand()*6,origin.z,{size:8,grow:3,life:4,up:11,opacity:.74,color:"#302b2a",wind:true});
+      fx.emitSmoke(origin.x+(rand()-.5)*10,13+rand()*6,origin.z,{size:8,grow:3,life:4,up:11,opacity:.2+.54*heat.value,color:age>23?"#afa8a1":"#302b2a",wind:true});
     }
-    if((embers-=dt)<=0){
+    if(heat.value>0&&(embers-=dt)<=0){
       embers=.28+rand()*.39;fx.emitSparks(origin.x,8+rand()*7,origin.z,mobile?2:5,0,0,32);
     }
   }
@@ -226,5 +270,5 @@ export function filmSet(T,scene,site,fx,audio){
       camera.rotation.z+=amount*.034*Math.sin(age*64);
     }
   }
-  return {frame,hit,shot,get filming(){return root.visible&&age<3.4}};
+  return {root,frame,hit,shot,get filming(){return root.visible&&age<3.4}};
 }

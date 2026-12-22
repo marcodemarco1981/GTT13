@@ -25,7 +25,10 @@ const url=(process.env.GTT_URL||"http://127.0.0.1:8791/")+"index.html?view=3d&q=
       const loaded=new Set();
       taxi3d.scene.traverseVisible(o=>{
         const m=o.material;
-        if(m?.map?.image?.width)loaded.add(m.map.image.src?.split("/").pop());
+        if(m?.map?.image?.width){
+          const src=m.map.image.src;
+          loaded.add(src?.startsWith("blob:")?m.map.name:src?.split("/").pop());
+        }
       });
       return ["torre.jpg","giacomo.jpg","campanile.jpg","duomo.jpg","castello.jpg","coppi-color.jpg"].every(n=>loaded.has(n));
     });

@@ -122,22 +122,38 @@ in unità di gioco.
 - `G` a piedi: prendi la bici arancione o un’auto parcheggiata. I passanti si spostano e
   intervengono i vigili. `E` lascia il mezzo; `T` a piedi ti riporta al taxi.
 - `X` vicino a Nico: parla, poi premi di nuovo per spendere 20 € e ottenere un lanciarazzi
-  di scena. Raggiungi il set cinematografico **MAMM Ciclofocacceria** in
+  di scena. Raggiungi il set cinematografico **DA SAVIANO** in
   **Largo del Teatro**, scendi e premi
   `X` a 17–84 unità dal centro. Torna da Nico e premi `X` per riscuotere.
 - `Y` vicino a Nico: ritira la pellicola. Premi `Y` a piedi presso il punto di consegna
   in Piazza Matteotti. La consegna è ripetibile e paga 25 €.
 
-**Zaino a sei spicchi.** In guida libera, a piedi e all'aperto, tieni premuto
-`Q` e sposta il mouse (oppure scegli `1–6`). Su touch trascina da **ZAINO** allo
+**Zaino a otto spicchi.** In guida libera, a piedi e all'aperto, tieni premuto
+`Q` e sposta il mouse (oppure rotellina, frecce o `1–8`). Su touch trascina da **ZAINO** allo
 spicchio desiderato. Il tempo rallenta al 18%. Rilascia per equipaggiare,
 torna al centro per annullare. Usa `Z` o **USA**. Un tocco breve di `Q` para.
 Le mani libere danno un pugno, la torcia si accende e si spegne, la fotocamera
 salva un PNG senza interfaccia. Il kit monouso ripristina il passo normale
 dopo una ferita in rissa. Pellicola e lanciarazzi si ottengono da Nico.
 
-Lo scoppio lascia la facciata del set danneggiata, con macerie, fumo
-e focolai, fino alla fine della sessione. In pausa si può disattivare la
+**Movimento e risse.** In guida libera, a piedi all'aperto, usa `Spazio` per
+saltare e `V` per abbassarti o rialzarti. Su touch usa **Salta** e **Abbassati**.
+Correre, saltare, colpire e parare consumano fiato. Cammina per recuperarlo.
+Ogni pugno subito sottrae 20 punti salute; a zero rimani a terra per tre
+secondi e ti rialzi con 60 punti. Il kit ripristina la salute a 100.
+
+**Vigili.** Il furto della bici aggiunge una stella, quello di un'auto due.
+Le aggressioni segnalate dai passanti aggiungono una stella, fino a cinque.
+La ricerca continua anche a piedi. Fermati per due secondi vicino alla volante
+per ridurre la multa. Da tre stelle puoi incontrare un posto di blocco:
+in caso di arresto torni al taxi e il mezzo rubato in uso viene confiscato.
+
+**Intervento in Largo del Teatro.** Dopo lo scoppio arrivano pompieri,
+ambulanza e polizia. I mezzi seguono un percorso locale prestabilito.
+Il traffico vicino rallenta e, dove possibile, inverte la marcia. Lo spegnimento
+inizia dopo 16 secondi e termina dopo 38 secondi di simulazione all'aperto.
+La facciata danneggiata e le macerie restano fino alla fine della sessione.
+Test: `node tests/interventi.cjs`. In pausa si può disattivare la
 vibrazione della telecamera. Il gioco rispetta anche «Riduci movimento».
 Test desktop e touch: `node tests/zaino.cjs` (Chrome e Playwright).
 
@@ -234,6 +250,14 @@ in tutto): urti da evitare, un'auto da seguire, un fuggitivo, una corsa contro i
 
 **Signore in ospedale.** Ogni tanto una signora anziana chiede un passaggio in ospedale: con una guida
 dolce (niente urti, derapate o troppa velocità) paga il doppio.
+
+**Audio registrato.** I 120 campioni aggiuntivi (circa 3,6 MB) funzionano offline una volta
+completata la cache. Includono motori, pneumatici, porte, passi, sirene, vetri, fiamme,
+acqua, pioggia e ambienti urbani. Il mixer regola distanza, direzione e attenuazione in
+abitacolo, usa il Doppler per il traffico e varia i campioni ripetuti. Le registrazioni di
+Roma, Pinerolo e Siena sono usate come ambientazione sonora del gioco. Le fonti, licenze
+e modifiche si trovano nei [crediti](assets/sounds/registrazioni/CREDITI.md), accessibili
+anche da **Volumi audio**. Verifica offline: `node tests/audio-reale.cjs`.
 
 **Autoradio e voci.** `R` (su iPhone `RADIO`) cambia stazione. Passanti e clienti parlano con la sintesi
 vocale del sistema.
@@ -643,7 +667,7 @@ modelli originali:
 |---|---|---|
 | **Osteria Senza Nome** | Via Trento | osteria in legno con vetrine, tenda a righe, botte e insegna |
 | **Bar Torriani** | Via dei Torriani | palazzina con tenda, tavolini e ombrelloni |
-| **Love Street Food** | Piazza Primo Maggio | chiosco verde con insegna a cuore, pensilina e fioriere |
+| **Dai Croati** (id `love`, nome precedente) | Piazza Primo Maggio | chiosco rosso, bianco e blu; cevapcici, birra Jelen, slivovica |
 
 Avvicinati alla porta e premi **E** per entrare: si apre l'interno 3D del locale (retrobanco
 con bottiglie, bancone, sgabelli, lampade, tavolino con gli amici e il bartender). Dal menu
@@ -1003,10 +1027,95 @@ python3 tools/osm/bake_map.py
 
 - **Altri aggiornamenti di OpenCode (mobilità, sosta, danni, attività libere, BA–BC), riletti e sincronizzati**: pedoni e autobus alle fermate, sorpassi e soste del traffico, ambulanza dopo una caduta (`js/mobilita.js`); livello **SOSTA SU STRADA** nello stradario con dati SSM Udine (`js/sosta-data.js`, `js/parking-data.js`, `js/parking.js`); portiere e specchietti che si danneggiano e si riparano ai distributori (usa i miei `js/stations.js`: l'Esso di Viale Trieste è stato spostato e ridimensionato); attività libere in Piazza Libertà (`js/libera.js`); facciate fotografiche di Duomo e Castello (CC BY-SA 4.0, crediti in `assets/textures/LICENSE.txt`); passo dei personaggi da CMU 02_01 (`assets/models/people/passo.json`); 14 test Node in `tests/`; script `tools/osm/bake_parking.py` e `bake_heights_ctrn.py`. Sintassi JS valida e nessun file mancante; non provato da me in browser. `dub.flac` resta escluso dalla pubblicazione (c'è `audio/menu.m4a`).
 
-- **Attività libere**: la scena di MAMM Ciclofocacceria in Largo del Teatro è di fantasia. La consegna della pellicola rimane in Piazza Matteotti.
+- **Attività libere**: la scena di DA SAVIANO in Largo del Teatro è di fantasia. La consegna della pellicola rimane in Piazza Matteotti.
 
 - **Altri aggiornamenti di OpenCode (iPhone 3D e sosta), riletti e sincronizzati**: controlli touch per le attività libere, i mezzi, le portiere, la modalità foto e i bar (`js/touch.js`, `css/style.css`, test `tests/iphone.cjs` e `tests/parita.cjs`); strisce di sosta da 48 poligoni OpenStreetMap con `fee` esplicito; ripartenza individuale delle auto in coda con Arcade+; nella musica del menu (`js/menumusic.js`, mio) e in `js/audio.js` correzioni per iOS, dove il volume dell'elemento audio può essere ignorato (il menu si ferma con `pause()` su touch e la radio parte dentro il gesto). Sintassi JS valida e nessun file mancante; non provato da me in browser o su iPhone.
 
 - **Altri aggiornamenti di OpenCode, riletti e sincronizzati**: zaino a sei spicchi con `Q` (`js/zaino.js`), set **MAMM Ciclofocacceria** in Largo del Teatro (`js/set3d.js`, danni alla facciata dopo lo scoppio), tutti i profili 3D con abitacolo e cinema, qualità Extreme e Ultra disponibili su tutti i dispositivi con ritorno ad Auto se la GPU non regge, e test `auto3d`, `profili`, `zaino`. Sintassi JS valida e nessun file mancante; non provato da me in browser.
 
 - **Aggiornamento di OpenCode (set del lanciarazzi)**: il nome del set in Largo del Teatro torna a **MAMM Ciclofocacceria** (scena di fantasia in un locale reale) al posto di "Studio 06"; modifiche a `js/libera.js`, `js/set3d.js`, `index.html`, `sw.js`, `tests/zaino.cjs`. Sintassi JS valida.
+
+- **Schermata di caricamento 3D** (`js/view-switch.js`): copre il blocco iniziale mentre la città viene costruita (circa 4 s al primo avvio sul Mac in qualità Alta, misurato; meno con la cache). Misure: 60 FPS in qualità Alta, scatti brevi di 50–170 ms durante la ricostruzione della zona, circa 1 s all'inizio del turno; per questo la città non è stata divisa in riquadri.
+- **Aggiornamenti di OpenCode del 22/12, sincronizzati**: salto, fiato e salute, stelle dei vigili, intervento dei soccorsi in Largo del Teatro (`js/interventi.js`), 120 suoni registrati (`js/registrazioni.js`, crediti CC0 e CC BY in `assets/sounds/registrazioni/CREDITI.md`). Sintassi JS valida e nessun file mancante.
+
+- **Città costruita a fette** (`js/view3d.js`, `citySteps`/`streamCity`): quando il taxi si allontana, la nuova zona nasce in un gruppo nascosto, circa 5 ms a fotogramma, e sostituisce la vecchia in un colpo solo; auto in sosta, lampioni, portici, fermate ecc. sono preparati a parte e scambiati insieme. Il primo avvio e i salti lunghi restano immediati. Misure su Mac, qualità Alta, 6 ricostruzioni di fila: nessun fotogramma oltre 30 ms (prima 50–170 ms). In Ultra resta un singolo scatto di circa 180 ms. Chi aggiunge a `buildCity` nuovi elenchi globali deve inserirli in `cityLists()`/`cityMaps()`.
+
+- **Lanciarazzi libero in città** (`js/razzi3d.js`, solo guida libera): arma modellata in spalla con le mani sulle impugnature, mira da sopra la spalla (tasto destro o `B`, clic o `F` per sparare; su touch **MIRA**, trascina, **FUOCO**), 6 colpi, uno al secondo, fino a 3 in volo, ricarica da Nico con `X` a 20 €. I missili esplodono su palazzi, terreno, mezzi e persone: auto in sosta spinte e danneggiate (`blastParked` in `js/view3d.js`), traffico fermo e fumante (`c.blast` in `js/game.js`), passanti a terra o in fuga senza sangue (`blast` in `js/crowd3d.js`), bruciature sui muri per 45 s, due stelle per esplosione con volante che arriva da lontano. Gli effetti sono in numero fisso, ridotto su touch. La missione si completa anche con un tiro libero sulla facciata. Misure su Mac, qualità Alta: 6 colpi di fila, 60 FPS, massimo 19 ms a fotogramma.
+- **Set in Largo del Teatro**: il locale si chiama ora **DA SAVIANO** (prima MAMM Ciclofocacceria).
+
+- **Esplosione potenziata in Ultra ed Extreme** (`js/razzi3d.js`): fuoco volumetrico che diventa fumo denso (texture 3D di rumore, fino a 3 scoppi insieme, 1 su touch), braci, più detriti e luce dello scoppio su facciate e strada. La luce è un termine unico aggiunto ai materiali in `js/view3d.js` (`patchBlast`, uniform `uBlastLight`, non su touch): non sostituirla con una `PointLight` creata durante il gioco, perché farebbe ricompilare tutti gli shader. In tutte le modalità la palla di fuoco non viene più tagliata dal muro colpito. Misure su Mac, finestra 1216×843, 5 colpi di fila: Extreme 60 FPS, massimo 18 ms; in Ultra un solo scatto di 183 ms alla prima raffica, causa non accertata.
+
+- **Sette migliorie grafiche** (tutte modellate nel codice, nessun file scaricato):
+  1. `js/hudlayout.js` (solo computer): in guida libera evento, obiettivo e messaggi si impilano nello spazio fra tassametro e minimappa, senza coprirsi.
+  2. **Colle del Castello** (`hillGrass` in `js/view3d.js`): prato sui fianchi, circa 150 alberi e cespugli (70 su touch) lontani da strade e case. Tolte le celle del terreno di base sotto il porfido: le due superfici si compenetravano a chiazze. Tronchi rotondi.
+  3. **Auto nitide**: in Media e Alta le auto in sosta usavano i colori per vertice anche da vicino; ora modello con texture (mappa colore a 1024, 512 su touch) entro 105/75 unità (85 su touch), versione ridotta con texture fino a 520, colori per vertice solo oltre. Vetri e fari definiti anche in Media e Alta (`setCarQuality(ultra, sharp)`).
+  4. **Nico** (`js/libera.js`): felpa, berretto, occhiali e ciak agganciati alle ossa; non è più identico al giocatore.
+  5. **Dehors e mercato** (`js/pedzones3d.js`, `js/extreme.js`): sedie con doghe e braccioli, tazzine, cassette di frutta per tipo.
+  6. **Finestre** in Bassa, Media e Alta (`plainWindow` in `js/surfaces3d.js`): telaio, tende, tapparelle, vetrine con scaffali, tutto nello shader.
+  7. **Danni** (`js/razzi3d.js`): intonaco staccato con mattoni a vista, vetri rotti sulle finestre vicine (60 s), auto in movimento annerite (`setBurnt` in `js/view3d.js`).
+  Misure su Mac, finestra 1500×886, vicino al colle: Extreme, Alta, Media e Bassa touch 60 FPS, Ultra 59,7.
+- **Versioni `?v=`**: `cars3d.js` e `models3d.js` sono importati da più file e devono avere lo stesso numero ovunque, altrimenti il browser ne carica due copie.
+
+- **Colle senza distorsioni** (`js/view3d.js`): lo shader del rilievo alza ogni vertice e "stirava" tutto ciò che sta sul pendio (la salita arriva al 74%). `rigid(gruppo, modo)` precompensa la matrice: `suolo` per le auto, `asse` per le bici, `dritto` per le persone. Le case sul pendio sono livellate alla quota della strada (`buildingLevel`, `levelMesh`, `levelInstance`). Camera esterna, abitacolo e camera a piedi seguono la pendenza. Chi aggiunge un oggetto mobile alla scena deve passarlo a `rigid`. Il Castello mostrato è il palazzo vero in tutti i profili (prima, fuori da Extreme, c'era un castello con quattro torri).
+- **Ciclisti nuovi** (`js/ciclisti3d.js`): quattro tipi di bici (città con cestino, corsa, trekking con borse, consegne) più lo scooter di Ultra/Extreme; persone vere in sella con mani e piedi su manubrio e pedali, casco, piega in curva, piede a terra da fermi.
+- **Fermare e prendere qualsiasi mezzo** (`js/libera.js`, guida libera, a piedi): `G` ferma un ciclista o un'auto di passaggio entro 62 unità, un secondo `G` da vicino prende il mezzo; il proprietario scappa. Vale anche per le auto in sosta; gli autobus sono esclusi. Il mezzo del traffico lasciato resta in strada (`c.abandoned` in `js/game.js`) e si può riprendere. Una stella per le bici, due per le auto. Su touch compare il pulsante FERMA / PRENDI BICI / RUBA AUTO.
+
+- **Loggiato della Salita al Castello** (`js/loggiato3d.js`): sostituisce l'edificio OSM 2733 con un portico ad archi che sale a gradoni, campata per campata, con scalinata interna percorribile a piedi, travi e lanterne. Aspetto di fantasia ispirato ai portici della zona, non un rilievo. In Classica (senza Arcade+) resta solido come prima.
+
+- **Periferia e ambientazione** (tutto nel codice, nessun file scaricato):
+  - **Suolo** (`js/periferia3d.js`, `hillGrass(groundMat, …)` in `js/view3d.js`): fuori dalla ZTL una "carta del suolo" disegnata a ogni zona (rosso prato, verde asfalto, blu ghiaia, nero lastre) decide che cosa mostra lo shader. Piazze, stazione e grandi edifici del centro restano lastricati.
+  - **Giardini**: siepi, muretti, ringhiere, reti, staccionate, cancelli con cassetta postale, vialetti, alberi e cespugli attorno alle case entro 860 unità (430 su touch). Deterministici. Le recinzioni non hanno collisioni.
+  - **Case** (`suburbHouse`): intonaci colorati, coppi, persiane o tapparelle, balconi, portone e garage sul lato strada; rimesse e box basse e semplici.
+  - **Cordoli** più bassi e stretti, interrotti ai passi carrai; le superfici verticali non hanno più righe stirate (`planar` in `js/surfaces3d.js`).
+  - **Negozi del centro**: vetrine affiancate e botteghe sotto i portici, 16 insegne generiche; Via Mercatovecchio porticata.
+  - **Portoni in legno** in tutti i profili; **carte a terra** ridotte; **alberi di Ultra** anche in Media e Alta (`cityDetails.bind(true)`).
+  - Misure su Mac, 1500×886: 60 FPS da fermi in Alta, Ultra, Extreme e Bassa touch; guidando 59–60 con pochi scatti di 50–67 ms al primo passaggio, nessuno al secondo (provato in Alta). Nessun passo della costruzione oltre 12 ms.
+
+- **Urti con l'arredo urbano** (`js/urti3d.js`): ogni oggetto ha un tipo in `KINDS` con velocità a cui cade e a cui viene lanciato, freno, danno e materiale. Sotto soglia è solido e ferma il taxi; a terra si schiaccia passandoci sopra. Vale per lampioni, semafori, pensiline, panchine, cestini, dissuasori, rastrelliere, fontanelle, fioriere, siepi, muretti, reti, staccionate, cancelli, pilastri, cespugli, alberi giovani; coni e transenne dei cantieri volano via singolarmente. Alberi grandi, monumenti e colonne dei distributori sono fissi. Ciò che è caduto resta a terra per tutto il turno. A piedi le recinzioni sono solide (i cancelli no). Le esplosioni abbattono tutto nel raggio. Chi aggiunge un oggetto usa `crash.unit(tipo, x, z, yaw)` e `attachProp(...)` per le sue parti.
+- **Passanti** (`js/passanti.js`, `js/models3d.js`): nascono anche nelle vie pedonali, svoltano agli incroci, si scansano fra loro, si fermano a parlare a coppie con gesti a turno, saltano via davanti al taxi (non sempre: più è veloce, meno ci riescono), se colpiti vengono sbalzati e poi si rialzano. Volti, tessuti e colori vari anche in Media e Alta; la vita di strada di Ultra anche in Alta. A piedi `E` saluta un passante.
+- **Interni dei locali** (`js/arredi3d.js`, `js/bars3d.js`): bottiglie di quattro forme con etichetta, bicchieri trasparenti, banco a specchiature, finestre sulla via (giorno/sera), lavagna col menu del locale, macchina del caffè, tavoli con clienti seduti che parlano e bevono, barista che va allo scaffale a ogni ordine. Ingresso animato: passi verso la porta, dissolvenza, camminata fino al banco con la camera che segue (`approachBar`); con "riduci movimento" si entra subito.
+
+- **Ruota delle armi, bombe a mano e molotov** (guida libera, a piedi): ruota a otto spicchi in `js/zaino.js`; le icone sono i modelli veri resi una volta sola (`js/oggetti3d.js`, funzione `icon`), al centro nome, scorte, danno, raggio e gittata. Gli indici di `equipped`: 0 mani, 1 torcia, 2 fotocamera, 3 kit, 4 pellicola, 5 lanciarazzi, 6 bombe, 7 molotov; la posizione sulla ruota è `at`, indipendente dall'indice.
+  - `js/granate3d.js`: traiettoria mostrata mentre si mira, rimbalzi, spoletta di 2,6 s; la molotov si rompe al primo contatto e brucia 14 s (circa la metà con la pioggia). Il fuoco passa a siepi, staccionate, cespugli, panchine e alberi giovani (`flammable`, `char`, `ash` in `js/urti3d.js`), annerisce le auto in sosta e dopo circa 5 s le fa scoppiare (`heatParked` in `js/view3d.js`), ferma il traffico, fa scappare i passanti e toglie salute a chi ci cammina dentro. Fiamme in numero fisso, ridotte su touch.
+  - Si parte con 3 bombe e 3 molotov; da Nico 20 € riempiono tutto (6 razzi, 6 bombe, 6 molotov). Due stelle per un'esplosione, una per un incendio.
+
+- **Materiali dei palazzi** (`js/facciate3d.js`, foto in `assets/textures/palazzi/`, Poly Haven CC0):
+  - Famiglie: `intonaco`, `curato`, `rovinato`, `scrostato` (con mattoni a vista), `mattoni`, `pietra` (anche zoccoli e colonne), `cemento`, `lamiera` (capannoni); coppi fotografici sui tetti. La casa prende famiglia e tinta dal suo seme, quindi è sempre la stessa.
+  - Le foto (21 file, 12,3 MB) si scaricano dopo l'avvio solo in Alta, Ultra ed Extreme. In Media e Bassa restano le texture disegnate dal codice, con lo stesso invecchiamento.
+  - Invecchiamento nello shader: umidità alla base, sporco e colature sotto la gronda, colature sotto i davanzali, toni diversi da casa a casa. Le `uv` dei muri non sono coordinate d'immagine: portano fase delle finestre e altezza + seme (`facades.tag`). Un nuovo muro va passato a `facades.facade(materiale, famiglia)` ed eventualmente a `tag`.
+  - `js/surfaces3d.js` non tocca più i materiali in `facades.own`: l'intonaco unico di Ultra e `facciata4k` di Extreme non si usano più sui muri (`intonaco` resta per le cornici in Extreme).
+  - "WebGPU città" (`js/esterni.js`): stesse foto, ma senza invecchiamento né mattoni a vista e con contrasto più forte. Corretto anche l'atlante delle vetrine (16 righe, non 8).
+  - Misure su Mac: 60 FPS da fermi in tutti i profili a 860×433, e in Alta ed Extreme a 1720×866; in movimento in Extreme 59–60, con 1–2 scatti di 50–101 ms al primo passaggio.
+
+- **Acqua** (`js/acqua3d.js`, `GameMap.waterAt` in `js/map.js`, `splash`/`plunge` in `js/game.js`):
+  - `waterAt(x, y)` dice se c'è acqua scoperta: `deep` per i corsi con "Ledra" nel nome e per i laghetti, basso per le altre rogge e il Cormor. Dove passa una strada il canale è tombato e restituisce null.
+  - Taxi nel Ledra o nel laghetto: tuffo, l'auto affonda per 3,6 s, poi torna sull'ultima strada; stato del taxi −18 (non in guida libera). Nelle rogge basse solo spruzzi e rallentamento. A piedi si affonda e si cammina piano.
+  - I pool di gocce e cerchi sono fissi. `T.splash(x, y, waterAt, forza)` serve anche per altri oggetti. Gli arredi OSM che cadrebbero sopra il Ledra non vengono costruiti.
+- **Al Laghetto Alcione** (Via dei Prati 44) e **Brasil Bar Café** (Viale Europa Unita 107): in `js/venues.js` con `at` (punto esatto del civico, da OpenStreetMap) ed `extra` (voci di menù in più); fermate in `js/mapdata.js` (id 59 e 60). Aspetto e arredi sono ancora quelli standard del tipo di locale, in attesa di indicazioni. Prezzi di grigliata (16 €) e cocktail (7 €) di fantasia.
+- **Laghetti**: `lakes` in `js/mapdata.js`. Quello dell'Alcione non è nei dati OSM: forma, misura e posizione sono di fantasia. `mapdata.js` è generato da `tools/osm/bake_map.py`: rigenerandolo vanno rimessi `lakes` e le ultime due fermate.
+
+- **Missione di Nongio** (`js/nongio3d.js`, guida libera): Nongio aspetta in Parco Cairoli (`PARK`; è il verde lungo Via Benedetto Cairoli, senza nome in OpenStreetMap), sale in auto, si va al laghetto e si incendia "La Baracca", capanno abbandonato **inventato** sulla riva opposta al ristorante. Tre molotov a segno (lancia anche lui dopo la tua prima), 17 s di rogo (a 10,5 s Nongio avverte delle bombole del gas), esplosione, poi ci si allontana: +120 €. Il ristorante vero "Al Laghetto Alcione" non è un bersaglio della missione: non sostituirlo alla baracca. In corso, la missione prende il posto di quella di Nico nell'indicazione in alto (`goal()`).
+- **Gente**: i viaggiatori stanno sul piazzale pedonale della stazione (`js/station3d.js`); parte di loro è passata davanti al Brasil Bar Café. In `js/crowd3d.js` `EXTRA` aggiunge gruppi fissi con `folk` (persone, tavoli, solo notte, ballo, lampadine): Brasil e laghetto di notte.
+- **Corporature**: `createPersonFigure({ full: "#colore" })` dà un corpo robusto con vestito di quel colore (`fullFigure` in `js/models3d.js` allarga i vertici attorno alle ossa, animazioni comprese).
+- **Esplosione della baracca** (`js/fungo3d.js`): fungo di sfere istanziate in un solo oggetto riusato, più lampo, onda d'urto e anello di condensa; dura 30 s. `prepare()` compila gli shader all'arrivo al laghetto: senza, il botto fa uno scatto di 250 ms. A piedi l'inquadratura si alza da sola se si guarda il fungo (`look`). Entro 85 unità si perde salute, entro 55 si cade. Resta un cratere fino alla partita successiva. Con "riduci movimento" il lampo è più tenue e la camera non trema. `weapon.boom(x, y, z, forza)` e `weapon.quake(k)` in `js/razzi3d.js` sono riusabili.
+
+- **Guida libera: missioni e salvataggio** (`js/missioni3d.js`, `js/lavori3d.js`, `js/libera.js`):
+  - Soldi, kit, armi, pellicola e missioni fatte stanno in `localStorage` alla chiave `taxiUdineLibera` (ogni 2 s se cambia qualcosa, e quando si chiude la pagina). Non toccano il profilo del tassista. "Ricomincia da zero" è in fondo all'elenco.
+  - L'elenco delle missioni è nello stradario (M, anche a piedi, o un clic sul riquadro in alto). `IDS`, `aim(id)` (obiettivo) e `offer(id)` (elenco) in `js/libera.js`: una missione nuova va aggiunta in tutti e tre. `G.pins` porta i segnaposto alle mappe; il percorso sulla strada usa `G.route` con `free:true`.
+  - Nongio dopo la baracca: "Passaggio scottante" (seminare i vigili, stazione, 150 €) e "Un'auto per Nongio" (rubarne una e consegnarla in Via dei Prati, fino a 170 € secondo i danni).
+- **Vigili della guida libera** (`js/inseguimento3d.js`): 1–5 stelle; vedono il giocatore solo senza muri in mezzo (150 unità a piedi, 260 in auto); restando fuori vista 10–22 s si seminano. Da 1 a 4 pattuglie (3 su touch), posti di blocco da tre stelle, sfondabili sopra 72. Multe 10/40/90/180/350 €; da tre stelle arresto, mezzo confiscato e armi sequestrate. Baracca: nessuna chiamata finché non esplode, poi cinque stelle con 16 s di vantaggio.
+- **Riquadro obiettivo** (`#free-goal`): titolo, frase, freccia, distanza, soldi; i tasti compaiono solo quando servono.
+- **Rifiniture**: bicchieri e cappellini agganciati alle ossa (`holdThings` in `js/crowd3d.js`, `userData.drink` in `js/models3d.js`); tutte le rogge scavate (`STREAM_Y`, uguale a `level` in `GameMap.waterAt`); cornici di finestra in rilievo (`casing`), cornicione a due gradini, vetri in ombra; piano terra a bugnato, scuro o chiaro nei palazzi alti (`js/facciate3d.js`); portoni davanti allo zoccolo e niente finestre dietro portoni e vetrine (`busy`).
+
+- **Skate park dei Rizzi e festa hip hop** (`js/skate3d.js`): pista in cemento del Parco urbano "Ardito Desio", dietro l'università. Posizione e perimetro da OpenStreetMap (way 366318058, circa 30 × 30 m); bowl, bank, muretto e binari risultano nella scheda di skateparks.world, ma misure e disposizione sono di fantasia, come DJ e nome della festa ("Rizzi Jam").
+  - Di giorno 3 skater; di notte (18–6) 6 skater, palco con DJ e MC, breaker a turno nel cerchio, pubblico (gruppo `skatepark` in `EXTRA` di `js/crowd3d.js`), fari e lampadine. Su touch 4 skater, 2 breaker, 14 persone.
+  - `heightAt(u, v)` è la superficie: la usano gli skater e chi cammina (`skate.lift` in `js/bars3d.js`). Se si cambia una rampa va cambiata lì e nella geometria. Le auto trovano le rampe solide (`skate.solid`); investimenti, pugni ed esplosioni fanno cadere gli skater, che poi si rialzano.
+  - Musica: base originale a 92 BPM calcolata una volta con `OfflineAudioContext` e mandata in ciclo; segue il cursore "Radio e musica", cala con la distanza e abbassa la radio dell'auto. Le pose seguono il tempo della musica.
+  - Pose: `createPersonFigure({ hip: {}, rider: true })`, angoli in `userData.hip`, applicati da `hipPose` in `js/models3d.js` (`line` mette i piedi in riga sulla tavola).
+  - `skateClear` in `js/view3d.js` tiene liberi dagli alberi pista e pubblico. Nuova fermata id 61 in `js/mapdata.js`: va rimessa se si rigenera il file.
+- **Bar Verdi** (Viale XXIII Marzo 1848, 25; angolo Via Manzini, punto del bar "Verdi" in OpenStreetMap): in `js/venues.js`, che ora accetta anche `menu` (listino proprio), `tag`, `intro` e `sober`. Piatti e prezzi del pranzo sono di fantasia. Fermata id 62 in `js/mapdata.js`: va rimessa se si rigenera il file.
+- **Dai Croati** ha sostituito "Love Street Food" in Piazza Primo Maggio (`js/bars3d.js`): nome, insegne, colori, menù e piatti sul banco. L'id interno resta `love` per non perdere i salvataggi. Prezzi di fantasia.
+- **Missioni nei turni** (`js/turni3d.js`): dalla seconda corsa in poi, fra un cliente e l'altro, arriva una telefonata (1 accetta, 2 rifiuta, 16 s per decidere; rifiutata, torna due corse dopo). `PLAN` dice quali missioni escono in ogni turno: mattina pellicola; punta film e auto; movida baracca e fuga. Prima quelle mai fatte, poi a rotazione.
+  - Accettando, `G.run` del turno finisce in `run.parent` e al suo posto parte una corsa di guida libera con `run.mission`: tempo, clienti e incasso sono fermi. Le stesse regole di `js/libera.js`, `nongio3d.js`, `lavori3d.js` valgono con `only()` = missione unica. Armi solo quelle della missione, niente soldi di guida libera.
+  - Finita la missione (`state.over`) si seminano i vigili e si torna al taxi: `resume` rimette il turno. Paga in crediti officina (metà se la missione era già stata fatta), non nell'incasso. Arresto da tre stelle o abbandono (dallo stradario) = fallita. Multe del turno `FINE` 5–25 €. Se i vigili ti vedono alla guida del tuo taxi, reputazione −4.
+  - Le missioni fatte nei turni valgono anche in guida libera (`storeDone`). Chiudendo la pagina a metà missione si riprende dall'ultima corsa. Solo nella vista 3D.

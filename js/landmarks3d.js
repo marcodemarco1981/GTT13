@@ -896,8 +896,9 @@ export function createLandmarks(M) {
       },undefined,()=>loading.delete(mat));
     }
     const photo=active&&!!cathedral.map;
-    const visible={classic:!active,palace:active,station:active,oldFront:!photo,newFront:photo,
-      castleFront:active&&!!castlePhoto.map,castleFallback:active&&!castlePhoto.map};
+    // Il Castello vero è un palazzo rinascimentale: si mostra in tutti i profili (la foto solo in Extreme).
+    const visible={classic:false,palace:true,station:active,oldFront:!photo,newFront:photo,
+      castleFront:active&&!!castlePhoto.map,castleFallback:!(active&&castlePhoto.map)};
     for(const o of final.children)if(o.userData.layer)o.visible=visible[o.userData.layer];
   }
   return { group: final, replaced, photographic,

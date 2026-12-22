@@ -47,3 +47,8 @@ Rilievi 1K già presenti:
   https://polyhaven.com/a/clay_plaster
   https://polyhaven.com/a/beige_wall_001
   https://polyhaven.com/a/clay_roof_tiles_02
+
+Palazzi (sottocartella palazzi/), 1024 × 1024, Poly Haven, CC0 1.0 Universal:
+intonaco = plastered_wall_02, rovinato = white_rough_plaster, mattoni = large_red_bricks,
+pietra = white_sandstone_blocks_02, cemento = concrete_wall_008, lamiera = corrugated_iron_03,
+coppi = clay_roof_tiles. Pagine: https://polyhaven.com/a/<nome originale>

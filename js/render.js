@@ -624,7 +624,7 @@
   function drawMinimap(g) {
     const w = minimapCanvas.width, h = minimapCanvas.height;
     const spanX = MM_SPAN, spanY = (MM_SPAN * h) / w;
-    const p = g.player;
+    const p = g.onFoot && g.walker ? g.walker : g.player;
     const cx = clamp(p.x, M.X0 + spanX / 2, M.X1 - spanX / 2), cy = clamp(p.y, M.Y0 + spanY / 2, M.Y1 - spanY / 2);
     const kx = w / spanX, ky = h / spanY;
     const mx = (wx) => (wx - cx) * kx + w / 2;
@@ -674,6 +674,11 @@
       mctx.strokeStyle = "#ffd447"; mctx.lineWidth = 2;
       mctx.strokeRect(Math.round(x - s / 2) + 0.5, Math.round(y - s / 2) + 0.5, s, s);
       mctx.fillStyle = "rgba(255,212,71,0.35)"; mctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+    }
+    for (const m of g.pins || []) {
+      const x = clamp(mx(m.x), 6, w - 6), y = clamp(my(m.y), 6, h - 6), r = m.on ? 5.5 : 4;
+      mctx.fillStyle = "#150f0c"; mctx.beginPath(); mctx.arc(x, y, r + 1.4, 0, 6.3); mctx.fill();
+      mctx.fillStyle = m.on ? "#ffd447" : "#d58cff"; mctx.beginPath(); mctx.arc(x, y, r, 0, 6.3); mctx.fill();
     }
     if (g.sideTarget) sq(g.sideTarget.x, g.sideTarget.y, "#ffd447", 7);
     if (g.call) {
@@ -809,6 +814,7 @@
       bctx.lineWidth = 4; bctx.strokeStyle = "rgba(18,12,10,0.9)"; bctx.strokeText(label + " · " + l.name, x, y + 16);
       bctx.fillStyle = col; bctx.fillText(label + " · " + l.name, x, y + 16);
     };
+    for (const m of g.pins || []) marker({ x: m.x, y: m.y, name: m.label }, m.on ? "#ffd447" : "#d58cff", m.on ? "OBIETTIVO" : "MISSIONE", m.on ? 13 : 10);
     if (g.call) {
       if (g.call.pickup && (g.call.phase === "pickup" || g.call.phase === "calling")) marker(g.call.pickup, "#ffd447", "CLIENTE", 9);
       if (g.call.dest && g.call.phase === "carrying") marker(g.call.dest, "#6fe08a", "DESTINAZIONE", 9);
@@ -826,7 +832,7 @@
     // rivali
     if (g.rivals) for (const r of g.rivals) { if (r.hidden) continue; bctx.fillStyle = "#ff5a4f"; bctx.beginPath(); bctx.arc(bx(r.x), by(r.y), 4, 0, 6.3); bctx.fill(); bctx.strokeStyle = "#150f0c"; bctx.lineWidth = 1.5; bctx.stroke(); }
     // giocatore
-    const p = g.player, px = bx(p.x), py = by(p.y);
+    const p = g.onFoot && g.walker ? g.walker : g.player, px = bx(p.x), py = by(p.y);
     bctx.save(); bctx.translate(px, py); bctx.rotate(p.angle);
     bctx.fillStyle = "#ffffff"; bctx.strokeStyle = "#120c0a"; bctx.lineWidth = 2;
     bctx.beginPath(); bctx.moveTo(11, 0); bctx.lineTo(-8, -7); bctx.lineTo(-4, 0); bctx.lineTo(-8, 7); bctx.closePath(); bctx.fill(); bctx.stroke();

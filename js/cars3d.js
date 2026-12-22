@@ -20,7 +20,7 @@ const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 2
 export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car"];
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
 export const carPaints = [carMaterial];
-let ultra = false, details = null, makeDetails = null;
+let ultra = false, finish = false, details = null, makeDetails = null;
 const lightLevel = { value: 0 };
 const vehicles = [];
 const movingMaterial = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.29});
@@ -135,10 +135,11 @@ function trafficFinish(material, length) {
   };
   material.customProgramCacheKey = () => key + ":traffic:" + length;
   material.userData.traffic = true;
-  if (ultra) material.defines.GTT_TRAFFIC = 1;
+  if (ultra || finish) material.defines.GTT_TRAFFIC = 1;
 }
-export function setCarQuality(enabled) {
-  ultra = enabled;
+// "sharp": vetri, fari e cromature definiti anche in Media e Alta, senza gli altri extra di Ultra.
+export function setCarQuality(enabled, sharp = enabled) {
+  ultra = enabled; finish = sharp;
   // Le parti mobili del taxi sono comandi di gioco in ogni profilo.
   if (makeDetails && !details) details = makeDetails();
   details?.enable(true);
@@ -148,7 +149,7 @@ export function setCarQuality(enabled) {
     v.last=null;v.speed=v.stop=0;
   }
   for (const mat of carPaints) if (mat.userData.traffic) {
-    if (enabled) mat.defines.GTT_TRAFFIC = 1;
+    if (enabled || sharp) mat.defines.GTT_TRAFFIC = 1;
     else delete mat.defines.GTT_TRAFFIC;
     mat.needsUpdate = true;
   }
@@ -157,7 +158,7 @@ export function updateCarLights(roll, night, rain, brake, reverse, motion) {
   lightLevel.value = night ? 1 : rain * .8;
   details?.frame(roll,night,rain,brake,reverse,motion);
 }
-const loader = new GLTFLoader(), cars = new Map(), pending = [];
+const loader = new GLTFLoader(), cars = new Map(), pending = new Map(), settled = new Set();
 
 // Riduce le texture per non riempire la memoria video (soprattutto sul telefono).
 function shrink(texture, size) {
@@ -236,7 +237,8 @@ async function load(name, base) {
   const k = (LENGTH[name] || 22) / (box.max.z - box.min.z);
   geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2).scale(k, k, k);
   const size = name === HERO ? 1024 : MOBILE ? 256 : 512;
-  for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) shrink(material[key], size);
+  for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) shrink(material[key], key === "map" ? Math.max(size, MOBILE ? 512 : 1024) : size);
+  if (material.map) material.map.anisotropy = MOBILE ? 2 : 8;
   const length = LENGTH[name] || 22;
   if (!MOBILE) trafficFinish(material, length);
   cars.set(name, { geometry, material, ...simplify(geometry, material.map.image, length / (MOBILE ? 30 : 36)), length });
@@ -310,7 +312,13 @@ function put({ group, kind, color, hide, variant }) {
 }
 export function dressCar(group, kind, color, hide, variant = 0) {
   const job = { group, kind, color, hide, variant };
-  if (cars.size) put(job); else pending.push(job);
+  const names=KINDS[kind],asset=names?names[variant%names.length]:EXTRA[kind]?kind:null;
+  if(!asset)return;
+  if(settled.has(asset))put(job);
+  else{
+    if(!pending.has(asset))pending.set(asset,[]);
+    pending.get(asset).push(job);
+  }
 }
 // Geometria leggera per le auto in sosta, rivolta verso +x.
 export function parkedGeometry(name) {
@@ -434,16 +442,22 @@ function extraGeometry(kind, color) {
   }
   return extraPaint.get(key);
 }
-export const carsReady = (async () => {
-  const base = new URL("../assets/models/reali/", import.meta.url).href;
-  const xbase = new URL("../assets/models/vehicles/", import.meta.url).href;
-  const [results] = await Promise.all([
-    Promise.allSettled([...new Set(Object.values(KINDS).flat())].map(n => load(n, base))),
-    Promise.allSettled(Object.keys(EXTRA).map(k => loadExtra(k, xbase))).then(r => { for (const x of r) if (x.status === "rejected") console.warn("Veicolo non caricato:", x.reason); }),
-  ]);
-  for (const r of results) if (r.status === "rejected") console.warn("Auto non caricata:", r.reason);
-  pending.splice(0).forEach(put);
-})();
+async function loadVehicle(name,extra=false){
+  const base=new URL(extra?"../assets/models/vehicles/":"../assets/models/reali/",import.meta.url).href;
+  try{
+    await (extra?loadExtra(name,base):load(name,base));
+    for(const job of pending.get(name)||[])put(job);
+  }catch(error){
+    console.warn("Veicolo non caricato:",name,error);
+  }finally{
+    pending.delete(name);settled.add(name);
+  }
+}
+export const heroReady=loadVehicle(HERO);
+export const carsReady=Promise.all([heroReady,
+  ...[...new Set(Object.values(KINDS).flat())].filter(n=>n!==HERO).map(n=>loadVehicle(n)),
+  ...Object.keys(EXTRA).map(n=>loadVehicle(n,true))
+]);
 
 // Il taxi del giocatore: berlina ridipinta, con insegna, scritte e stop.
 export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTex }) {

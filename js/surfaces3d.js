@@ -26,6 +26,15 @@ function planar(material, span, snow=false) {
         surfacePos = instanceMatrix * surfacePos;
       #endif
       vec2 pavementUv = (modelMatrix * surfacePos).xz / ${span.toFixed(1)};
+      vec3 faceN = normal;
+      #ifdef USE_INSTANCING
+        faceN = mat3(instanceMatrix) * faceN;
+      #endif
+      faceN = normalize(mat3(modelMatrix) * faceN);
+      if(abs(faceN.y) < .5){
+        vec3 facePos = (modelMatrix * surfacePos).xyz;
+        pavementUv = vec2(dot(facePos.xz, normalize(vec2(-faceN.z, faceN.x))), facePos.y) / ${span.toFixed(1)};
+      }
       #ifdef USE_MAP
         vMapUv = pavementUv;
       #endif
@@ -64,7 +73,71 @@ function frameTexture(draw, variant) {
   });
 }
 
+// Bassa, Media e Alta: telaio, vetrocamera, tende e penombra della stanza calcolati sul vetro, senza texture.
+function plainWindow(shader){
+  shader.vertexShader="varying vec2 vPane,vPaneSize;varying float vPaneSeed;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    vPane=uv;vPaneSize=vec2(1.);
+    vec4 paneAt=vec4(0.,0.,0.,1.);
+    #ifdef USE_INSTANCING
+      vPaneSize=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));paneAt=instanceMatrix*paneAt;
+    #endif
+    paneAt=modelMatrix*paneAt;
+    vPaneSeed=fract(sin(dot(paneAt.xyz,vec3(.17,.71,.33)))*453.2);`);
+  shader.fragmentShader="varying vec2 vPane,vPaneSize;varying float vPaneSeed;\n"+shader.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+    if(vPaneSize.x>1.5&&vPaneSize.y>1.5){
+      vec2 p=vPane*vPaneSize;float shop=step(7.9,vPaneSize.x),home=(1.-shop)*step(vPaneSize.x,5.9)*step(vPaneSize.y,5.4),soft=max(.03,fwidth(p.x)+fwidth(p.y));
+      float edge=min(min(p.x,vPaneSize.x-p.x),min(p.y,vPaneSize.y-p.y));
+      float span=mix(vPaneSize.x*.5,vPaneSize.x/max(1.,floor(vPaneSize.x/5.)),shop);
+      float bar=abs(mod(p.x+span*.5,span)-span*.5);
+      float rail=abs(vPane.y-mix(.7,.8,shop))*vPaneSize.y;
+      float frameMask=1.-smoothstep(.2,.2+soft,edge);
+      frameMask=max(frameMask,(1.-smoothstep(.075,.075+soft,bar))*step(.5,p.x)*step(p.x,vPaneSize.x-.5));
+      frameMask=max(frameMask,1.-smoothstep(.06,.06+soft,rail));
+      vec2 room=vPane+.09*normalize(vViewPosition).xy;
+      float drape=home*step(vPaneSeed,.72)*(1.-smoothstep(.0,.03,min(room.x,1.-room.x)-.13-.13*vPaneSeed));
+      float blind=home*step(.8,vPaneSeed)*step(1.-(vPaneSeed-.8)*3.2,room.y);
+      float folds=.82+.18*sin(room.x*95.);
+      vec3 cloth=mix(vec3(.62,.56,.47),vec3(.5,.29,.22),step(.55,fract(vPaneSeed*7.)))*folds;
+      cloth=mix(cloth,vec3(.55,.52,.45)*(.8+.2*step(.5,fract(room.y*18.))),blind);
+      float cover=max(drape,blind);
+      diffuseColor.rgb*=.5+.75*smoothstep(0.,1.,vPane.y);
+      // Ombra portata del vano: il vetro sembra arretrato rispetto al muro.
+      float recess=max(1.-smoothstep(.15,.95,vPaneSize.y-p.y),.7*(1.-smoothstep(.1,.6,p.x)));
+      if(shop>.5){
+        float shelf=step(.88,fract(room.y*3.)),goods=step(.34,fract(room.y*3.))*step(.24,fract(room.x*vPaneSize.x*.55));
+        vec3 wares=mix(vec3(.4,.22,.1),vec3(.1,.22,.24),fract(floor(room.x*vPaneSize.x*.55)*.72+vPaneSeed));
+        diffuseColor.rgb=mix(diffuseColor.rgb,wares,(.5*goods+.3*shelf)*step(room.y,.78));
+      }
+      diffuseColor.rgb=mix(diffuseColor.rgb,cloth*.62,cover*.8);
+      totalEmissiveRadiance*=mix(vec3(1.),cloth*1.5,cover*.75);
+      diffuseColor.rgb*=1.-.62*recess;totalEmissiveRadiance*=1.-.3*recess;metalnessFactor*=1.-.5*recess;
+      metalnessFactor*=1.-.6*cover;
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.72,.68,.6),vec3(.2,.13,.09),step(.5,fract(vPaneSeed*3.))),frameMask);
+      totalEmissiveRadiance*=1.-frameMask;metalnessFactor=mix(metalnessFactor,0.,frameMask);roughnessFactor=mix(roughnessFactor,.6,frameMask);
+    }`);
+}
+
+// Portone in legno a due battenti, usato in tutti i profili.
+const paintDoor=c=>{
+        c.fillStyle="#2a2520";c.fillRect(0,0,256,256);
+        for(const x of [10,131]){
+          c.fillStyle="#74543c";c.fillRect(x,6,115,246);
+          for(let i=0;i<115;i++){
+            c.fillStyle=`rgba(32,15,4,${.11+.08*Math.sin(i*17)})`;c.fillRect(x+i,6,1,246);
+          }
+          c.fillStyle="#293a41";c.fillRect(x+12,14,91,97);
+          c.fillStyle="#69797a";c.fillRect(x+15,17,85,32);
+          c.fillStyle="#453324";c.fillRect(x+55,14,6,97);
+          for(const y of [125,185]){
+            c.strokeStyle="#ac8360";c.lineWidth=3;c.strokeRect(x+13,y,89,51);
+            c.strokeStyle="#402e20";c.strokeRect(x+17,y+2,81,47);
+          }
+        }
+        c.fillStyle="#dabb71";c.fillRect(136,128,6,17);c.fillRect(136,130,24,3);
+      };
 export function createSurfaces(m, renderer, draw) {
+  // Anche senza le superfici di Ultra le porte non sono pannelli lisci.
+  Object.assign(m.door,{map:draw(256,paintDoor),roughness:.68});m.door.color.set(0xffffff);
   const original = new Map(), textures = new Set();
   const paving = [m.sidewalk, m.raised, m.ground, m.centre, m.pedestrian];
   const loader = new THREE.TextureLoader();
@@ -73,10 +146,11 @@ export function createSurfaces(m, renderer, draw) {
     m[kind].push(mat);
     if(styles[kind])change(mat,styles[kind]);
   }
-  let generation = 0, active = false;
+  let generation = 0, active = false, batch=null;
   function change(material, props) {
-    const saved = {};
+    const saved = original.get(material)||{};
     for (const k of Object.keys(props)) {
+      if(Object.hasOwn(saved,k))continue;
       const old = material[k];
       saved[k] = old?.isColor || old?.isVector2 ? old.clone() : old;
     }
@@ -97,8 +171,14 @@ export function createSurfaces(m, renderer, draw) {
     textures.clear();
   }
   function keep(texture) { textures.add(texture); return texture; }
-  async function load(name, repeat = 1) {
-    const t = await loader.loadAsync("assets/textures/ultra/" + name + ".jpg");
+  async function load(name, repeat, signal) {
+    const response=await fetch("assets/textures/ultra/"+name+".jpg",{signal});
+    if(!response.ok)throw Error(`Texture ${name}: HTTP ${response.status}`);
+    const src=URL.createObjectURL(await response.blob());
+    let t;
+    try {t=await loader.loadAsync(src);}finally{URL.revokeObjectURL(src);}
+    if(signal.aborted){t.dispose();throw signal.reason;}
+    t.name=name+".jpg";
     if (name.endsWith("-color")) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.setScalar(repeat);
@@ -108,38 +188,49 @@ export function createSurfaces(m, renderer, draw) {
   async function setEnabled(enabled,extreme=false) {
     const mode=enabled?(extreme?2:1):0;
     if (active === mode) return;
+    batch?.abort();
     if(active)reset();
     active = mode;
     const id = ++generation;
     if (!active) { reset(); return; }
+    const controller=batch=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),9000),signal=controller.signal;
     try {
       // Fino al caricamento completo restano visibili le superfici della qualità Alta.
-      const sets = ["asfalto", "lastre", "porfido", "intonaco"];
+      const sets = ["asfalto", "lastre", "porfido", "intonaco"]; // l'intonaco serve solo alle cornici in Extreme: i muri sono di js/facciate3d.js
       const pending = sets.flatMap(name => ["color", "normal", "rough"].map(type =>{
         const repeat=name==="intonaco"?1/19:1;
-        const hd=extreme&&(name==="intonaco"?"facciata4k":name==="asfalto"&&type==="color"?"strada4k":null);
-        const base=()=>load(`${name}-${type}`,repeat);
-        return hd?load(`${hd}-${type}`,repeat).catch(base):base();
+        const hd=extreme&&name==="asfalto"&&type==="color"?"strada4k":null;
+        const base=()=>load(`${name}-${type}`,repeat,signal);
+        if(name==="intonaco"&&!extreme)return async()=>null;
+        return hd?()=>load(`${hd}-${type}`,repeat,signal).catch(base):base;
       }));
-      pending.push(load("vernice"));
-      if(extreme)pending.push(load("coppi-color",.11));
-      const results = await Promise.allSettled(pending);
-      if(extreme&&navigator.onLine&&navigator.serviceWorker){
+      pending.push(()=>load("vernice",1,signal));
+      if(extreme)pending.push(()=>load("coppi-color",.11,signal));
+      const results=[];
+      let next=0;
+      await Promise.all(Array.from({length:3},async()=>{
+        while(next<pending.length&&!signal.aborted){
+          const i=next++;
+          try{results[i]=await pending[i]();}catch{results[i]=null;}
+        }
+      }));
+      if(id===generation&&extreme&&!signal.aborted&&navigator.onLine&&navigator.serviceWorker){
         navigator.serviceWorker.ready.then(r=>r.active?.postMessage("cache-extreme")).catch(()=>{});
       }
       if (id !== generation) {
-        for (const r of results) r.value?.dispose();
+        for (const texture of results) texture?.dispose();
         return;
       }
-      const maps = results.map(r => r.value?keep(r.value):null);
+      const maps = pending.map((_,i)=>results[i]?keep(results[i]):null);
       const [road, slabs, stone, plaster] = sets.map((_, i) => ({
         map: maps[i * 3], normalMap: maps[i * 3 + 1], roughnessMap: maps[i * 3 + 2], bumpMap: null,
         normalScale: new THREE.Vector2().setScalar([0.49, 0.42, 0.77, 0.52][i]),
       }));
       if(extreme){
         if(maps[13]){
-          styles.roofs={map:maps[13],normalMap:m.roofs[0].normalMap,bumpMap:null,roughness:.83};
-          for(const mat of m.roofs)change(mat,styles.roofs);
+          styles.roofs={map:maps[13],normalMap:null,bumpMap:null,roughness:.83};
+          for(const mat of m.roofs)if(!m.own.has(mat))change(mat,styles.roofs);
         }
         if(slabs.map)change(m.curb,{...slabs,color:0xe9e5db,roughness:.91});
         if(road.map)change(m.flat,{...road,color:0xa4a8ae,roughness:.87});
@@ -172,23 +263,7 @@ export function createSurfaces(m, renderer, draw) {
       }));
       styles.shutters={map:slats};
       for (const mat of m.shutters) change(mat,styles.shutters);
-      const door=keep(draw(256,c=>{
-        c.fillStyle="#2a2520";c.fillRect(0,0,256,256);
-        for(const x of [10,131]){
-          c.fillStyle="#74543c";c.fillRect(x,6,115,246);
-          for(let i=0;i<115;i++){
-            c.fillStyle=`rgba(32,15,4,${.11+.08*Math.sin(i*17)})`;c.fillRect(x+i,6,1,246);
-          }
-          c.fillStyle="#293a41";c.fillRect(x+12,14,91,97);
-          c.fillStyle="#69797a";c.fillRect(x+15,17,85,32);
-          c.fillStyle="#453324";c.fillRect(x+55,14,6,97);
-          for(const y of [125,185]){
-            c.strokeStyle="#ac8360";c.lineWidth=3;c.strokeRect(x+13,y,89,51);
-            c.strokeStyle="#402e20";c.strokeRect(x+17,y+2,81,47);
-          }
-        }
-        c.fillStyle="#dabb71";c.fillRect(136,128,6,17);c.fillRect(136,130,24,3);
-      }));
+      const door=keep(draw(256,paintDoor));
       change(m.door,{map:door,color:0xffffff,roughness:.68});
       const blocks = keep(draw(256, c => {
         c.fillStyle = "#ccc"; c.fillRect(0, 0, 256, 256);
@@ -207,10 +282,14 @@ export function createSurfaces(m, renderer, draw) {
           c.fillRect(seed>>>24,seed>>>12&255,1,1);
         }
       }
-      change(m.plinth, { map: blocks, bumpMap: blocks, bumpScale: 0.18 });
+      if(!m.own.has(m.plinth))change(m.plinth, { map: blocks, bumpMap: blocks, bumpScale: 0.18 });
     } catch (error) {
+      if(id!==generation)return;
       reset();
       console.warn("Superfici Ultra: restano i materiali di base.", error);
+    } finally {
+      clearTimeout(timer);
+      if(batch===controller)batch=null;
     }
   }
   planar(m.road, 33);
@@ -221,7 +300,7 @@ export function createSurfaces(m, renderer, draw) {
   // Gli interni sono simulati sul vetro, senza aggiungere una stanza per finestra.
   for(const windowMat of m.windows){
     windowMat.onBeforeCompile=function(shader){
-      if(!this.defines.UDINE_SURFACE)return;
+      if(!this.defines.UDINE_SURFACE){plainWindow(shader);return;}
       shader.vertexShader="varying vec2 vRoom;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
         vec4 centre=vec4(0.,0.,0.,1.);
         #ifdef USE_INSTANCING

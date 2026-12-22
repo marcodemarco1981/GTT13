@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=33";
-import {carsReady,showroomCar} from "./cars3d.js?v=20";
+import {dressPerson,PERSON_K} from "./models3d.js?v=42";
+import {heroReady,showroomCar} from "./cars3d.js?v=22";
 
 // Le sale autonome usano materiali standard condivisi dai due renderer.
 let gpu,starting=false,failed=false;
@@ -170,7 +170,7 @@ export function room(place){
   let mechanic,time=0,preview,paint;
   if(type==="garage"){
     blocks.push([0,-6,6,12]);
-    carsReady.then(()=>{
+  heroReady.then(()=>{
       preview=showroomCar();
       if(!preview)return;
       preview.position.set(0,3.54,-6);

@@ -4,6 +4,7 @@
 // Il rialzo è reso dai gradini lungo il bordo: l'interno resta a quota
 // del suolo, così pedoni e folla non cambiano quota.
 // ============================================================
+import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 export function initPedZones({ THREE, scene, terraces=[] }) {
   const group = new THREE.Group(); group.name = "Piazze pedonali rialzate"; scene.add(group);
   const stone = new THREE.MeshStandardMaterial({ color: "#c9bfae", roughness: 0.88 });
@@ -79,6 +80,20 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
       for (const q of offset(pts, 8)) { bollard(q[0] - 2.2, q[1]); bollard(q[0] + 2.2, q[1]); }
     }
   }
+  // Sedia da caffè: seduta e schienale intrecciati, telaio in tubo. Guarda verso -x (il tavolo).
+  const chairs = [], cups = [];
+  const block = (w, h, d, x, y, z, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z).toNonIndexed();
+  const rod = (r, h, x, y, z, rz = 0, rx = 0) => new THREE.CylinderGeometry(r, r, h, 6).rotateZ(rz).rotateX(rx).translate(x, y, z).toNonIndexed();
+  const weave = mergeGeometries([
+    ...[-0.6, -0.36, -0.12, 0.12, 0.36, 0.6].map((x) => block(0.2, 0.1, 1.44, x, 2.12, 0)),
+    ...[2.6, 2.86, 3.12, 3.38, 3.64].map((y) => block(0.1, 0.18, 1.4, 0.78 + (y - 2.1) * 0.16, y, 0, -0.16)),
+  ]);
+  const frame = mergeGeometries([
+    ...[-0.7, 0.7].flatMap((z) => [rod(0.07, 2.1, -0.66, 1.05, z), rod(0.07, 3.9, 0.93, 1.94, z, -0.14), rod(0.06, 1.5, 0.05, 2.02, z, Math.PI / 2),
+      rod(0.06, 1.35, 0.12, 2.78, z, Math.PI / 2), rod(0.06, 0.8, -0.56, 2.42, z)]),
+    rod(0.07, 1.4, 1.02, 3.84, 0, 0, Math.PI / 2),
+  ]);
+  const cup = new THREE.LatheGeometry([[0, 0.05], [0.42, 0.05], [0.46, 0.09], [0.16, 0.1], [0.2, 0.36], [0.17, 0.36], [0.14, 0.14], [0, 0.14]].map(([r, h]) => new THREE.Vector2(r, h)), 14);
   // Dehors di Piazza Matteotti: ombrelloni bianchi con tavolini e sedie lungo i due lati delle case (foto).
   function dehor(x, y, yaw, k) {
     const cloth = new THREE.MeshStandardMaterial({ color: "#f3f0e6", roughness: 0.85, side: THREE.DoubleSide });
@@ -89,8 +104,8 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
     for (let i = 0; i < 3; i++) {
       const a = yaw + i * 2.1 + k, cx = x + Math.cos(a) * 3.2, cz = y + Math.sin(a) * 3.2;
       if(i===0 || (i===1 && k>2))terraces.push({x:cx,z:cz,y:2.25,yaw:Math.PI-a});
-      add(new THREE.BoxGeometry(1.7, 0.25, 1.7), iron, cx, 2.1, cz);
-      add(new THREE.BoxGeometry(1.7, 1.9, 0.2), iron, cx + Math.cos(a) * 0.8, 3.1, cz + Math.sin(a) * 0.8);
+      chairs.push([cx, cz, -a]);
+      if (i < 2) cups.push([x + Math.cos(a + 0.35) * 1.25, y + Math.sin(a + 0.35) * 1.25]);
     }
   }
   const M0 = (window.TaxiPedZones || []).find((z) => z.name === "Piazza Matteotti");
@@ -110,6 +125,18 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
         dehor(x, y, Math.atan2(uy, ux), i * 0.7);
       }
     });
+  }
+  if (chairs.length) {
+    const rattan = new THREE.MeshStandardMaterial({ color: "#a9794a", roughness: 0.78 }), porcelain = new THREE.MeshStandardMaterial({ color: "#f6f3ea", roughness: 0.25 });
+    const o = new THREE.Object3D();
+    const many = (geometry, material, list, place) => {
+      const m = new THREE.InstancedMesh(geometry, material, list.length); m.castShadow = m.receiveShadow = true;
+      list.forEach((q, i) => { place(q); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+      m.computeBoundingSphere(); group.add(m);
+    };
+    const seat = ([x, z, yaw]) => { o.position.set(x, 0, z); o.rotation.set(0, yaw, 0); };
+    many(weave, rattan, chairs, seat); many(frame, iron, chairs, seat);
+    many(cup, porcelain, cups, ([x, z]) => { o.position.set(x, 3.38, z); o.rotation.set(0, 0, 0); });
   }
   const F = window.TaxiPedFurniture;
   if (F) {

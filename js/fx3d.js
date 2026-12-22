@@ -29,7 +29,7 @@ export function initFx({ THREE, scene }) {
   const sparkTex = radial("rgba(255,240,170,1)", "rgba(255,120,30,0)");
 
   // ---- fumo ----
-  const SMOKE_N = 70, smoke = [];
+  const SMOKE_N = window.TAXI_TOUCH ? 70 : 130, smoke = [];
   for (let i = 0; i < SMOKE_N; i++) {
     const mat = new THREE.SpriteMaterial({ map: puffTex, color: "#555", transparent: true, depthWrite: false, opacity: 0 });
     const s = new THREE.Sprite(mat); s.visible = false; scene.add(s);
@@ -71,7 +71,7 @@ export function initFx({ THREE, scene }) {
   }
 
   // ---- frammenti (vetri, lamiere, plastica) ----
-  const DEB_N = 70, deb = [];
+  const DEB_N = window.TAXI_TOUCH ? 70 : 170, deb = [];
   const debMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3 }), DEB_N);
   debMesh.frustumCulled = false; debMesh.castShadow = false; debMesh.count = DEB_N;
   const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -80,7 +80,7 @@ export function initFx({ THREE, scene }) {
   debMesh.name="Frammenti da urto";
   let debAt = 0;
   const GLASS = ["#a9d8ea", "#cfe9f2", "#86b7cc"], METAL = ["#8d9298", "#b7bcc2", "#5d6268"];
-  function emitDebris(x, y, z, n, paint, dirX = 0, dirZ = 0, power = 40) {
+  function emitDebris(x, y, z, n, paint, dirX = 0, dirZ = 0, power = 40, plain = false) { // plain: solo il colore dato, niente vetri e lamiere
     for (let i = 0; i < n; i++) {
       const k = debAt++ % DEB_N, d = deb[k], a = Math.random() * Math.PI * 2, sp = power * (0.35 + Math.random());
       d.life = 1.6 + Math.random() * 1.4;
@@ -90,7 +90,7 @@ export function initFx({ THREE, scene }) {
       d.rx = d.ry = d.rz = Math.random() * 3;
       const r = Math.random(), s = 0.5 + Math.random() * 1.2;
       d.sx = s * (r < 0.5 ? 1.6 : 1); d.sy = s * 0.35; d.sz = s;
-      debMesh.setColorAt(k, tmpC.set(r < 0.4 ? GLASS[k % 3] : r < 0.75 ? (paint || "#c33") : METAL[k % 3]));
+      debMesh.setColorAt(k, tmpC.set(plain ? paint : r < 0.4 ? GLASS[k % 3] : r < 0.75 ? (paint || "#c33") : METAL[k % 3]));
     }
     if (debMesh.instanceColor) debMesh.instanceColor.needsUpdate = true;
   }

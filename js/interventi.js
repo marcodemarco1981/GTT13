@@ -1,0 +1,132 @@
+import {pursuit} from "./inseguimento3d.js?v=4";
+// Stato della sola guida libera. Le coordinate della simulazione sono x,y.
+export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const root=new T.Group();scene.add(root);
+  const box=new T.BoxGeometry(),paint=new Map();
+  function part(parent,color,x,y,z,w,h,d,lit=false){
+    const key=color+":"+lit;
+    if(!paint.has(key))paint.set(key,lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color}));
+    const o=new T.Mesh(box,paint.get(key));
+    o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o;
+  }
+  function unit(kind){
+    const car=vehicle(kind==="fire"?"#c93219":kind==="police"?"#eef2f5":"#f5f8ee",false,kind);
+    root.add(car);car.name="Intervento · "+kind;
+    const lamps=[-1,1].map(i=>part(car,0x369cff,0,kind==="police"?7.5:12,i*1.65,2,.8,2,true));
+    return (p,time)=>{
+      car.visible=!!p;if(!p)return;
+      car.position.set(p.x,.5,p.y);car.rotation.y=-p.angle;
+      lamps[0].visible=time%.48<.24;lamps[1].visible=!lamps[0].visible;
+    };
+  }
+  const hunt=pursuit({T,root,G,game,unit,part,confiscate,save});
+  function report(points,where,theft=false,blast=null){
+    const s=G.run?.free;if(!s)return;
+    let witness;
+    for(const a of G.peds){
+      const d=distance(a,where);
+      if(a.down>0||d>95)continue;
+      if(!witness&&!a.crossing){
+        witness=a;a.pause=2.4;a.calling=2.4;a.sp=10;
+      }else{
+        a.pause=0;a.sp=26;a.fright=3;
+        if((a.x-where.x)*Math.cos(a.angle)+(a.y-where.y)*Math.sin(a.angle)<0)a.dir*=-1;
+      }
+    }
+    if(!theft&&!witness&&!G.police?.free)return;
+    const q=G.police?.free?G.police:hunt.start(where,blast);
+    G.police=q;
+    q.stars=Math.min(5,q.stars+points);q.still=0;q.unseen=0;
+    if(blast){
+      if(q.age<(q.quiet||0))return;
+      q.quiet=q.age+7;
+      game.audio.mix?.effect("radio",.21,where,"world");
+      game.audio.mix?.talk(blast.wanted?"Centrale alle pattuglie, ricercato in fuga su un taxi.":blast.fire?"Centrale alle pattuglie, segnalato un incendio doloso.":"Centrale alle pattuglie, segnalata un'esplosione.",false,"central");
+      game.toast(blast.wanted?"Vi hanno riconosciuti · seminali!":(blast.fire?"Incendio segnalato":"Esplosione segnalata")+" · arrivano i vigili","bad");
+      return;
+    }
+    game.audio.mix?.effect("radio",.21,where,"world");
+    game.audio.mix?.talk(theft?"Centrale alle pattuglie, segnalato un furto.":"Centrale alle pattuglie, richiesta di intervento.",false,"central");
+    game.toast((witness?"Un testimone chiama i vigili":"Allarme del mezzo")+" · fermati o seminali","bad");
+  }
+  // Percorso locale sul perimetro di Largo del Teatro.
+  const route=GameMap.roads[GameMap.nearestRoad(site.x+8,site.y-4).ri];
+  function along(s){
+    s=(s+route._total)%route._total;
+    let i=1;while(route._cum[i]<s)i++;
+    const a=route.pts[i-1],b=route.pts[i],angle=Math.atan2(b.y-a.y,b.x-a.x);
+    const l=s-route._cum[i-1];
+    return {x:a.x+Math.cos(angle)*l,y:a.y+Math.sin(angle)*l,angle};
+  }
+  let rescue;
+  function dispatch(){
+    const vehicles=["fire","ambulance","police"].map(unit);
+    const dome=new T.SphereGeometry(.5,16,8,0,Math.PI*2,0,Math.PI*.56);
+    const vest=new T.CylinderGeometry(.46,.51,1,16);
+    const brim=new T.CylinderGeometry(.5,.5,1,16);
+    const staff=["#de8122","#de8122","#daefff","#214893","#52624f","#b4867a","#65425b"].map((color,i)=>{
+      const fig=spawnPedFigure(color);root.add(fig);
+      if(i<4){
+        const coat=i<2?0x203045:i===2?0xf66e26:0x214893;
+        const helmet=i<2?0xf3b22e:i===2?0xffffff:0x202c44;
+        part(fig,coat,0,8.1,0,2.87,3.8,3.43).geometry=vest;
+        for(const y of [7,9.3])part(fig,0xeaf594,0,y,0,2.96,.29,3.49,true).geometry=brim;
+        part(fig,helmet,0,12.05,0,3.13,2.45,3.04).geometry=dome;
+        part(fig,helmet,.24,12,0,3.82,.19,3.22).geometry=brim;
+        if(i<2)part(fig,0xf2bc45,-1.45,8.4,0,1.14,3.1,1.34).geometry=brim;
+      }
+      return fig;
+    });
+    const hose=new T.Group();root.add(hose);
+    const sprays=[];
+    for(const x of [11097,11103]){
+      const trajectory=u=>new T.Vector3(x+(11084-x)*u,4+10*u+Math.sin(u*Math.PI)*4,5894-14*u);
+      for(let i=0;i<18;i++){
+        const a=trajectory(i/18),b=trajectory((i+1)/18),mid=a.clone().lerp(b,.5);
+        const jet=part(hose,i%2?0x9bdcff:0xe9faff,mid.x,mid.y,mid.z,.37,.37,a.distanceTo(b)+.05,true);
+        jet.lookAt(b);sprays.push(jet);
+      }
+    }
+    const tape=new T.Group();root.add(tape);
+    for(const i of [-1,1]){
+      part(tape,0xe77824,11111,2,5887+i*14,1,4,1);
+      part(tape,0xf5edce,11111,3,5887+i*14,1.1,.8,1.1);
+    }
+    for(let i=0;i<14;i++)part(tape,i%2?0xf13724:0xffffff,11111,3,5874+2*i,.16,.52,2);
+    return (age,near)=>{
+      const active=near&&age<52;
+      vehicles.forEach((move,i)=>{
+        const t=age-i*2-4;
+        const pos=active&&t>=0?along(150-i*26-Math.max(0,7-t)*13+Math.max(0,age-43-i)*24):null;
+        move(pos,t);
+      });
+      tape.visible=active&&age>15&&age<43;
+      hose.visible=active&&age>=16&&age<38;
+      if(hose.visible)sprays.forEach((m,i)=>m.scale.x=m.scale.y=.23+.08*Math.cos(age*26-i*2));
+      staff.forEach((fig,i)=>{
+        fig.visible=active&&age>11+i&&age<43;if(!fig.visible)return;
+        const a=along(150-Math.min(i,2)*26),u=T.MathUtils.smoothstep(age-i,11,15)*(1-T.MathUtils.smoothstep(age,39,43));
+        const x=[11097,11103,11114,11111,11116,11119,11117][i],y=[5894,5894,5916,5881,5889,5883,5876][i];
+        fig.position.set(a.x+(x-a.x)*u,.35,a.y+(y-a.y)*u);
+        fig.rotation.y=-Math.atan2(site.y-y,site.x-x);fig.userData.brace=i<2?.83:0;
+      });
+    };
+  }
+  function frame(dt,s,p){
+    root.visible=!!s;
+    if(!s)return;
+    hunt.chase(dt,s,p);
+    if(s.stage<4){rescue?.(0,false);return;}
+    const old=s.fireAge;s.fireAge+=dt;
+    const near=distance(p,site)<460;
+    if(near&&s.fireAge<52)rescue??=dispatch();
+    rescue?.(s.fireAge,near);
+    for(const [at,kind] of [[4,"fire"],[6,"ambulance"],[8,"police"]]){
+      if(near&&old<at&&s.fireAge>=at)game.audio.mix?.siren(kind,site);
+    }
+    if(near&&old<16&&s.fireAge>=16)game.toast("Vigili del fuoco · strada chiusa","info");
+    if(near&&old<38&&s.fireAge>=38)game.toast("Incendio spento · verifica dell’edificio","good");
+  }
+  return {frame,report,hidden:hunt.hidden};
+}

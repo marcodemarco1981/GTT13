@@ -5,6 +5,7 @@
 // gente ci sono alieni di ogni specie (e un disco volante sopra il locale).
 // Le figure si accendono solo quando il giocatore è vicino.
 // ============================================================
+import { SKATE, skateSpot } from "./skate3d.js?v=1";
 export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK = 1 }) {
   const K = personK;
   const rnd = (() => { let s = 20241; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
@@ -85,17 +86,55 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   // ---- singoli gruppi ----
   const groups = [];
   const scratch = {};
-  for (const bar of BARS) {
-    const nightOnly = bar.id === "torriani";
+  // Gruppi senza locale di serie: il dehors del Brasil Bar Café e la gente al laghetto di notte.
+  const lake = (M.lakes || [])[0], EXTRA = [
+    { id: "brasil", short: "Brasil Bar Café", x: 10405.7, y: 9215.3, ry: 0.333, hw: 13, hd: 4, door: { x: 10408.3, y: 9222.8 },
+      folk: { people: 16, plus: 5, tables: 0, depth: 15, skip: (u, v) => Math.abs(u) < 13 && v < 18 } },
+  ];
+  if (lake) {
+    let cx = 0, cy = 0; const n = lake.flat.length / 2; for (let i = 0; i < n; i++) { cx += lake.flat[i * 2] / n; cy += lake.flat[i * 2 + 1] / n; }
+    EXTRA.push({ id: "laghetto", short: "Laghetto", x: cx, y: cy, ry: 0, hw: 10, hd: 4, door: { x: cx, y: cy },
+      folk: { people: 24, plus: 4, tables: 5, night: true, dance: true, focus: { x: cx, y: cy }, lamps: true,
+        // Sulla riva dal lato del ristorante e della strada: la baracca dall'altra parte resta deserta.
+        spot: () => { const i = (n * (0.18 + 0.44 * rnd())) | 0, k = 1.16 + 0.42 * rnd(), u = rnd(), a = i % n, b = (i + 1) % n, x = lake.flat[a * 2] + (lake.flat[b * 2] - lake.flat[a * 2]) * u, y = lake.flat[a * 2 + 1] + (lake.flat[b * 2 + 1] - lake.flat[a * 2 + 1]) * u; return { x: cx + (x - cx) * k, y: cy + (y - cy) * k }; } } });
+  }
+  // Pubblico della festa hip hop allo skate park dei Rizzi: a tempo ci pensa js/skate3d.js.
+  EXTRA.push({ id: "skatepark", short: "Rizzi Jam", x: SKATE.x, y: SKATE.y, ry: SKATE.ry, hw: 10, hd: 4, door: { x: SKATE.x, y: SKATE.y },
+    folk: { people: window.TAXI_TOUCH ? 14 : 26, plus: 3, tables: 0, night: true, hip: true, focus: { x: SKATE.x + 18, y: SKATE.y - 36 }, spot: () => skateSpot(rnd) } });
+  // Donne in carne in abito da sera: il corpo lo adatta models3d.js (opzione "full" = colore del vestito).
+  const DRESSES = ["#b3122f", "#c81e82", "#0c7a64", "#23202b", "#d8a21c", "#5b2a9c"], TONES = ["#f1c9a5", "#d4a07e", "#8d5a3a", "#e6b794", "#4a2e1d"];
+  let dressAt = 0;
+  function plusFigure(P, hip) {
+    const n = dressAt++, fig = createPersonFigure({ hip: hip ? {} : null, model: 10, full: DRESSES[n % DRESSES.length], skinTone: TONES[n % TONES.length] });
+    fig.userData.pose = n % 2 ? "Wave" : "Idle"; P.add(fig); return fig;
+  }
+  // Ciò che si tiene in mano o in testa segue le ossa del modello, che arriva qualche istante dopo.
+  const hands = [], BARE = new Set([0, 3, 8, 9, 10]), wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), ws = new THREE.Vector3();
+  function holdThings(dt) {
+    for (let i = hands.length - 1; i >= 0; i--) {
+      const h = hands[i], bone = h.fig.getObjectByName(h.hat ? "Head" : "WristL"); if (!bone) continue;
+      if (!h.hat) h.fig.userData.drink = true;
+      let on = true; for (let o = h.fig; o; o = o.parent) if (!o.visible) { on = false; break; }
+      if (!on || (h.wait -= dt) > 0) continue;
+      h.fig.updateWorldMatrix(true, true); bone.getWorldQuaternion(wq); h.fig.getWorldQuaternion(pq); bone.getWorldScale(ws);
+      const k = K / ws.x, inv = wq.invert();
+      h.item.quaternion.copy(inv).multiply(pq);
+      // Scostamento in misure della persona: il bicchiere davanti al polso, il cappellino in cima al capo.
+      h.item.position.set(...(h.hat ? [-0.1, 3.5, 0] : [1.15, 0.25, 0])).applyQuaternion(h.item.quaternion).multiplyScalar(k);
+      h.item.scale.setScalar(k * (h.hat ? 0.82 : 0.62)); bone.add(h.item); hands.splice(i, 1);
+    }
+  }
+  for (const bar of [...BARS, ...EXTRA]) {
+    const folk = bar.folk || {}, party = bar.id === "torriani", nightOnly = party || !!folk.night;
     const f = { x: Math.sin(bar.ry), y: Math.cos(bar.ry) }, tg = { x: Math.cos(bar.ry), y: -Math.sin(bar.ry) };
     const nr = M.nearestRoad(bar.door.x, bar.door.y);
     const dist = nr ? nr.dist : 14;
-    const depth = Math.max(26, Math.min(48, dist + 8));
+    const depth = folk.depth || Math.max(26, Math.min(48, dist + 8));
     const root = new THREE.Group(); root.name = "Folla " + bar.short; root.visible = false; scene.add(root);
-    const spots = [], put = (u, v) => ({ x: bar.x + tg.x * u + f.x * v, y: bar.y + tg.y * u + f.y * v });
-    const free = (p, r) => !M.collideBuildings(p.x, p.y, 2) && spots.every((s) => Math.hypot(s.x - p.x, s.y - p.y) > r);
+    const spots = [], put = (u, v) => folk.spot ? folk.spot() : folk.skip?.(u, v) ? { x: bar.x, y: bar.y } : { x: bar.x + tg.x * u + f.x * v, y: bar.y + tg.y * u + f.y * v };
+    const free = (p, r) => !M.collideBuildings(p.x, p.y, 2) && !(folk.spot && M.waterAt(p.x, p.y)) && spots.every((s) => Math.hypot(s.x - p.x, s.y - p.y) > r);
     // tavolini alti
-    const nTables = nightOnly ? 5 : 4;
+    const nTables = folk.tables ?? (party ? 5 : 4);
     for (let tries = 0, n = 0; n < nTables && tries < 80; tries++) {
       const p = put((rnd() * 2 - 1) * (bar.hw + 6), bar.hd + 6 + rnd() * depth * 0.8);
       if (!free(p, 9 * Math.max(K, 0.6))) continue;
@@ -106,7 +145,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
       for (let i = 0; i < 3; i++) { const gl = new THREE.Mesh(glassGeo, pick(glassMats)); gl.position.set(Math.cos(i * 2.1) * 1.6, 9.4, Math.sin(i * 2.1) * 1.6); t.add(gl); }
       root.add(t);
     }
-    const nPeople = nightOnly ? 26 : 24, nAliens = nightOnly ? 13 : 0;
+    const nPeople = folk.people ?? (party ? 26 : 24), nAliens = party ? 13 : 0;
     const people = [], aliens = [], smokers = [];
     const place = (kindFn, count, list, spread, gap = 4.6 * Math.max(K, 0.6)) => {
       for (let tries = 0, n = 0; n < count && tries < 2500; tries++) {
@@ -115,7 +154,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
         if (!free(p, gap)) continue;
         spots.push({ ...p, r: gap }); n++;
         const P = new THREE.Group(); P.position.set(p.x, 0, p.y); P.scale.setScalar(K);
-        const toward = rnd() < 0.5 ? { x: bar.x + f.x * 12 - p.x, y: bar.y + f.y * 12 - p.y } : { x: rnd() - 0.5, y: rnd() - 0.5 };
+        const toward = folk.focus && rnd() < (folk.hip ? 0.85 : 0.55) ? { x: folk.focus.x - p.x, y: folk.focus.y - p.y } : rnd() < 0.5 ? { x: bar.x + f.x * 12 - p.x, y: bar.y + f.y * 12 - p.y } : { x: rnd() - 0.5, y: rnd() - 0.5 };
         P.rotation.y = -Math.atan2(toward.y, toward.x);
         const fig = kindFn(P, n);
         root.add(P);
@@ -123,16 +162,17 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
       }
     };
     place((P, n) => {
-      const fig = createPersonFigure({ model: (n * 5 + groups.length * 3) % 14 });
-      fig.userData.pose = rnd() < 0.5 ? "Wave" : "Idle";
+      if (n <= (folk.plus || 0)) return plusFigure(P, folk.hip);
+      const model = (n * 5 + groups.length * 3) % 14, fig = createPersonFigure({ model: folk.hip ? [2, 3, 4, 8, 11, 12, 1][n % 7] : model, hip: folk.hip ? {} : null });
+      fig.userData.pose = rnd() < 0.5 && !folk.hip ? "Wave" : "Idle";
       P.add(fig);
-      if (rnd() < 0.6) { const gl = new THREE.Mesh(glassGeo, pick(glassMats)); gl.position.set(3.1, 9.6, 1.5); P.add(gl); }
+      if (rnd() < 0.6) hands.push({ fig, item: new THREE.Mesh(glassGeo, pick(glassMats)), wait: 1.2 });
       if (rnd() < 0.3) {
-        const c = new THREE.Mesh(cigGeo, cigMat); c.position.set(3.4, 11.0, 0.5); c.rotation.y = 0.3; P.add(c);
-        const em = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), emberMat); em.position.set(3.4 + Math.sin(0.3) * 0.75, 11.0, 0.5 + Math.cos(0.3) * 0.75); P.add(em);
+        const c = new THREE.Mesh(cigGeo, cigMat); c.scale.setScalar(0.6); c.position.set(2.05, 11.5, 0.25); c.rotation.y = 1.35; P.add(c);
+        const em = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), emberMat); em.scale.setScalar(0.6); em.position.set(2.05 + Math.sin(1.35) * 0.45, 11.5, 0.25 + Math.cos(1.35) * 0.45); P.add(em);
         smokers.push({ P,x: p0(P, 3.4, 0.5).x, y: p0(P, 3.4, 0.5).y });
       }
-      if (rnd() < 0.25) { const hat = new THREE.Mesh(hatGeo, pick(hatMats)); hat.position.set(0, 14.9, 0); P.add(hat); }
+      if (!folk.hip && rnd() < 0.4 && BARE.has(model)) hands.push({ fig, item: new THREE.Mesh(hatGeo, pick(hatMats)), hat: true, wait: 0.6 });
       return fig;
     }, nPeople, people, 1.15);
     function p0(P, lx, lz) { const r = P.rotation.y; lx *= K; lz *= K; return { x: P.position.x + lx * Math.cos(r) + lz * Math.sin(r), y: P.position.z - lx * Math.sin(r) + lz * Math.cos(r) }; }
@@ -150,7 +190,8 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
 
     // disco volante sopra il Torriani
     let ufo = null;
-    if (nightOnly) {
+    if (folk.lamps) lampions(root, bar);
+    if (party) {
       ufo = new THREE.Group(); ufo.position.set(bar.x + f.x * 14, 64, bar.y + f.y * 14);
       const disc = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 10), std("#aab4c0", { metalness: 0.7, roughness: 0.3 })); disc.scale.set(1, 0.26, 1); ufo.add(disc);
       const dome = new THREE.Mesh(new THREE.SphereGeometry(4, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std("#7dffd8", { emissive: "#7dffd8", emissiveIntensity: 0.8, transparent: true, opacity: 0.8 })); dome.position.y = 1.6; ufo.add(dome);
@@ -166,7 +207,16 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ map: puffTex(), color: "#c3121a", size: 2.2, transparent: true, opacity: 0.95, depthWrite: false }));
     spray.frustumCulled = false; root.add(spray);
     const sprayVel = new Float32Array(NS * 3), sprayLife = new Float32Array(NS);
-    groups.push({ bar, root, nightOnly, people, aliens, all: [...people, ...aliens], smokers, smoke, PUF, ufo, active: false, spray, sprayVel, sprayLife, sprayI: 0, NS });
+    groups.push({ bar, root, nightOnly, people, aliens, all: [...people, ...aliens], smokers, smoke, PUF, ufo, dance: !!folk.dance, active: false, spray, sprayVel, sprayLife, sprayI: 0, NS });
+  }
+
+  // Lampadine colorate tese fra i pali sulla riva: accese solo di notte, perché il gruppo si vede solo allora.
+  function lampions(root, bar) {
+    const n = lake.flat.length / 2, poles = []; const wood = std("#5a4330"), geo = new THREE.CylinderGeometry(0.28, 0.36, 13, 6), bulb = new THREE.SphereGeometry(0.42, 6, 5);
+    for (let k = 0; k < 6; k++) { const i = Math.round(n * (0.17 + 0.09 * k)) % n, x = bar.x + (lake.flat[i * 2] - bar.x) * 1.1, y = bar.y + (lake.flat[i * 2 + 1] - bar.y) * 1.1; if (M.collideBuildings(x, y, 2)) continue; const p = new THREE.Mesh(geo, wood); p.position.set(x, 6.5, y); p.castShadow = true; root.add(p); poles.push(p.position); }
+    const spots = []; for (let k = 1; k < poles.length; k++) for (let j = 0; j <= 9; j++) { const u = j / 9; spots.push([poles[k - 1].x + (poles[k].x - poles[k - 1].x) * u, 12.6 - 9.6 * u * (1 - u), poles[k - 1].z + (poles[k].z - poles[k - 1].z) * u]); }
+    const lights = new THREE.InstancedMesh(bulb, new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), Math.max(1, spots.length)), o = new THREE.Object3D(), c = new THREE.Color();
+    spots.forEach((q, i) => { o.position.set(...q); o.updateMatrix(); lights.setMatrixAt(i, o.matrix); lights.setColorAt(i, c.set(["#ffd27a", "#ff7a7a", "#7affb0", "#7ab8ff"][i % 4])); }); lights.frustumCulled = false; root.add(lights);
   }
 
   let t = 0, checkT = 0;
@@ -191,9 +241,10 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
         });
       }
     }
-    interact(dt);
+    interact(dt); if (hands.length) holdThings(dt);
     for (const c of groups) {
       if (!c.root.visible) continue;
+      if (c.dance) c.people.forEach((e, i) => { if (e.state === "stand" && i % 3) { e.fig.rotation.y = Math.sin(t * 2.6 + i) * 0.4; e.fig.position.x = Math.sin(t * 5.2 + i * 1.7) * 0.35; } });
       for (const e of c.aliens) {
         if (e.state !== "stand") continue;
         const u = e.fig.userData, ph = u.ph, bob = Math.abs(Math.sin(t * 4.2 + ph)) * 1.6;
@@ -230,7 +281,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     x.beginPath(); x.roundRect(4, 4, 120, 36, 10); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(52, 40); x.lineTo(64, 54); x.lineTo(72, 40); x.fill();
     x.fillStyle = "#c3121a"; x.font = "bold 24px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(txt, 64, 22);
-    return new THREE.CanvasTexture(c);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   });
   const poolGeo = new THREE.CircleGeometry(1, 18);
   const bloodMat = new THREE.MeshBasicMaterial({ color: "#7a0c10", transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -239,7 +290,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
 
   function showBubble(e, idx) {
     if (!e.bubble) {
-      e.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex[idx], depthWrite: false }));
+      e.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex[idx], depthWrite: false, color: "#a8a49b", toneMapped: false }));
       e.bubble.scale.set(11 / K, 4.8 / K, 1); e.bubble.position.y = 20; e.P.add(e.bubble);
     }
     e.bubble.material.map = bubbleTex[idx]; e.bubble.visible = true; e.bubbleT = 3.2 + rnd() * 2;
@@ -402,5 +453,23 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     startWitnesses(bc, best, false);
     return true;
   }
-  return { update, groups, solid, punch };
+  // Esplosione: chi è vicino cade e si rialza, gli altri scappano.
+  function blast(x, z, near, far) {
+    for (const c of groups) {
+      if (!c.root.visible) continue;
+      for (const e of c.all) {
+        if (e.absent || e.state === "down" || e.state === "gone") continue;
+        const dx = e.P.position.x - x, dz = e.P.position.z - z, d = Math.hypot(dx, dz) || 1;
+        if (d < near) {
+          e.state = "down"; e.t = 4 + rnd() * 2; e.run = false; e.vx = dx / d * 24; e.vz = dz / d * 24;
+          if (e.kind === "p") e.fig.userData.down = true;
+          if (e.bubble) e.bubble.visible = false;
+        } else if (d < far) {
+          showBubble(e, (rnd() * SCREAMS.length) | 0);
+          fleeFrom(e, x, z, 3 + rnd() * 2, 24 + rnd() * 8);
+        }
+      }
+    }
+  }
+  return { update, groups, solid, punch, blast };
 }

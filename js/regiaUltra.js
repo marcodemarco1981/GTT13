@@ -114,7 +114,12 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
     if(part){
       if(part!=="windowOpen"&&G.player.speed>3){game.toast("Ferma il taxi per aprire il vano.","info");return;}
       controls[part]=!controls[part];
-      if(part!=="windowOpen")game.audio.mix?.sample(controls[part]?part==="hood"?"bonnet":part==="doors"?"door":"trunk":"slam");
+      if(part!=="windowOpen"){
+        const opened=controls[part];
+        const cue=part==="hood"?"bonnet":part==="trunk"&&opened?"trunk":opened?"door-open":"door-close";
+        if(!game.audio.mix?.effect(cue,.27))
+          game.audio.mix?.sample(opened?part==="hood"?"bonnet":part==="doors"?"door":"trunk":"slam");
+      }
     }
     if(e.code==="KeyI"){
       const p=G.player;
@@ -122,6 +127,7 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
         game.toast("Per il lavaggio fermati al distributore.","info");return;
       }
       controls.wash=4;
+      if(game.audio.mix)game.audio.mix.washEnd=game.audio.mix.time+4;
       for(let i=0;i<5;i++)game.audio._noise(1,.18,"bandpass",2500,1,.75*i);
       game.toast("Lavaggio in corso · 4 secondi","info");
     }
@@ -247,8 +253,10 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
       camera.lookAt(p.x,y+3,p.y);camera.fov=43;camera.updateProjectionMatrix();
     }else if(cockpit){
       const c=Math.cos(p.angle),s=Math.sin(p.angle);
-      camera.position.set(p.x+1.4*c+1.37*s,y+4.92,p.y+1.4*s-1.37*c);
-      camera.lookAt(p.x+75*c,y+1.35,p.y+75*s);camera.fov=70;camera.updateProjectionMatrix();
+      // Sul colle l'abitacolo si inclina con l'auto.
+      const g=window.Terrain.gradient(p.x,p.y),climb=p.onBridge?0:g.x*c+g.y*s,side=p.onBridge?0:g.x*-s+g.y*c;
+      camera.position.set(p.x+1.4*c+1.37*s-4.6*climb*c,y+4.92+1.4*climb-1.37*side,p.y+1.4*s-1.37*c-4.6*climb*s);
+      camera.lookAt(p.x+75*c,y+1.35+75*climb,p.y+75*s);if(side)camera.rotateZ(Math.atan(side*.35));camera.fov=70;camera.updateProjectionMatrix();
       dashboard(p,blink);
     }
     if(!photo&&!reduced.matches&&mode!==2){

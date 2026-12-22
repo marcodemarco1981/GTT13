@@ -494,9 +494,44 @@
     return null;
   }
 
+  // ---------------- acqua ----------------
+  // Restituisce il corso d'acqua o il laghetto sotto il punto, oppure null (anche dove la strada lo copre).
+  // deep: Ledra e laghetti, dove si affonda; level: quota della superficie nella vista 3D; angle: direzione della corrente.
+  const streams = [];
+  for (const [name, kind, flat] of D.waterways || []) {
+    const deep = /ledra/i.test(name), w = kind === "river" ? 40 : /cormor/i.test(name) ? 24 : /ledra|palma|udine/i.test(name) ? 12 : 9;
+    for (let i = 2; i < flat.length; i += 2) streams.push({ name: name || "roggia", deep, w, ax: flat[i - 2], ay: flat[i - 1], bx: flat[i], by: flat[i + 1] });
+  }
+  const WCELL = 200, wetGrid = new Map(), wkey = (x, y) => x * 4099 + y;
+  for (const s of streams) for (let gx = Math.floor((Math.min(s.ax, s.bx) - 20) / WCELL); gx <= Math.floor((Math.max(s.ax, s.bx) + 20) / WCELL); gx++)
+    for (let gy = Math.floor((Math.min(s.ay, s.by) - 20) / WCELL); gy <= Math.floor((Math.max(s.ay, s.by) + 20) / WCELL); gy++) {
+      const k = wkey(gx, gy); if (!wetGrid.has(k)) wetGrid.set(k, []); wetGrid.get(k).push(s);
+    }
+  function roadCovers(x, y, pad) {
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let gy = cy - 1; gy <= cy + 1; gy++) for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      const arr = segGrid.get(gkey(gx, gy)); if (!arr) continue;
+      for (let i = 0; i < arr.length; i += 2) {
+        const r = roads[arr[i]], a = r.pts[arr[i + 1]], b = r.pts[arr[i + 1] + 1], lim = r.w / 2 + pad;
+        if (segDist2(x, y, a.x, a.y, b.x, b.y).d2 < lim * lim) return true;
+      }
+    }
+    return false;
+  }
+  function waterAt(x, y, pad = 7) {
+    let hit = null, best = Infinity;
+    for (const s of wetGrid.get(wkey(Math.floor(x / WCELL), Math.floor(y / WCELL))) || []) {
+      const r = segDist2(x, y, s.ax, s.ay, s.bx, s.by);
+      if (r.d2 < s.w * s.w / 4 && r.d2 < best) { best = r.d2; hit = { name: s.name, deep: s.deep, level: s.deep ? -4.4 : -1.7, x: r.qx, y: r.qy, angle: Math.atan2(s.by - s.ay, s.bx - s.ax) }; }
+    }
+    if (hit) return roadCovers(x, y, pad) ? null : hit;
+    for (const l of D.lakes || []) if (Math.abs(l.flat[0] - x) < 400 && Math.abs(l.flat[1] - y) < 400 && pointInPoly(x, y, l.flat)) return { name: l.name, deep: true, lake: true, level: 0.42, x, y, angle: null };
+    return null;
+  }
+
   window.GameMap = {
     manin,
-    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters, waterways: D.waterways || [],
+    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters.concat((D.lakes || []).map((l) => l.flat)), lakes: D.lakes || [], waterAt, waterways: D.waterways || [],
     ztl: D.ztl, gates: D.gates, locs, randomAddress,
     nodeX, nodeY, N,
     nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,

@@ -7,7 +7,7 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=20";
+import { carsReady } from "./cars3d.js?v=22";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
@@ -51,6 +51,7 @@ function capturedStep(f,sit){
   swing(f.arms.ll,_lat,-sample(8)*.26);
   swing(f.arms.lr,_lat,sample(9)*.26);
 }
+const WHITE=new THREE.Color(0xffffff);
 const fabric = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83,envMapIntensity:.65});
 // Coordinate di riposo: i dettagli restano solidali con il viso durante lo skinning.
 fabric.onBeforeCompile = function(shader) {
@@ -66,7 +67,7 @@ fabric.onBeforeCompile = function(shader) {
     float part=vSuit.w;
     if(part>.5 && part<1.5){
       roughnessFactor=.59;
-      diffuseColor.rgb*=vec3(1.05,.95,.9);
+      diffuseColor.rgb*=vec3(1.05,.95,.9)*uSkin;
       if(uBeard>.5 && uPortrait>.5 && rest.y>1.55 && rest.z>.02){
         float hairline=1.589+8.*rest.x*rest.x;
         float grain=fract(sin(dot(floor(rest.xy*750.),vec2(19.73,42.01)))*24131.);
@@ -93,6 +94,7 @@ fabric.onBeforeCompile = function(shader) {
       float strand=rest.x+.19*rest.y+.05*sin(25.*rest.y+7.*rest.z);
       float strandFade=1.-smoothstep(.0012,.004,fwidth(strand));
       diffuseColor.rgb*=.91+.1*sin(119.*strand)+strandFade*(.12*sin(1370.*strand)+.07*sin(718.*strand));
+      diffuseColor.rgb*=uHair;
       if(uSenior>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.38,.36),.79);
     }else if(part>2.5){
       roughnessFactor=.28;
@@ -104,6 +106,7 @@ fabric.onBeforeCompile = function(shader) {
       float fold=sin(rest.y*82.+sin(rest.x*24.+rest.z*27.)*2.);
       float seams=pow(abs(sin(rest.y*8.6+rest.z*2.)),8.);
       diffuseColor.rgb*=.93+(.018+.035*seams)*fold;
+      if(rest.y>.13&&rest.y<1.)diffuseColor.rgb*=mix(vec3(1.),uPants,1.-smoothstep(.95,1.,rest.y));
       if(rest.y>.98 && rest.y<1.53 && abs(rest.x)<.72) {
         float strength=smoothstep(.98,1.08,rest.y)*(1.-smoothstep(1.43,1.53,rest.y));
         diffuseColor.rgb*=mix(vec3(1.),uCloth,strength);
@@ -117,13 +120,16 @@ fabric.onBeforeCompile = function(shader) {
     }`);
   shader.uniforms.uCloth={value:this.userData.cloth};
   shader.uniforms.uFace=this.userData.clock;
+  shader.uniforms.uPants={value:this.userData.pants||WHITE};shader.uniforms.uHair={value:this.userData.hair||WHITE};shader.uniforms.uSkin={value:this.userData.skin||WHITE};
   shader.uniforms.uSenior={value:this.userData.senior?1:0};
   shader.uniforms.uMood=this.userData.mood;
   shader.uniforms.uPortrait=this.userData.portrait;
   shader.uniforms.uBeard={value:this.userData.beard?1:0};
-  shader.fragmentShader="uniform vec3 uCloth;uniform float uFace,uSenior,uPortrait,uBeard;uniform vec2 uMood;\n"+shader.fragmentShader;
+  shader.fragmentShader="uniform vec3 uCloth,uPants,uHair,uSkin;uniform float uFace,uSenior,uPortrait,uBeard;uniform vec2 uMood;\n"+shader.fragmentShader;
 };
-const clothes=[0xffffff,0xaccff4,0xffba87,0x92e4cc,0xe3b5f3,0xf1dfae].map(hex=>{
+// Ogni persona riceve una combinazione propria di maglia, pantaloni, capelli e carnagione.
+const PANTS=[0xffffff,0x6f86ad,0x8d7a5e,0x55595f,0xb7a98a,0x7f8f72,0x9a5e4a],HAIR=[0xffffff,0x5d4632,0x2b221d,0xb08a52,0x8a4a2a,0x8d8a86],SKINS=[0xffffff,0xf6e4d6,0xe2c0a2,0xc79a76,0x9b6f50,0xffeadf];
+const clothes=[0xffffff,0xaccff4,0xffba87,0x92e4cc,0xe3b5f3,0xf1dfae,0xf08a7a,0x7fa6d9,0xd9d36a,0x8fbf7a,0x9b8bd0,0x6b7480].map(hex=>{
   const m=fabric.clone();
   m.userData.cloth=new THREE.Color(hex);
   m.userData.senior=hex===0xf1dfae;
@@ -282,6 +288,37 @@ function preparePerson(gltf) {
   return { root, skinColor, clips: gltf.animations, scale: PERSON_HEIGHT / Math.max(0.01, box.max.y - box.min.y) };
 }
 
+// Corporatura robusta: allarga i vertici attorno all'osso che li muove, così il corpo resta animato e proporzionato.
+// Testa, mani e piedi non cambiano. "dress" ricolora il vestito (il colore più frequente sul busto).
+const FULL = { Hips: 1.82, Abdomen: 1.95, Torso: 1.7, Chest: 1.6, UpperLeg: 1.62, LowerLeg: 1.32, UpperArm: 1.7, LowerArm: 1.35, Shoulder: 1.25 };
+function fullFigure(sm, dress, skinColor) {
+  const geo = sm.geometry.clone(), pos = geo.getAttribute("position"), idx = geo.getAttribute("skinIndex"), wt = geo.getAttribute("skinWeight"), col = geo.getAttribute("color");
+  const back = sm.bindMatrix.clone().invert(), m = new THREE.Matrix4();
+  const bones = sm.skeleton.bones.map((b, i) => {
+    const key = Object.keys(FULL).find(k => b.name.startsWith(k)), p = new THREE.Vector3().setFromMatrixPosition(m.copy(sm.skeleton.boneInverses[i]).invert().premultiply(back));
+    return { k: key ? FULL[key] : 1, limb: /Arm/.test(b.name), body: /^(Hips|Abdomen|Torso|Chest)/.test(b.name), p };
+  });
+  // L'asse verticale del modello è quello lungo cui testa e bacino sono più lontani.
+  const hip = sm.skeleton.bones.findIndex(b => b.name === "Hips"), top = sm.skeleton.bones.findIndex(b => b.name === "Head");
+  const axis = hip >= 0 && top >= 0 ? bones[top].p.clone().sub(bones[hip].p) : new THREE.Vector3(0, 1, 0), up = ["x", "y", "z"].reduce((a, b) => Math.abs(axis[b]) > Math.abs(axis[a]) ? b : a);
+  const v = new THREE.Vector3(), out = new THREE.Vector3(), tally = new Map(), same = (i, c) => (col.getX(i) - c.r) ** 2 + (col.getY(i) - c.g) ** 2 + (col.getZ(i) - c.b) ** 2 < .004;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i); out.set(0, 0, 0); let sum = 0, core = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = wt.getComponent(i, k), b = bones[idx.getComponent(i, k)]; if (!w || !b) continue;
+      for (const a of ["x", "y", "z"]) out[a] += w * (a === up && !b.limb ? v[a] : b.p[a] + (v[a] - b.p[a]) * (b.limb && a === "x" ? 1 : b.k));
+      sum += w; if (b.body) core += w;
+    }
+    if (sum) pos.setXYZ(i, out.x / sum, out.y / sum, out.z / sum);
+    if (core > .6 && !(skinColor && same(i, skinColor))) { const key = [col.getX(i), col.getY(i), col.getZ(i)].map(n => n.toFixed(3)).join(); tally.set(key, (tally.get(key) || 0) + 1); }
+  }
+  if (dress && tally.size) {
+    const [r, g, b] = [...tally].sort((a, c) => c[1] - a[1])[0][0].split(",").map(Number), from = { r, g, b }, to = new THREE.Color(dress);
+    for (let i = 0; i < col.count; i++) if (same(i, from)) col.setXYZ(i, to.r, to.g, to.b);
+  }
+  geo.computeVertexNormals(); geo.computeBoundingSphere(); sm.geometry = geo;
+}
+
 function putPerson({ group, variant, skin }) {
   const model = people.get(PEOPLE[variant % PEOPLE.length]);
   if (!model) return;
@@ -301,6 +338,7 @@ function putPerson({ group, variant, skin }) {
       geo.setAttribute("color", col); sm.geometry = geo;
     }
   }
+  if (group.userData.full) { const sm = body.getObjectByProperty("isSkinnedMesh", true); if (sm) fullFigure(sm, group.userData.full, model.skinColor); }
   holder.add(body); group.add(holder);
   const mixer = new THREE.AnimationMixer(body), actions = {};
   for (const clip of model.clips) actions[clip.name] = mixer.clipAction(clip);
@@ -309,24 +347,29 @@ function putPerson({ group, variant, skin }) {
   mixer.update(Math.random() * 2);
   const bone = (n) => body.getObjectByName(n);
   const mesh=body.getObjectByProperty("isSkinnedMesh",true);
-  const source=clothes[group.userData.streetWalker ? (figures.length*5+2)%clothes.length : 0];
+  const source=clothes[group.userData.streetWalker||group.userData.rider ? (figures.length*5+2)%clothes.length : 0];
   const outfit=source.clone();
   outfit.onBeforeCompile=source.onBeforeCompile;
   outfit.userData={...source.userData,mood:{value:new THREE.Vector2()},portrait:{value:0}};
+  if(group.userData.streetWalker||group.userData.rider){
+    const n=figures.length*7+3;
+    outfit.userData.pants=new THREE.Color(PANTS[n%PANTS.length]);outfit.userData.hair=new THREE.Color(HAIR[(n>>1)%HAIR.length]);outfit.userData.skin=new THREE.Color(SKINS[(n>>2)%SKINS.length]);
+  }
   outfit.userData.beard=figures.length%4===2&&PEOPLE[variant%PEOPLE.length].startsWith("man");
   if(mesh && detailed)mesh.material=outfit;
   const phase=figures.length*2.39996;
-  const legs=group.userData.seated||group.userData.canSit?["UpperLegL","UpperLegR","LowerLegL","LowerLegR"].map(bone):[];
+  const legs=group.userData.seated||group.userData.canSit||group.userData.hip?["UpperLegL","UpperLegR","LowerLegL","LowerLegR"].map(bone):[];
   const feet=legs.length||group.userData.streetWalker?["FootL","FootR"].map(bone).filter(Boolean).map(node=>({node,base:node.position.clone()})):[];
   const animated=["Head","Chest","UpperArmR","LowerArmR","UpperArmL","LowerArmL"].map(bone).concat(legs).filter(Boolean)
     .map(node=>({node,base:node.quaternion.clone()}));
   figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
-    phase,time:phase,previous:false,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
+    phase,time:phase,previous:false,trunk:group.userData.hip&&bone("Body")?{node:bone("Body"),base:bone("Body").position.clone()}:null,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
 export function dressPerson(group, variant, skin) {
   const job = { group, variant, skin };
-  if (people.size) putPerson(job); else pendingFigures.push(job);
+  if (people.has(PEOPLE[variant%PEOPLE.length])) putPerson(job);
+  else if(!peopleSettled)pendingFigures.push(job);
 }
 
 function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
@@ -355,8 +398,8 @@ export function updateModels(dt) {
     f.time+=dt;
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
     const sit=f.sit=THREE.MathUtils.damp(f.sit||0,f.group.userData.seated?1:f.group.userData.sit||0,9,dt);
-    const speed = jump || sit>.4 ? 0 : moved/dt;
-    f.speed=jump?0:THREE.MathUtils.damp(f.speed,speed,14,dt);
+    const speed = jump || sit>.4 || f.group.userData.rider ? 0 : moved/dt;
+    f.speed=jump||f.group.userData.rider?0:THREE.MathUtils.damp(f.speed,speed,14,dt);
     const want = f.group.userData.down ? "Death" : f.speed > (f.current==="Run"?17:21) ? "Run" :
       f.speed > (f.current==="Walk"?1.5:2.8) ? "Walk" : (f.group.userData.pose || "Idle");
     // Il pugno: gesto rapido in avanti con un affondo del corpo.
@@ -372,6 +415,13 @@ export function updateModels(dt) {
       else { const a = ease((u - 0.5) / 0.5); up = 1.6 * (1 - a); fore = 0.1 * (1 - a); twist = 0.5 * (1 - a); guard = 1 - a; lunge = 5 * (1 - a); }
     }
     f.holder.position.x += (lunge - f.holder.position.x) * Math.min(1, dt * 30);
+    // Da terra ci si rialza ripercorrendo la caduta al contrario, non di scatto.
+    if(f.current==="Death"&&want!=="Death"&&f.actions.Death){
+      const fall=f.actions.Death;
+      if(!f.rising){f.rising=true;fall.paused=false;fall.enabled=true;fall.time=fall.getClip().duration;fall.timeScale=-1.35;fall.play();}
+      if(fall.time>.06*fall.getClip().duration&&!jump){f.holder.position.y=.1-f.group.position.y+(f.group.userData.ground||0);f.mixer.update(dt);continue;}
+      f.rising=false;fall.timeScale=1;fall.paused=false;
+    }else if(want==="Death"){f.rising=false;if(f.actions.Death)f.actions.Death.timeScale=1;}
     if (want !== f.current && f.actions[want]) {
       const next=f.actions[want], old=f.actions[f.current];
       const gait=want==="Walk" || want==="Run";
@@ -396,13 +446,15 @@ export function updateModels(dt) {
     // Three può saltare la scrittura di un osso se due keyframe sono identici.
     for(const {node,base} of f.animated)node.quaternion.copy(base);
     for(const {node,base} of f.feet)node.position.copy(base);
+    f.trunk?.node.position.copy(f.trunk.base);
     f.mixer.update(dt);
     for(const {node,base} of f.feet)base.copy(node.position);
+    f.trunk?.base.copy(f.trunk.node.position);
     for(const {node,base} of f.animated)base.copy(node.quaternion);
     f.group.getWorldQuaternion(_gq);
     _direction.set(1,0,0).applyQuaternion(_gq);
     const yaw=Math.atan2(-_direction.z,_direction.x);
-    const natural=detailed && !f.group.userData.down && u<0;
+    const natural=(detailed||f.group.userData.canSit||f.group.userData.greet||f.group.userData.brace||f.group.userData.drink||f.group.userData.hip) && !f.group.userData.down && u<0;
     // Impulsi smorzati sovrapposti alla caduta, con limiti per ciascun arto.
     if(detailed&&f.group.userData.down){
       if(!f.fall)f.fall=[f.arms.ur,f.arms.ul,f.arms.lr,f.arms.ll,f.head,f.arms.chest].map((node,i)=>({
@@ -420,6 +472,26 @@ export function updateModels(dt) {
     f.turn=jump||!natural?0:THREE.MathUtils.damp(f.turn,THREE.MathUtils.clamp(shortest(yaw-f.yaw)/dt,-3,3),8,dt);
     f.yaw=yaw;
     if(natural){
+      const pose=f.group.userData;
+      if(pose.canSit){
+        _lat.set(0,0,1).applyQuaternion(_gq);
+        const bend=pose.crouch ? .79 : pose.airborne ? .58 : 0;
+        if(bend){
+          for(let i=0;i<2;i++){
+            swing(f.legs[i],_lat,bend);
+            swing(f.legs[i+2],_lat,-bend*1.65);
+          }
+        }
+        if(pose.holding&&!pose.guard){
+          swing(f.arms.ur,_lat,.42);swing(f.arms.lr,_lat,1.12);
+        }
+        if(f.speed>20)f.arms.chest?.rotateX(.14);
+      }
+      // Braccio piegato di chi tiene un bicchiere; ogni tanto un sorso.
+      if(pose.drink&&f.speed<3){
+        const sip=Math.pow(Math.max(0,Math.sin(f.time*.55+f.phase)),14);
+        _lat.set(0,0,1).applyQuaternion(_gq);swing(f.arms.ul,_lat,.34+.5*sip);swing(f.arms.ll,_lat,1.02+.62*sip);
+      }
       const idle=want==="Idle", t=f.time;
       const glance=Math.sin(t*.86)*Math.pow(.5+.5*Math.cos(t*1.67),3);
       const lean=THREE.MathUtils.clamp(f.speed/25,0,1);
@@ -528,6 +600,7 @@ export function updateModels(dt) {
         f.head?.rotateX(-.14*cheers);
       }
     }
+    if(natural&&f.trunk&&f.speed<3)hipPose(f,f.group.userData.hip);
     f.carry=THREE.MathUtils.damp(f.carry,f.group.userData.umbrella?1:0,14,dt);
     if (f.carry>.005 && !f.group.userData.down && f.arms.ur) {
       _lat.set(0,0,1).applyQuaternion(_gq);
@@ -543,6 +616,34 @@ export function updateModels(dt) {
     }
   }
 }
+// Posa di ballerini e skater (js/skate3d.js): ginocchia piegate col bacino che scende davvero, gambe larghe, braccia, busto.
+// ur/ul braccia in avanti, lr/ll gomiti, sr/sl braccia di lato, lean busto avanti, nod testa, look sguardo.
+const _fwd=new THREE.Vector3(),_top=new THREE.Vector3(),_a=new THREE.Vector3(),_b=new THREE.Vector3();
+function hipPose(f,h){
+  _lat.set(0,0,1).applyQuaternion(_gq);_fwd.set(1,0,0).applyQuaternion(_gq);_top.set(0,1,0).applyQuaternion(_gq);
+  const [ul,ur,ll,lr]=f.legs;
+  if(ul&&ur&&ll&&lr&&(h.knees||h.wide)){
+    const k=h.knees||0,w=h.wide||0,len=2*ul.getWorldPosition(_a).distanceTo(ll.getWorldPosition(_b));
+    swing(ul,_lat,k);swing(ur,_lat,k);swing(ll,_lat,-2*k);swing(lr,_lat,-2*k);
+    // Da che parte sta la gamba sinistra: dipende dal modello, si legge dalle ossa.
+    const side=Math.sign(_a.sub(ur.getWorldPosition(_b)).dot(_lat))||1;
+    swing(ul,_fwd,-side*w);swing(ur,_fwd,side*w);
+    // Sulla tavola i piedi stanno in riga: la gamba ruota di quanto il piede si sposta.
+    if(h.line)for(let i=0;i<2;i++){
+      const foot=f.feet[i]?.node;if(!foot)continue;
+      f.group.getWorldPosition(_b);const d=foot.getWorldPosition(_a).sub(_b).dot(_fwd)+len*.07;
+      swing(f.legs[i],_lat,-Math.atan2(d,len));foot.getWorldPosition(_a).addScaledVector(_fwd,-d);foot.position.copy(foot.parent.worldToLocal(_a));
+    }
+    const node=f.trunk.node;node.getWorldPosition(_a).addScaledVector(_top,-len*(1-Math.cos(k)*Math.cos(w)));node.position.copy(node.parent.worldToLocal(_a));
+    for(let i=0;i<2;i++){const foot=f.feet[i]?.node;if(!foot)continue;foot.getWorldPosition(_a).addScaledVector(_lat,(i?-side:side)*len*Math.cos(k)*Math.sin(w));foot.position.copy(foot.parent.worldToLocal(_a));}
+  }
+  const c=f.arms.chest;
+  if(h.lean)swing(c,_lat,-h.lean);if(h.twist)swing(c,_top,h.twist);
+  if(h.sr||h.sl){const side=f.arms.ul&&f.arms.ur?Math.sign(f.arms.ul.getWorldPosition(_a).sub(f.arms.ur.getWorldPosition(_b)).dot(_lat))||1:1;swing(f.arms.ur,_fwd,side*(h.sr||0));swing(f.arms.ul,_fwd,-side*(h.sl||0));}
+  swing(f.arms.ur,_lat,h.ur||0);swing(f.arms.lr,_lat,h.lr||0);
+  if(!f.group.userData.drink){swing(f.arms.ul,_lat,h.ul||0);swing(f.arms.ll,_lat,h.ll||0);}
+  if(h.nod)swing(f.head,_lat,-h.nod);if(h.look)swing(f.head,_top,h.look);
+}
 const _gq = new THREE.Quaternion(), _lat = new THREE.Vector3(), _up = new THREE.Vector3(), _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
 // Ruota un osso di `angle` attorno a un asse espresso nel mondo (poi convertito nello spazio del genitore).
 function swing(bone, axis, angle) {
@@ -553,10 +654,19 @@ function swing(bone, axis, angle) {
 }
 
 // Se il caricamento fallisce restano le figure e le auto di primitive.
+let peopleSettled=false;
 export const modelsReady = (async () => {
   const base = new URL("../assets/models/", import.meta.url).href;
-  const persons = Promise.all(PEOPLE.map(async n => people.set(n, preparePerson(await loader.loadAsync(base + "people/" + n + ".glb")))))
-    .then(() => pendingFigures.splice(0).forEach(putPerson));
-  const results = await Promise.allSettled([persons, carsReady]);
-  for (const r of results) if (r.status === "rejected") console.warn("Modelli 3D non caricati:", r.reason);
+  const assets=PEOPLE.map(async (name,i)=>{
+    people.set(name,preparePerson(await loader.loadAsync(base+"people/"+name+".glb")));
+    for(let j=pendingFigures.length-1;j>=0;j--){
+      if(pendingFigures[j].variant%PEOPLE.length!==i)continue;
+      putPerson(pendingFigures.splice(j,1)[0]);
+    }
+  });
+  const results=await Promise.allSettled(assets);
+  for(const result of results)if(result.status==="rejected")console.warn("Modello persona non caricato:",result.reason);
+  peopleSettled=true;
+  pendingFigures.length=0;
+  await carsReady;
 })();

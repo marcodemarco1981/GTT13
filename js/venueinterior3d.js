@@ -12,6 +12,7 @@ export const VENUE_STYLE = {
   "Al Fagiano":       { floor: "parquet",   wall: "#5a2a2e", accent: "#c9a14a", packs: ["tablecloth", "wineRack", "pheasant", "candles"] },
   "Al Marinaio":      { floor: "blueTiles", wall: "#2f5a7a", accent: "#e8e0cf", packs: ["nautical", "tablecloth", "candles"] },
   "Osteria da Lucia": { floor: "checker",   wall: "#c8b48a", accent: "#7a1f2b", packs: ["tablecloth", "frames", "garlic"] },
+  "Bar Verdi":        { floor: "checker",   wall: "#8fae7d", accent: "#1f5f3a", packs: ["tablecloth", "tv"] },
   "Buonissimo Kebab": { floor: "checker",   wall: "#e6d79c", accent: "#2f8f3a", packs: ["kebabGrill", "kebabMenu", "plasticTables"] },
   "Istanbul Kebab":   { floor: "blueTiles", wall: "#d6c79e", accent: "#0d5fa8", packs: ["kebabGrill", "turkish", "plasticTables"] },
   "Casaupa":          { floor: "concrete",  wall: "#2a2b2f", accent: "#a0121a", packs: ["bannersRed", "records", "sofas", "stringLights"] },
@@ -25,7 +26,7 @@ export function venueStyle(name, kind) { return { ...(KIND_STYLE[kind] || KIND_S
 
 export function decorateVenue(g, bar, H) {
   const { THREE, box, mat, addSign, proceduralTexture, BM } = H;
-  const st = venueStyle(bar.name, bar.kind), out = { spin: [] };
+  const st = venueStyle(bar.name, bar.kind), out = { spin: [], seats: [] };
   const cyl = (x, y, z, r, h, color, extra) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), mat(color, extra)); m.position.set(x, y, z); g.add(m); return m; };
   const sph = (x, y, z, r, color, extra) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat(color, extra)); m.position.set(x, y, z); g.add(m); return m; };
   const glow = (color) => new THREE.MeshBasicMaterial({ color });
@@ -43,6 +44,7 @@ export function decorateVenue(g, bar, H) {
 
   const tables = (list, cloth, chairCol, round) => {
     for (const [x, z, c2] of list) {
+      out.seats.push([x, z]);
       const col = c2 || cloth;
       if (round) cyl(x, 6.4, z, 3.0, 0.4, col); else box(g, mat(col), x, 6.4, z, 5.6, 0.4, 5.6);
       box(g, BM.woodDark, x, 3.2, z, 0.7, 6.4, 0.7);
@@ -128,7 +130,7 @@ export function decorateVenue(g, bar, H) {
         for (let i = 0; i < 4; i++) { const x = 32 + i * 118; c.fillStyle = "#e9c98a"; c.beginPath(); c.ellipse(x + 40, 130, 44, 30, 0, 0, 7); c.fill(); c.fillStyle = "#7ab648"; c.fillRect(x + 12, 112, 56, 12); c.fillStyle = "#d83a2a"; c.fillRect(x + 16, 120, 50, 9); c.fillStyle = "#8a4a22"; c.fillRect(x + 14, 128, 52, 12); c.fillStyle = "#c4262e"; c.fillRect(x, 190, 80, 8); } }), 18, 9, 30.3, 19, 10, -Math.PI / 2);
     },
     plasticTables() {
-      for (const [x, z] of [[-21, 12], [-21, 3], [21, 14]]) { box(g, mat("#e6e6e6"), x, 6.4, z, 5.4, 0.4, 5.4); box(g, mat("#999"), x, 3.2, z, 0.7, 6.4, 0.7); for (const [dx, dz, col] of [[-3.8, 0, "#c4262e"], [3.8, 0, "#f4c20d"], [0, 3.8, "#c4262e"]]) { box(g, mat(col), x + dx, 2.8, z + dz, 2.4, 0.5, 2.4); box(g, mat(col), x + dx, 1.4, z + dz, 0.4, 2.8, 0.4); } }
+      for (const [x, z] of [[-21, 12], [-21, 3], [21, 14]]) { out.seats.push([x, z]); box(g, mat("#e6e6e6"), x, 6.4, z, 5.4, 0.4, 5.4); box(g, mat("#999"), x, 3.2, z, 0.7, 6.4, 0.7); for (const [dx, dz, col] of [[-3.8, 0, "#c4262e"], [3.8, 0, "#f4c20d"], [0, 3.8, "#c4262e"]]) { box(g, mat(col), x + dx, 2.8, z + dz, 2.4, 0.5, 2.4); box(g, mat(col), x + dx, 1.4, z + dz, 0.4, 2.8, 0.4); } }
     },
     turkish() {
       poster(cv(256, 170, (c, w, h) => { c.fillStyle = "#d8232a"; c.fillRect(0, 0, w, h); c.fillStyle = "#fff"; c.beginPath(); c.arc(100, 85, 44, 0, 7); c.fill(); c.fillStyle = "#d8232a"; c.beginPath(); c.arc(114, 85, 36, 0, 7); c.fill(); tex.star(c, 148, 85, 20, "#fff"); }), 12, 8, -30.2, 20, 8, Math.PI / 2);
