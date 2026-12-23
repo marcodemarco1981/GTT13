@@ -1,7 +1,7 @@
 // Lanciarazzi della guida libera: arma in spalla, mira, missili ed esplosioni in città.
 // I calcoli usano la quota "piana" (senza il colle): i materiali di Three la alzano nello shader,
 // mentre sprite e ShaderMaterial la aggiungono qui con Terrain.heightAt.
-import {granate,THROWN} from "./granate3d.js?v=2";
+import {granate,THROWN} from "./granate3d.js?v=3";
 export {THROWN};
 export const ROCKETS=6;
 const RELOAD=1,MAX_FLYING=3,RANGE=900;

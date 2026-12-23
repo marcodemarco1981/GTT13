@@ -3,7 +3,7 @@ import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
 // sfondare, e la possibilità di seminarli restando fuori vista. Le coordinate della simulazione sono x,y.
 export function pursuit({T,root,G,game,unit,part,confiscate,save}){
   const M=window.GameMap,distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mobile=!!window.TAXI_TOUCH;
-  const FINE=[0,10,40,90,180,350],UNITS=[0,1,1,2,3,mobile?3:4],patrols=[],barriers=[];
+  const FINE=[0,10,40,90,180,350],UNITS=[0,1,1,2,3,4],patrols=[],barriers=[];
   let hint=false;
   // Vista libera fra pattuglia e giocatore: un campione ogni 14 unità, i muri la interrompono.
   function sees(a,p){

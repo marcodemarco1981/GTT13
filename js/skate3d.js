@@ -165,8 +165,8 @@ export function initSkate({ THREE, scene, G, T, createPersonFigure, personK: K, 
   }
   // Nella bowl ogni passata punta a un tratto diverso del bordo opposto.
   function aim(s) { const a = Math.atan2(s.v - BOWL.v, (s.u - BOWL.u) / BOWL.kx) + Math.PI + (Math.random() - 0.5) * 1.5, tu = BOWL.u + Math.cos(a) * 17 * BOWL.kx, tv = BOWL.v + Math.sin(a) * 17, d = Math.hypot(tu - s.u, tv - s.v) || 1; s.dir = { u: (tu - s.u) / d, v: (tv - s.v) / d }; }
-  addSkater(0, "bowl", true); addSkater(1, 22.5, true); addSkater(2, 36, true); addSkater(3, "bowl", false); if (!mobile) { addSkater(4, 25.8, false); addSkater(5, 33, false); }
-  const breakers = [0, 1, 2].slice(0, mobile ? 2 : 3).map((i) => { const rig = new THREE.Group(); party.add(rig); return { rig, fig: person(rig, i + 3), i }; });
+  addSkater(0, "bowl", true); addSkater(1, 22.5, true); addSkater(2, 36, true); addSkater(3, "bowl", false); { addSkater(4, 25.8, false); addSkater(5, 33, false); }
+  const breakers = [0, 1, 2].map((i) => { const rig = new THREE.Group(); party.add(rig); return { rig, fig: person(rig, i + 3), i }; });
   const dj = person(party, 6, { cap: true }), mc = person(party, 1); dj.position.set(STAGE.u, 1.5, STAGE.v - 1.4); dj.rotation.y = -Math.PI / 2; mc.position.set(STAGE.u + 6.6, 1.5, STAGE.v + 1.6); mc.rotation.y = -Math.PI / 2;
   // La posa annulla la quota della figura (vedi js/models3d.js): chi sta sul palco va alzato con "ground".
   for (const f of [dj, mc]) { f.position.y = 0; f.userData.ground = 1.6 / K; }

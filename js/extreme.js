@@ -1,7 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=45";
+import {dressPerson,PERSON_K} from "./models3d.js?v=47";
 import {dressCar} from "./cars3d.js?v=23";
-import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
 // Non aggiungiamo ostacoli alle strade o alle aree delle missioni.
@@ -37,8 +36,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   const tracks=batch(root,cube,700,new T.MeshStandardMaterial({transparent:true,opacity:.46,depthWrite:false}));
   const moving=batch(root,cube,480),beacons=batch(root,cube,124,new T.MeshBasicMaterial());
   const ruts=[],past=new WeakMap(),crowd=[];
-  const show=company(root);
-  const events=["Stadio Friuli","Piazza Primo Maggio","Ospedale S. M. della Misericordia"].map(n=>map.locs.find(l=>l.name===n));
+  const events=["Stadio Friuli","Ospedale S. M. della Misericordia"].map(n=>map.locs.find(l=>l.name===n)); // tifosi, ambulanza al pronto soccorso
   const ambulance=new T.Group();ambulance.scale.setScalar(.8);root.add(ambulance);
   const ambulanceBase=new T.Group();ambulance.add(ambulanceBase);
   dressCar(ambulance,"ambulance",null,ambulanceBase);
@@ -74,7 +72,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   for(let j=0;j<11;j++)put(stone,0x8b432e,0,45+.58*j,0,38-j*2.9,.7,21-j*1.72);
   stone.castShadow=true;sync(stone);
   const brushes=batch(root,new T.CylinderGeometry(1,1,.48,18),24);
-  let eventRun,beat=-1;
+  let eventRun;
   const crew=[];
   ambulance.name="Ambulanza di soccorso";
   function street(G,x,z,night){
@@ -171,41 +169,28 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       }
     }
     const event=events.findIndex(l=>l&&Math.hypot(l.x-x,l.y-z)<210);
-    const stage=event===1&&(night||G.run?.shift.id==="movida");
-    const performing=show(stage,t,events[1].x+28,events[1].y-28);
+    // Una rissa fa arretrare i tifosi per un po'.
+    const f=G.fright,upset=f&&event===0&&f.run===G.run&&f.until>G.animT&&Math.hypot(f.x-x,f.y-z)<75?f:null;
+    const recoil=upset?Math.min(1,(G.animT-upset.at)*2,(upset.until-G.animT)*.5):0;
     if(event>=0){
       const l=events[event],px=event===0&&stand?stand.x:l.x+28,pz=event===0&&stand?stand.z-18:l.y-28;
-      if(event===2&&!aid){
-        ambulance.rotation.y=0;
-        ambulance.visible=true;ambulance.position.set(px,.5,pz);
-        put(beacons,t%.6<.3?0x2d98ff:0x152048,px+6,8.7,pz,1,.62,4);
-      }else if(event!==2&&(!event||night||G.run?.shift.id==="movida")){
-        if(event){
-          const step=Math.floor(t*4),mix=window.TaxiGame.audio.mix;
-          if(mix&&beat!==step&&G.state==="playing"){
-            beat=step;
-            const level=.13/(1+((x-px)**2+(z-pz)**2)/2200);
-            const note=[220,330,440,392,262,330,294,247][step%8];
-            mix.tone(note,note,.22,level,0,0,mix.buses.street,"triangle");
-            if(step%2===0)mix.tone(138,48,.15,level*1.6,0,0,mix.buses.street);
-          }
-          put(moving,0x2a2533,px,1.35,pz,45,2.7,17);
-          put(moving,0x1c192b,px,13,pz-8,45,23,.5);
-          for(let j=0;j<14;j++){
-            const h=7+6*Math.sin(t*5+j*1.72);
-            put(beacons,j%2?0xff597b:0x49bfea,px-19.5+j*3,9+h*.5,pz-7.5,1.3,h,.4);
-          }
+      if(event===1){
+        if(!aid){
+          ambulance.rotation.y=0;
+          ambulance.visible=true;ambulance.position.set(px,.5,pz);
+          put(beacons,t%.6<.3?0x2d98ff:0x152048,px+6,8.7,pz,1,.62,4);
         }
-        for(let i=0;i<(event&&!performing?21:18);i++){
+      }else{
+        for(let i=0;i<18;i++){
           if(!crowd[i]){
             const g=new T.Group();g.userData.streetWalker=true;dressPerson(g,i%14);root.add(g);crowd.push(g);
           }
-          const performer=i>=18;
-          const g=crowd[i],u=px+(performer?(i-19)*11:(i%6-2.5)*5.7+Math.sin(i*173)*1.6),v=pz+(performer?0:12+Math.floor(i/6)*6+Math.cos(i*13)*2),cheer=Math.max(0,Math.sin(t*3+i*2));
-          g.visible=true;g.position.set(u,(performer?2.73:.26)+cheer*.64,v);g.rotation.y=(performer?-1.57:1.57)+.27*Math.sin(i+t);
-          if(performer)g.userData.dance=.55+.45*Math.sin(t*6+i);
+          const g=crowd[i],down=g.userData.knocked;let u=px+(i%6-2.5)*5.7+Math.sin(i*173)*1.6,v=pz+12+Math.floor(i/6)*6+Math.cos(i*13)*2;
+          const cheer=down||upset?0:Math.max(0,Math.sin(t*3+i*2));
+          if(recoil&&!down){const dx=u-upset.x,dz=v-upset.y,d=Math.hypot(dx,dz)||1,k=recoil*Math.max(0,14-d*.35);u+=dx/d*k;v+=dz/d*k;}
+          g.visible=true;g.position.set(u,.26+cheer*.64,v);g.rotation.y=1.57+.27*Math.sin(i+t);
           g.scale.setScalar(PERSON_K);g.userData.cheer=cheer*1.4;
-          if(!event)for(let k=-2;k<=2;k++)put(moving,k%2?0x252326:0xffffff,u+k*.86,7*PERSON_K+cheer*.64,v,1,.75,.9);
+          for(let k=-2;k<=2;k++)put(moving,k%2?0x252326:0xffffff,u+k*.86,7*PERSON_K+cheer*.64,v,1,.75,.9);
         }
       }
     }
@@ -274,7 +259,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     const dist=a=>(a.x-x)**2+(a.z-z)**2;
     fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts.find(a=>!a.alley);
     ctx.fillStyle="#ede4cd";ctx.fillRect(0,0,1024,512);
-    for(const a of fronts.slice(0,mobile?12:84)){
+    for(const a of fronts.slice(0,mobile?48:84)){
       const yaw=a.yaw+(a.side<0?Math.PI:0),cs=Math.cos(yaw),sn=Math.sin(yaw);
       const part=(m,col,u,y,v,w,h,d)=>put(m,col,a.x+u*cs+v*sn,y,a.z-u*sn+v*cs,w,h,d,yaw);
       const w=a.sw,seed=Math.abs(a.seed);

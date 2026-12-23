@@ -200,12 +200,12 @@
       card.appendChild(btn);
       box.appendChild(card);
     }
-    // Livree: acquisto permanente, condivise tra 2D e 3D
+    // Livree: acquisto permanente
     for (const l of T.LIVERIES) {
       const owned = save.liveries.includes(l.id), selected = save.livery === l.id;
       const card = document.createElement("div");
       card.className = "upgrade-card";
-      card.innerHTML = "<div class='up-name'>" + esc(l.name) + "</div><div class='up-desc'>Livrea condivisa tra 2D e 3D · acquisto permanente</div>";
+      card.innerHTML = "<div class='up-name'>" + esc(l.name) + "</div><div class='up-desc'>Livrea del taxi · acquisto permanente</div>";
       card.style.borderTop = "5px solid " + l.color;
       const btn = document.createElement("button");
       btn.className = "btn btn-small"; btn.type = "button";

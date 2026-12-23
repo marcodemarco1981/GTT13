@@ -1,4 +1,4 @@
-// Vista sperimentale 3D: stessa simulazione e stessi salvataggi del gioco 2D.
+// La città in 3D: unica vista del gioco (la simulazione sta in js/game.js).
 import { createWorks } from "./cantieri3d.js?v=1";
 import * as THREE from "./vendor/three/three.module.js";
 import { EffectComposer } from "./vendor/three/addons/postprocessing/EffectComposer.js";
@@ -8,26 +8,26 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
-import { createBuildings } from "./edifici3d.js?v=3";
+import { createBuildings } from "./edifici3d.js?v=4";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=5";
-import { createSuburbs, SMALL } from "./periferia3d.js?v=2";
+import { createSuburbs, SMALL } from "./periferia3d.js?v=3";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=39";
+import { freePlay } from "./libera.js?v=41";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=91";
-import { createStreetLife } from "./vitaUltra.js?v=28";
+import { initBars } from "./bars3d.js?v=93";
+import { createStreetLife } from "./vitaUltra.js?v=30";
 import { createDirector } from "./regiaUltra.js?v=11";
-import { createExtreme } from "./extreme.js?v=28";
-import {drawRoom} from "./interni.js?v=22";
+import { createExtreme } from "./extreme.js?v=30";
+import {drawRoom} from "./interni.js?v=24";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -36,9 +36,9 @@ import { initPlaces } from "./places3d.js?v=4";
 import { initShopfronts } from "./shopfronts3d.js?v=24";
 import { initPedZones } from "./pedzones3d.js?v=5";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
-import { skateClear } from "./skate3d.js?v=1";
+import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=45";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=47";
 import { createCityDetails } from "./cittaUltra.js?v=6";
 import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=23";
 
@@ -1065,7 +1065,7 @@ for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLAT
 (() => {
   const k = Terrain.HILLS[0], pts = [];
   let seed = 90421; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 2600 && pts.length < (MOBILE ? 70 : 150); i++) {
+  for (let i = 0; i < 2600 && pts.length < 150; i++) {
     const a = rnd() * Math.PI * 2, r = 100 + rnd() * 330, x = k.x + Math.cos(a) * r, y = k.y + Math.sin(a) * r, h = Terrain.heightAt(x, y);
     if (h < 12 || h > 80 || y > 6640) continue;
     if (Math.sin(x * 0.021) * Math.cos(y * 0.026) + 0.35 * Math.sin((x + y) * 0.06) < -0.15) continue; // radure
@@ -1164,7 +1164,7 @@ function addRoundabout(rb){
   islandCurb.rotation.x=-Math.PI/2;islandCurb.position.set(rb.x,0.41,rb.y);islandCurb.castShadow=false;islandCurb.receiveShadow=true;city.add(islandCurb);
 }
 let centerX = Infinity, centerY = Infinity;
-const localRadius = MOBILE ? 750 : 1050;
+const localRadius = MOBILE ? 760 : 1050;
 const plazaStart={x:9172,y:6834};
 let plazaRoads=null;
 let rebuildFrame = 0;
@@ -2948,7 +2948,7 @@ function updateParkedLOD() {
   lastParkedDir.copy(parkedDir);parkedFov=fov;parkedRear=rear;
   // Il cono include gli angoli dello schermo e un margine per rilievi, curve e riflessi.
   const cone=Math.cos(Math.atan(Math.hypot(fov,fov/camera.aspect))+.37);
-  const near2=MOBILE?300**2:PARKED_FAR2;
+  const near2=MOBILE?560**2:PARKED_FAR2;
   parkedDirty = false; parkedLodX = cx; parkedLodZ = cz;
   for (const m of parkedModels.values()) m.count = 0;
   let nm = 0;
@@ -4917,7 +4917,7 @@ renderer.setAnimationLoop(stamp=>{
   pedPool.forEach((fig,i)=>{
     const pd=G.peds[i]; fig.visible=!!pd;
     fig.scale.setScalar(PERSON_K*(.91+(i*7%11)*.016));
-    fig.userData.umbrella=quality!=="low" && rainAmt>=.22+(i%5)*.09;
+    fig.userData.umbrella=rainAmt>=.22+(i%5)*.09;
     if(pd){
       fig.position.set(pd.x,0.35,pd.y);
       const delta=-pd.angle-fig.rotation.y;
@@ -4995,9 +4995,8 @@ renderer.setAnimationLoop(stamp=>{
   }
   const sunLift=Terrain.heightAt(x,z);
   director??=createDirector(renderer,scene,camera,taxi,T,()=>{cameraReady=false;});
-  const lively=quality==="ultra"||quality==="high"&&!MOBILE;
-  if(lively)life??=createStreetLife(scene,benches,terraces,stores,fx,M);
-  if(life)life.root.visible=lively&&!inside;
+  life??=createStreetLife(scene,benches,terraces,stores,fx,M);
+  life.root.visible=!inside;
   if(life&&!life.root.visible)life.hide();
   if(cycle&&G.state==="playing")hour=(hour+dt/10)%24;
   const night=isNight();
@@ -5105,9 +5104,6 @@ renderer.setAnimationLoop(stamp=>{
 });
 document.documentElement.classList.add("view3d");
 G.render3d=true;
-// Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
-// supportare minimappa/stradario ma non deve coprire il mondo WebGL.
-document.getElementById("game").style.display = "none";
 window.taxi3d={report:free.report,works,edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,

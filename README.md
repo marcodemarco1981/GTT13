@@ -209,7 +209,7 @@ La prima chiamata di ogni turno resta standard.
 In **OFFICINA**, oltre a gomme, turbo e radar, trovi **freni rinforzati**
 (+15% di frenata per livello) e **abitacolo comfort** (+€ 1 alla mancia massima
 e +2 secondi di tolleranza nella guida tranquilla per livello), entrambi su tre livelli.
-Le livree bianca, gialla, blu e verde sono condivise tra 2D e 3D: lo sblocco costa
+Le livree bianca, gialla, blu e verde si sbloccano una volta sola: lo sblocco costa
 rispettivamente 0, 30, 60 e 90 crediti; dopo l'acquisto puoi riequipaggiarle gratis.
 I salvataggi precedenti mantengono crediti, progressi e potenziamenti.
 
@@ -220,12 +220,10 @@ il traffico rallenta al 62% della velocità normale, il numero desiderato di aut
 sale di cinque e quello dei pedoni sale a 24; fuori zona resta più tranquillo.
 Gli eventi non chiudono le strade e si fermano insieme al timer in pausa.
 
-### Anteprima 3D
+### La città in 3D
 
-Nel menu scegli **PROVA IL 3D**, oppure apri
-`http://127.0.0.1:8791/index.html?view=3d`. Il pulsante **TORNA AL 2D**
-riporta alla vista originale. Entrambe usano guida, turni e salvataggi comuni.
-L'anteprima aggiunge edifici estrusi dalle sagome OSM, finestre, alberi, automobili
+Il gioco si apre direttamente in 3D (`http://127.0.0.1:8791/`).
+La vista ha edifici estrusi dalle sagome OSM, finestre, alberi, automobili
 tridimensionali, ombre, percorso e varchi colorati. Le altezze degli edifici comuni sono
 stimate dalla superficie del poligono OSM e dal tipo (chiesa/governo/scuola più alti,
 appartamenti medi, case più basse). I tetti in coppi sono a padiglione o a falde secondo la pianta,
@@ -412,7 +410,7 @@ In Piazza della Libertà, la Loggia del Lionello ha due facciate fotografiche
 e un portico visitabile a piedi. Fotografie di Sara.costante13 e Geobia da
 Wikimedia Commons, rettificate e ritagliate, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 [Fonti e licenze delle texture](assets/textures/LICENSE.txt).
-In Piazza Primo Maggio, scegli **Ora: notte** per vedere tre artisti sul palco.
+Il palco con gli artisti in Piazza Primo Maggio è stato tolto.
 Usano modelli originali e una sequenza di motion capture della Carnegie Mellon
 University, adattata a uno scheletro di 21 ossa. [Crediti](assets/models/people/License.txt).
 
@@ -420,7 +418,7 @@ Extreme include le funzioni Ultra. Premi `C` tre volte dalla visuale iniziale pe
 il volante 3D e i tre specchi, aggiornati a turno. Prova Viale Trieste in autunno,
 il mercato diurno vicino alla fontana di Piazza Matteotti o le vetrine illuminate di notte.
 In Via Aquileia trovi una ricostruzione stilizzata della porta; la sera in Piazza Primo
-Maggio compare un palco, mentre vicino allo stadio si riuniscono i tifosi.
+Maggio non c'è più il palco; vicino allo stadio si riuniscono i tifosi.
 Le targhe usano la strada più vicina e numeri civici di fantasia. Le bancarelle sono
 scenografiche. Balconi, dettagli stradali e spruzzi compaiono vicino al giocatore.
 
@@ -768,7 +766,7 @@ js/game.js            fisica del taxi, turni, chiamate, rivali, traffico, pedoni
 js/render.js          disegno del mondo (stile 16-bit), minimappa, stradario grande, particelle, indicatori
 js/audio.js           sintetizzatore Web Audio: musica chiptune per turno e menu, motore, derapate, clacson, radio, multa, jingle
 js/main.js            collegamento dell'interfaccia DOM con window.TaxiGame (menu, officina, turni, fine turno, mappa)
-js/view-switch.js     passa dalla vista 2D alla vista 3D (import dinamico di view3d.js)
+js/view-switch.js     avvio della città 3D con schermata di caricamento (import dinamico di view3d.js)
 js/view3d.js          scena Three.js: città, taxi, traffico, camera, luci PBR, cielo, ombre, densità urbana, post-processing,
                       qualità adattiva e meteo (pioggia su GPU, strada bagnata, riflessi planari, tergicristalli)
 js/landmarks3d.js     modelli originali di Piazza Libertà e dei principali monumenti di Udine
@@ -1214,4 +1212,18 @@ python3 tools/osm/bake_map.py
 - **Tetti** (`addRoof`): padiglione solo su quadrilateri veri o piante quasi rettangolari; altrimenti falde che seguono il contorno. Il vecchio criterio (area oltre l'80% del rettangolo) faceva sporgere 6.500 tetti.
 - **Ostacoli** (`barrier` in `js/mobilita.js`): davanti a taxi lasciato in strada, furgone degli operai e ambulanza ferma, il traffico si arresta secondo l'ingombro vero e, se c'è spazio, aggira (`c.dodge`). Le pattuglie si scostano (`avoid`); i mezzi di servizio sono solidi a piedi (`G.services`).
 - Lampioni spenti di giorno (`DAY.lamp`). Cordolo delle rotonde interrotto dove entrano le strade (`addRoundabout`).
-- **Edifici simbolo sul telefono**: quelli con `phone:true` in `js/edifici3d.js` (Grazie, Tempio Ossario, Palamostre, campanile del duomo, autostazione, Porta Aquileia), senza texture proprie.
+- **Edifici simbolo**: gli stessi ovunque; il telefono carica `nome_l.glb`.
+
+## Pugni a chiunque e concerto serale
+
+- `strike` in `js/models3d.js` fa cadere qualunque figura in scena (pubblico, chi siede, personaggi); passanti (`G.peds`) e folla dei locali si provano prima. `userData.untouchable` esclude una figura. L'ultimo colpo sta in `G.fright`.
+- Il concerto serale di Piazza Primo Maggio è stato tolto su richiesta: non rimetterlo. Tra folla e tifosi qualcuno chiama sempre i vigili.
+
+## Stesso gioco in ogni qualità (regola)
+
+**Regola:** persone, mezzi, edifici, oggetti, eventi, missioni, danni e numeri di gioco sono identici da Bassa a Extreme e sul telefono. Fra una qualità e l'altra cambiano solo resa e definizione: texture, ombre, riflessi, effetti, distanza a cui si semplifica.
+- Vietato mettere contenuti dietro `quality`, `extreme`, `MOBILE` o `TAXI_TOUCH`. Se qualcosa pesa, si alleggerisce (modello `_l`, meno triangoli lontano), non si toglie.
+- `js/edifici3d.js`: tutti gli edifici sempre; sul telefono versioni leggere senza uv e pezzi minuti (`GTT-Prova-Blender/edifici/leggeri.py`: rilanciarlo per ogni modello nuovo, altrimenti sul telefono manca). Oltre 2.600 unità il telefono li scarica dalla memoria.
+- `js/vitaUltra.js` (gente seduta, autista, cliente che saluta e sale) gira ovunque, come ombrelli, sala e facciata di Al Marinaio, portici percorribili.
+- Prima di pubblicare: stessa sequenza (panchina, evento, autobus, pugno, semafori, locale) in bassa, media, alta, ultra, extreme e `&touch=1`.
+- **La vista 2D non esiste più**: il gioco si apre sempre in 3D da `index.html` (il vecchio `?view=3d` è ignorato). `js/render.js` disegna solo minimappa e stradario. Se il 3D non parte, `js/view-switch.js` spiega il motivo e offre di riprovare.

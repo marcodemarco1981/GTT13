@@ -1,4 +1,4 @@
-import {pursuit} from "./inseguimento3d.js?v=7";
+import {pursuit} from "./inseguimento3d.js?v=8";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -54,12 +54,14 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
       game.toast(blast.wanted?"Vi hanno riconosciuti · seminali!":(blast.fire?"Incendio segnalato":"Esplosione segnalata")+" · arrivano i vigili","bad");
       return;
     }
-    if(G.police?.free&&(witness||theft)){arrive(points,where,null);game.toast("Un altro reato: +"+points+" ★","bad");return;}
+    if(G.police?.free){arrive(points,where,null);game.toast("Un altro reato: +"+points+" ★","bad");return;}
     if(call){call.points=Math.min(5,call.points+points);return;}
-    if(!witness&&!theft){game.toast("Nessuno ti ha visto","info");return;}
+    // Pubblico e folla dei locali: qualcuno chiama sempre, ma non si sa chi.
+    const mass=!witness&&!theft&&(G.fright&&G.fright.run===G.run&&G.animT-G.fright.at<1.5||bars.crowd?.groups.some(c=>c.root.visible&&c.all.some(e=>!e.absent&&e.state!=="gone"&&Math.hypot(e.P.position.x-where.x,e.P.position.z-where.y)<60)));
+    if(!witness&&!theft&&!mass){game.toast("Nessuno ti ha visto","info");return;}
     const at={x:where.x,y:where.y,angle:where.angle||0};
     call={w:witness,t:witness?5:6,points,at,films,run:G.run};G.witness=witness||null;
-    game.toast(witness?"Un testimone chiama i vigili"+(films?" e c’è chi filma":"")+" · fermalo o allontanati":"La vittima del furto chiama i vigili · allontanati","bad");
+    game.toast(witness?"Un testimone chiama i vigili"+(films?" e c’è chi filma":"")+" · fermalo o allontanati":mass?"Qualcuno nella folla chiama i vigili · allontanati":"La vittima del furto chiama i vigili · allontanati","bad");
   }
   function calling(dt){
     const c=call;if(!c)return;

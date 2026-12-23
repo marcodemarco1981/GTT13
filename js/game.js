@@ -341,9 +341,9 @@
       if (along > d * 0.05 || d < 7) { best = d; hit = pd; }
     }
     let extra = false;
-    if (!hit) {
+    if (!hit || best > 9) { // se il passante è lontano, prima chi sta più vicino (pubblico, folla dei locali)
       extra = hooks.punchExtra ? hooks.punchExtra(x, y, angle) : false; // folla dei locali, commissioni, rissa
-      if (!extra) return false;
+      if (extra) hit = null; else if (!hit) return false;
       if (extra === "defense") {
         if(!audio.mix?.effect("hit",.3))audio.thud(.7);
         G.camera.shake = Math.max(G.camera.shake, 4); return true;
@@ -1677,7 +1677,7 @@
     const p = G.player, me = eye();
     const city=window.GttArcade.cityEnabled();
     G.pedSpawnT -= dt;
-    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(me.x, me.y) ? 42 : G.nightTint ? 28 : window.TAXI_TOUCH ? 20 : 30)) {
+    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(me.x, me.y) ? 42 : G.nightTint ? 28 : 30)) {
       G.pedSpawnT = 0.35;
       const crossings=city&&window.GttMobility.walks.size?[...window.GttMobility.walks]:null;
       for (let tries = 0; tries < 14; tries++) {
@@ -2298,7 +2298,6 @@
       if(!audio.mix.playing)audio.mix.state(true);
       audio.mix.update(G,G.render3d?window.taxi3d:null,dt);
     }
-    if (!G.render3d) R.render(G);
     if (G.state === "playing" || G.state === "paused" || G.state === "map") {
       R.drawMinimap(G);
       if (G.state === "map") R.drawBigMap(G);
@@ -2322,8 +2321,6 @@
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", clearInput);
-    window.addEventListener("resize", () => R.resize());
-    R.resize();
     audio.startMusic("menu");
     lastT = performance.now();
     if (!rafId) rafId = requestAnimationFrame(frame);

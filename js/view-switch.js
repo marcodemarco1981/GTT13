@@ -1,11 +1,6 @@
+// Avvio della città 3D con schermata di caricamento; se non parte spiega cosa fare.
 (function () {
-  const active = new URLSearchParams(location.search).get("view") === "3d";
-  const link = document.createElement("a");
-  link.className = "btn btn-small";
-  link.href = active ? "index.html" : "index.html?view=3d";
-  link.textContent = active ? "TORNA AL 2D" : "PROVA IL 3D";
-  document.querySelector(".menu-foot").prepend(link);
-  if (active) {
+  {
     // Schermata di caricamento: la città 3D si costruisce in un blocco di alcuni secondi.
     // La barra anima solo "transform", così continua a muoversi anche mentre la pagina è occupata.
     const boot = document.createElement("div");
@@ -17,14 +12,17 @@
     // due fotogrammi per far disegnare la schermata prima del blocco (con riserva se la scheda è nascosta)
     const painted = () => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 250); });
     const closeBoot = () => { performance.mark("boot-closed"); boot.style.opacity = "0"; boot.style.pointerEvents = "none"; setTimeout(() => boot.remove(), 400); };
-    painted().then(() => import("./view3d.js?v=233")).then(painted).then(painted).then(closeBoot).catch(error => {
-      closeBoot();
+    painted().then(() => import("./view3d.js?v=236")).then(painted).then(painted).then(closeBoot).catch(error => {
       console.error("Avvio 3D:", error);
-      const canvas = document.getElementById("world3d");
-      if (canvas) canvas.remove();
-      document.documentElement.classList.remove("view3d");
-      document.getElementById("game").style.removeProperty("display");
-      link.textContent = "3D NON DISPONIBILE · TORNA AL 2D";
+      // Senza 3D non si gioca: si spiega il motivo e si offre di riprovare, anche con la grafica più leggera.
+      let gl = null; try { gl = document.createElement("canvas").getContext("webgl2"); } catch { /* non disponibile */ }
+      boot.setAttribute("role", "alert");
+      boot.innerHTML = "<div>" + (gl ? "Il gioco non è riuscito a partire" : "Questo browser non riesce a mostrare la grafica 3D") + "</div><small>" +
+        (gl ? "Controlla la connessione e riprova. Se succede ancora, prova la grafica leggera." : "Aggiorna il browser o attiva l’accelerazione grafica nelle sue impostazioni, poi riprova.") + "</small>";
+      const button = (text, go) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = text; b.onclick = go; boot.append(b); };
+      boot.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#14100d;color:#ffd447;font:700 18px system-ui,sans-serif;text-align:center;padding:24px";
+      button("Riprova", () => location.reload());
+      if (gl) button("Prova con la grafica leggera", () => { location.search = "?q=low"; });
     });
   }
 })();

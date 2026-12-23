@@ -1,7 +1,7 @@
 {
   "name": "GTT · Tassista a Udine",
   "short_name": "GTT",
-  "start_url": "./index.html?view=3d",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "any",

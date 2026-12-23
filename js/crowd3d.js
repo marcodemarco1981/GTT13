@@ -5,7 +5,7 @@
 // gente ci sono alieni di ogni specie (e un disco volante sopra il locale).
 // Le figure si accendono solo quando il giocatore è vicino.
 // ============================================================
-import { SKATE, skateSpot } from "./skate3d.js?v=1";
+import { SKATE, skateSpot } from "./skate3d.js?v=2";
 export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK = 1 }) {
   const K = personK;
   const rnd = (() => { let s = 20241; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
@@ -100,7 +100,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
   }
   // Pubblico della festa hip hop allo skate park dei Rizzi: a tempo ci pensa js/skate3d.js.
   EXTRA.push({ id: "skatepark", short: "Rizzi Jam", x: SKATE.x, y: SKATE.y, ry: SKATE.ry, hw: 10, hd: 4, door: { x: SKATE.x, y: SKATE.y },
-    folk: { people: window.TAXI_TOUCH ? 14 : 26, plus: 3, tables: 0, night: true, hip: true, focus: { x: SKATE.x + 18, y: SKATE.y - 36 }, spot: () => skateSpot(rnd) } });
+    folk: { people: 26, plus: 3, tables: 0, night: true, hip: true, focus: { x: SKATE.x + 18, y: SKATE.y - 36 }, spot: () => skateSpot(rnd) } });
   // Donne in carne in abito da sera: il corpo lo adatta models3d.js (opzione "full" = colore del vestito).
   const DRESSES = ["#b3122f", "#c81e82", "#0c7a64", "#23202b", "#d8a21c", "#5b2a9c"], TONES = ["#f1c9a5", "#d4a07e", "#8d5a3a", "#e6b794", "#4a2e1d"];
   let dressAt = 0;

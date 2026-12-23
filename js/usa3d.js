@@ -243,7 +243,7 @@ export function createUse({THREE:T,scene,G,game,foot,fig,near,toast,person,perso
       }
       // davanti: parabrezza aperto, cruscotto, paratia dell'autista
       add(dark,21,3.8,0,1,3.2,8.6);add(wall,21.3,10.9,0,.4,1.2,8.6);add(dark,16.2,5.4,-2.6,.3,6.2,3.2);add(seat,18,6,-2.4,.5,4,2.4);
-      const folk=mobile?1:3;
+      const folk=3;
       room.userData.folk=Array.from({length:folk+1},(_,i)=>{
         const g=person(["#8a4f7d","#3f7d6a","#b5793b","#243247"][i]);g.scale.setScalar(.5);
         const [x,z]=i===folk?[18.9,-2.4]:[[4.2,-2.75],[-6.2,2.75],[-11.4,-2.75]][i];

@@ -33,13 +33,6 @@ html, body {
   background:
     radial-gradient(ellipse at 50% 40%, #2a1c14 0%, #140f0d 70%, #0b0807 100%);
 }
-#game {
-  position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
-  image-rendering: pixelated; image-rendering: crisp-edges;
-  background: #2c2620;
-  box-shadow: 0 0 0 2px #3a2a1e, 0 12px 60px rgba(0, 0, 0, 0.7);
-}
 
 /* ===================== HUD ===================== */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -326,7 +319,6 @@ kbd { font-family: var(--font); font-size: 0.92em; background: #33261d; border: 
   .btn { padding: 8px 14px; }
 }
 #world3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-.view3d #game { display: none !important; }
 .menu-foot a.btn { text-decoration: none; display: inline-block; }
 .view-camera {
   position: absolute; z-index: 6; left: 50%; top: 16px; transform: translateX(-50%);
@@ -525,7 +517,7 @@ kbd { font-family: var(--font); font-size: 0.92em; background: #33261d; border: 
 .rotate-note { display: none; }
 .touch, .touch body { -webkit-touch-callout: none; -webkit-user-select: none; }
 .touch button { touch-action: manipulation; }
-.touch #game, .touch #world3d, .touch #touch { touch-action: none; }
+.touch #world3d, .touch #touch { touch-action: none; }
 #touch { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
 #pack-dock:not([hidden]) {position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:18%;display:flex;gap:6px;z-index:9}
 #pack-dock button {background:#0d1926e8;border:1px solid #ffffff59;color:#fff4d8;border-radius:12px;padding:10px 14px;font:700 13px system-ui;cursor:pointer;touch-action:none;user-select:none;-webkit-touch-callout:none}

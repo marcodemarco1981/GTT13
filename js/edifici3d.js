@@ -1,4 +1,5 @@
-// Edifici simbolo di Udine modellati in Blender (sorgenti fuori dal gioco, vedi README). Solo computer.
+// Edifici simbolo di Udine modellati in Blender (sorgenti fuori dal gioco, vedi README). Gli stessi in ogni qualità;
+// il telefono carica le versioni leggere (_l.glb, fatte da leggeri.py).
 // I file contengono solo la geometria, in metri e con uv in metri: colore e texture vengono dal nome del materiale,
 // per esempio "Intonaco#efdcc2" o "Foto:duomo". Le foto dei muri sono quelle già caricate da js/facciate3d.js.
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
@@ -7,7 +8,7 @@ import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils
 // x,z: punto centrale della facciata; nx,nz: verso cui guarda; b: edificio OSM; old: sagoma precedente da nascondere.
 // always: sostituisce la sagoma precedente in ogni qualità (resta solo su telefono); all: ingombro anche per gli edifici in also.
 // Senza old l'edificio generico non viene costruito affatto (solid); skin: davanti a un isolato che resta; also: altri edifici OSM sostituiti.
-const ALL_SITES={
+const SITES={
   lionello:{x:9121.97,z:6877.76,nx:.42394,nz:-.90569,b:3121,old:"lionello"},
   giovanni:{x:9214,z:6748,nx:-.59,nz:.8074,b:3057,old:"giovanni"},
   torre:{x:9244.5,z:6744.5,nx:-.5647,nz:.8253,b:3050,old:"torre"},
@@ -15,13 +16,12 @@ const ALL_SITES={
   duomo:{x:9487,z:7183.5,nx:-.7429,nz:.6694,b:3126,old:"duomo"},
   stazione:{x:10810.5,z:9163.5,nx:-.3197,nz:-.9475,b:1601,old:"stazione"},
   teatro:{x:11164,z:6173.7,nx:-.9429,nz:.333,b:3616,old:"teatro"},
-  // phone: abbastanza leggeri da stare anche sul telefono, dove altrimenti ci sarebbe un palazzo qualsiasi
-  campanile:{phone:true,x:9523,z:7036,nx:-.9578,nz:.2873,b:3046,h:130},
-  grazie:{phone:true,x:9884.5,z:5589.9,nx:-.8803,nz:.4744,b:4012,h:62},
-  ossario:{phone:true,x:7432.5,z:7711.5,nx:.5973,nz:.802,b:3122,h:62},
-  palamostre:{phone:true,x:7680.1,z:4368.2,nx:.3489,nz:.9371,b:5579,h:28},
+  campanile:{x:9523,z:7036,nx:-.9578,nz:.2873,b:3046,h:130},
+  grazie:{x:9884.5,z:5589.9,nx:-.8803,nz:.4744,b:4012,h:62},
+  ossario:{x:7432.5,z:7711.5,nx:.5973,nz:.802,b:3122,h:62},
+  palamostre:{x:7680.1,z:4368.2,nx:.3489,nz:.9371,b:5579,h:28},
   ina:{x:8908,z:7469.5,nx:.4888,nz:.8724,b:3016,h:64},
-  corriere:{phone:true,x:10907.5,z:8932,nx:-.9422,nz:.3352,b:2126,h:16},
+  corriere:{x:10907.5,z:8932,nx:-.9422,nz:.3352,b:2126,h:16},
   veneziana:{x:9032.5,z:7486,nx:-.8053,nz:.5928,skin:true,also:[3231]},
   // sul colle: y è la quota del piano terra, il rilievo sotto l'edificio non lo piega
   castello:{x:9304.5,z:6529.5,nx:.5233,nz:.8522,b:2987,y:89,old:"castello"},
@@ -31,7 +31,7 @@ const ALL_SITES={
   // seconda serie: palazzi, porte, stadio e case del centro
   aronco:{x:9014,z:6941.5,nx:-.7226,nz:-.6912,b:3133,also:[3186],h:58,all:true,old:"aronco",always:true},
   manin:{x:9772.93,z:6574.56,nx:.888,nz:-.46,b:3623,old:"manin",always:true},
-  aquileia:{phone:true,x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
+  aquileia:{x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
   antonini:{x:8700,z:5803,nx:-.9933,nz:.1155,b:3054,h:48},
   belgrado:{x:10299,z:6902.5,nx:-.7197,nz:.6943,b:4016,h:44},
   patriarcale:{x:10162,z:6740,nx:-.7795,nz:.6264,b:9718,h:49},
@@ -47,9 +47,7 @@ const BASE={Coppi:"#b2654c",Lamiera:"#8a9298",Piombo:"#6b7478",Rame:"#86c0a4",Le
 // La Loggia del Lionello ha uv e nomi propri: foto (CC BY-SA, vedi assets/textures/LICENSE.txt) e fasce di pietra.
 const LIONELLO={Fronte:["../ultra/lionello-fronte",.86],FronteVetro:["../ultra/lionello-fronte",.18],Fianco:["../ultra/lionello-fianco",.86],FiancoVetro:["../ultra/lionello-fianco",.18],Fasce:["fasce",.84],FasceFianco:["fascefianco",.84],Marmo:["marmo",.7],Piombo:["piombo",.5],Legno:["legno",.8],Pavimento:["pavimento",.42]};
 
-const pickSites=mobile=>mobile?Object.fromEntries(Object.entries(ALL_SITES).filter(e=>e[1].phone)):ALL_SITES;
 export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,hide,arcade}){
-  const SITES=pickSites(mobile);
   const root=new T.Group();root.name="Edifici di Udine";scene.add(root);
   const solid=Object.values(SITES).flatMap(s=>[...(s.old&&!s.always||s.skin?[]:[s.b]),...(s.also||[])]),occluders=[];
   const loaded=new Map(),materials=new Map(),walls=[],lit=[],textures=new Map(),loader=new GLTFLoader();
@@ -114,7 +112,7 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
     const s=SITES[id],group=new T.Group(),m=new T.Matrix4().makeRotationY(Math.atan2(s.nx,s.nz)).scale(new T.Vector3(3,3,3)).setPosition(s.x,0,s.z);
     loaded.set(id,null);group.name=id;
     try{
-      const gltf=await loader.loadAsync("assets/models/edifici/"+id+".glb");gltf.scene.updateMatrixWorld(true);
+      const gltf=await loader.loadAsync("assets/models/edifici/"+id+(mobile?"_l":"")+".glb");gltf.scene.updateMatrixWorld(true);
       const base=s.y??terrain.heightAt(s.x,s.z);
       const parts=new Map();
       gltf.scene.traverse(o=>{
@@ -138,13 +136,13 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
   // Balaustre della Loggia: si entra solo dalla scalinata centrale.
   const rails=[];
   {
-    const s=ALL_SITES.lionello,W=34.86,D=18.65,seg=(a,b,c,d)=>rails.push([...world(s,a,b),...world(s,c,d)]),y=-D/2+.42,e=W/2-.42;
+    const s=SITES.lionello,W=34.86,D=18.65,seg=(a,b,c,d)=>rails.push([...world(s,a,b),...world(s,c,d)]),y=-D/2+.42,e=W/2-.42;
     seg(-W/2,y,-W/10,y);seg(W/10,y,W/2,y);seg(-e,y,-e,D/2);seg(e,y,e,D/2);
   }
   // Facciate dei locali modellate in Blender: larghezza del modello in unità del mondo. Prendono il posto di quelle di shopfronts3d.js.
   const FRONTS={"Al Marinaio":{file:"marinaio-fuori",w:33.9}};
   async function front(name,group,W,old){
-    const f=FRONTS[name];if(mobile||!f)return;
+    const f=FRONTS[name];if(!f)return;
     try{
       const gltf=await loader.loadAsync("assets/models/locali/"+f.file+".glb"),parts=new Map(),m=new T.Matrix4().makeScale(3*W/f.w,3,3).setPosition(0,0,1.7);gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse(o=>{
@@ -164,14 +162,16 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
     }
   }
   // Portici percorribili e botteghe delle case modellate: view3d.js li aggiunge a ogni ricostruzione della zona.
-  const porticoes=mobile?[]:Object.entries(PORTICI).filter(e=>e[1][1]).map(([id,[c,wall]])=>[+id,{columns:c.flatMap((v,i)=>i%2?[]:[[v,c[i+1]]]),wall}]);
-  const shops=mobile?[]:Object.entries(PORTICI).flatMap(([id,[,,s]])=>s.flatMap((v,i)=>i%4?[]:[{x:v,z:s[i+1],yaw:s[i+2],sw:s[i+3],seed:+id*7+i*13,h:0,b:+id}]));
+  const porticoes=Object.entries(PORTICI).filter(e=>e[1][1]).map(([id,[c,wall]])=>[+id,{columns:c.flatMap((v,i)=>i%2?[]:[[v,c[i+1]]]),wall}]);
+  const shops=Object.entries(PORTICI).flatMap(([id,[,,s]])=>s.flatMap((v,i)=>i%4?[]:[{x:v,z:s[i+1],yaw:s[i+2],sw:s[i+3],seed:+id*7+i*13,h:0,b:+id}]));
   return {root,front,solid,occluders,porticoes,shops,sites:SITES,
-    setQuality(q){detailed=["high","ultra","extreme"].includes(q);show();},
+    setQuality(){detailed=true;show();} /* stessi edifici in ogni qualità */,
     update(x,z,k){
-      const far=mobile?.55:1;
+      const far=mobile?.6:1;
+      // Sul telefono gli edifici lontani lasciano la memoria.
+      if(mobile)for(const [id,g] of loaded)if(g&&Math.hypot(SITES[id].x-x,SITES[id].z-z)>2600){root.remove(g);g.traverse(o=>o.geometry?.dispose());loaded.delete(id);if(SITES[id].old)hide(SITES[id].old,false);}
       for(const [id,s] of Object.entries(SITES))if(!loaded.has(id)&&(detailed||!s.old||s.always)&&Math.hypot(s.x-x,s.z-z)<2100*far){load(id);break;}
-      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<1700*far;
+      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<(mobile?820:1700);
       dress();
       if(Math.abs(k-dusk)>.004){dusk=k;for(const [m,e] of lit)m.emissiveIntensity=e*k;}
     },

@@ -1,4 +1,4 @@
-// Comportamento dei passanti, comune a 2D e 3D: svoltano agli incroci, si fermano a parlare,
+// Comportamento dei passanti, svoltano agli incroci, si fermano a parlare,
 // si scansano fra loro, saltano via se arriva il taxi, vengono sbalzati se colpiti e poi si rialzano.
 (() => {
   "use strict";

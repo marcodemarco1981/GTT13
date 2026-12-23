@@ -1,13 +1,13 @@
 import {driveCar,PARKED_MODELS} from "./cars3d.js?v=23";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=15";
+import {interventi} from "./interventi.js?v=17";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=10";
 import {createJobs} from "./lavori3d.js?v=4";
 import {createShiftJobs} from "./turni3d.js?v=2";
 import {createMissions,loadFree} from "./missioni3d.js?v=3";
-import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=8";
+import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=9";
 
 // Soldi, scorte e missioni si salvano a parte (js/missioni3d.js): nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid,takeTraffic,giveTraffic,dropTraffic,spawnPedFigure,vehicle,fallbackCar,active,reset,refresh,dom,occluders,blastParked,windowsNear,heatParked,flammable,char,crush}){
@@ -217,7 +217,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       if(!c.abandoned)flee(cyclists.rider(),c.x+Math.sin(c.angle)*7,c.y-Math.cos(c.angle)*7,c.angle);
       // Dal bus scendono di corsa anche i passeggeri; la linea resta senza questa corsa.
       if(entry.type==="bus"){
-        if(!c.abandoned)for(const [i,off] of (window.TAXI_TOUCH?[6]:[13,2,-10]).entries()){
+        if(!c.abandoned)for(const [i,off] of [13,2,-10].entries()){
           const px=c.x+Math.cos(c.angle)*off-Math.sin(c.angle)*8,py=c.y+Math.sin(c.angle)*off+Math.cos(c.angle)*8,a=c.angle+Math.PI/2+(i-1)*.5,r=cyclists.rider();
           cyclists.walk(r,px,py,a);runners.push({r,x:px,y:py,a,t:8+i});
         }

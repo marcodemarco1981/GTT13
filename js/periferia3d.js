@@ -9,7 +9,7 @@ export const SMALL=new Set(["hut","shed","garage","garages","carport","service",
 const WORKS=new Set(["industrial","warehouse","commercial","retail","office","supermarket","hospital","school","university","train_station","hangar","public","civic","government"]);
 
 export function createSuburbs({T,M,mobile,areaOf}){
-  const SPAN=mobile?1500:2100,SIZE=mobile?1024:2048,REACH=mobile?430:860;
+  const SPAN=mobile?1500:2100,SIZE=mobile?1024:2048,REACH=mobile?600:860;
   const uniforms={uYard:{value:null},uYardAt:{value:new T.Vector4(0,0,SPAN,0)}};
   const info=new Map();
   const hash=n=>{n=Math.imul(n^(n>>>15),0x2c1b3c6d);n=Math.imul(n^(n>>>12),0x297a2d39);return (n^(n>>>15))>>>0;};

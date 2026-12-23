@@ -137,7 +137,7 @@ export function createDecor({THREE:T,mat,box,createPersonFigure}){
     seats.forEach(([a,must],i)=>{
       const cx=x+Math.cos(a)*4.1,cz=z+Math.sin(a)*4.1;
       if(furniture){const c=new T.Mesh(chairGeo,chairMat);c.position.set(cx,0,cz);c.rotation.y=-a;c.castShadow=true;g.add(c);}
-      if(!must||mobile&&i)return;
+      if(!must)return;
       const fig=createPersonFigure({model:(seed*5+i*3+1)%14,canSit:true});
       fig.position.set(cx,.1,cz);fig.rotation.y=-a+Math.PI;fig.userData.sit=1;fig.userData.rider=true;g.add(fig);
       const gl=glass(["#7a1f2b","#ff8a2a","#e0a53a","#e9e2cf"][(seed+i)%4]);gl.scale.setScalar(.72);gl.position.set(x+Math.cos(a)*1.7,top+.2,z+Math.sin(a)*1.7+.5);g.add(gl);
@@ -157,7 +157,7 @@ export function createDecor({THREE:T,mat,box,createPersonFigure}){
   function furnish(g,bar,seats){
     const seed=[...bar.id].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),people=[],views=[];
     const free=!seats.length;
-    for(const [i,q] of (free?[[-20.5,13.5],[21,14],[-21,2.5],[21.5,3]]:seats).slice(0,mobile?2:4).entries())table(g,q[0],q[1],seed+i*11,people,{furniture:free});
+    for(const [i,q] of (free?[[-20.5,13.5],[21,14],[-21,2.5],[21.5,3]]:seats).slice(0,4).entries())table(g,q[0],q[1],seed+i*11,people,{furniture:free});
     if(bar.name!=="Al Fagiano")views.push(window3(g,-1,-8,seed)); // lì la parete è del fagiano
     if(!bar.venue||free)views.push(window3(g,1,-9,seed+5));else blackboard(g,bar,1,-9);
     if(!bar.venue)blackboard(g,bar,1,6.5);

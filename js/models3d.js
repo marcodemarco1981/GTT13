@@ -389,6 +389,22 @@ function pace(f,d2){
   return !_view.intersectsSphere(_ball)?4:d2>28900?2:1;
 }
 let sculpted=false;
+// Oltre queste distanze (al quadrato) le persone usano meno triangoli; sul telefono si comincia prima.
+const MID2=desktop?25600:4900,FAR2=desktop?90000:19600;
+// Pugno a una persona qualsiasi in scena (pubblico, chi siede sulle panchine, personaggi): cade e dopo un po' si rialza.
+// Passanti e folla dei locali hanno la loro logica e si provano prima.
+export function strike(x,z,angle,reach=17){
+  const ca=Math.cos(angle),sa=Math.sin(angle);let hit=null,best=reach;
+  for(const f of figures){
+    const u=f.group.userData;
+    if(f.knock>0||u.down||u.untouchable||u.rider||u.role||!shown(f.group))continue;
+    f.group.getWorldPosition(_world);const dx=_world.x-x,dz=_world.z-z,d=Math.hypot(dx,dz);
+    if(d<best&&(dx*ca+dz*sa>d*.05||d<6)){best=d;hit=f;}
+  }
+  if(!hit)return null;
+  hit.knock=3.6;hit.group.userData.knocked=true;hit.group.getWorldPosition(_world);
+  return {x:_world.x,z:_world.z};
+}
 export function updateModels(frameDt) {
   if (!(frameDt > 0)) return;
   if(detailed)for(const m of clothes)m.userData.clock.value+=frameDt;
@@ -404,8 +420,8 @@ export function updateModels(frameDt) {
       f.group.userData.still=false;
       // Lontano bastano meno triangoli; una riduzione nuova al massimo per fotogramma.
       if(f.mesh&&!f.hero){
-        const cell=d2>90000?.055:d2>25600?.03:0,had=f.mesh.geometry.userData.light?f.cell:0;
-        if(cell!==had&&!(cell&&had&&Math.abs(d2-90000)<9000)&&!(!cell&&d2>22500)&&!built){
+        const cell=d2>FAR2?.055:d2>MID2?.03:0,had=f.mesh.geometry.userData.light?f.cell:0;
+        if(cell!==had&&!(cell&&had&&Math.abs(d2-FAR2)<FAR2*.1)&&!(!cell&&d2>MID2*.88)&&!built){
           f.cell=cell;f.mesh.geometry=cell?lighter(f.original,cell):f.original;built=!!cell;
         }
       }
@@ -413,6 +429,8 @@ export function updateModels(frameDt) {
       if(f.root&&(turn+n)%30===0){let loaded=false;f.root.traverse(o=>{if(!o.isBone)loaded=true;});f.root.visible=loaded;}
     }
     const dt=frameDt+(f.debt||0);f.debt=0;
+    if(f.knock>0)f.knock-=dt;
+    f.group.userData.knocked=f.knock>0;
     // Anche i passanti mossi dal gruppo padre devono camminare.
     f.group.getWorldPosition(_world);
     const focus=window.taxi3d?.camera.position;
@@ -433,10 +451,10 @@ export function updateModels(frameDt) {
     f.previous=true;
     f.time+=dt;
     // I salti (spawn, teletrasporti, riuso della figura) non sono passi.
-    const sit=f.sit=THREE.MathUtils.damp(f.sit||0,f.group.userData.seated?1:f.group.userData.sit||0,9,dt);
+    const sit=f.sit=THREE.MathUtils.damp(f.sit||0,f.knock>0?0:f.group.userData.seated?1:f.group.userData.sit||0,9,dt);
     const speed = jump || sit>.4 || f.group.userData.rider ? 0 : moved/dt;
     f.speed=jump||f.group.userData.rider?0:THREE.MathUtils.damp(f.speed,speed,14,dt);
-    const want = f.group.userData.down ? "Death" : f.speed > (f.current==="Run"?17:21) ? "Run" :
+    const want = (f.knock>0||f.group.userData.down) ? "Death" : f.speed > (f.current==="Run"?17:21) ? "Run" :
       f.speed > (f.current==="Walk"?1.5:2.8) ? "Walk" : (f.group.userData.pose || "Idle");
     // Il pugno: gesto rapido in avanti con un affondo del corpo.
     const punch = f.group.userData.punch || 0;
@@ -490,9 +508,9 @@ export function updateModels(frameDt) {
     f.group.getWorldQuaternion(_gq);
     _direction.set(1,0,0).applyQuaternion(_gq);
     const yaw=Math.atan2(-_direction.z,_direction.x);
-    const natural=(detailed||f.group.userData.canSit||f.group.userData.greet||f.group.userData.brace||f.group.userData.drink||f.group.userData.hip) && !f.group.userData.down && u<0;
+    const natural=(detailed||f.group.userData.canSit||f.group.userData.greet||f.group.userData.brace||f.group.userData.drink||f.group.userData.hip) && !(f.knock>0||f.group.userData.down) && u<0;
     // Impulsi smorzati sovrapposti alla caduta, con limiti per ciascun arto.
-    if(detailed&&f.group.userData.down){
+    if(detailed&&(f.knock>0||f.group.userData.down)){
       if(!f.fall)f.fall=[f.arms.ur,f.arms.ul,f.arms.lr,f.arms.ll,f.head,f.arms.chest].map((node,i)=>({
         node,angle:0,v:(i%2?-1:1)*(i<4?7:2.4)*(.85+.3*Math.cos(f.phase+i)),limit:i<4 ? .81 : .27
       }));
@@ -638,7 +656,7 @@ export function updateModels(frameDt) {
     }
     if(natural&&f.trunk&&f.speed<3)hipPose(f,f.group.userData.hip);
     f.carry=THREE.MathUtils.damp(f.carry,f.group.userData.umbrella?1:0,14,dt);
-    if (f.carry>.005 && !f.group.userData.down && f.arms.ur) {
+    if (f.carry>.005 && !(f.knock>0||f.group.userData.down) && f.arms.ur) {
       _lat.set(0,0,1).applyQuaternion(_gq);
       swing(f.arms.ur,_lat,.2*f.carry); swing(f.arms.lr,_lat,1.22*f.carry);
     }

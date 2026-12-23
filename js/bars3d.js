@@ -6,14 +6,14 @@
 // ============================================================
 import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
-import { createUse } from "./usa3d.js?v=1";
+import { createUse } from "./usa3d.js?v=2";
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=22";
-import { dressPerson, PERSON_K } from "./models3d.js?v=45";
-import { createDecor } from "./arredi3d.js?v=1";
-import { initCrowd } from "./crowd3d.js?v=62";
+import { entrances,room } from "./interni.js?v=24";
+import { dressPerson, PERSON_K, strike } from "./models3d.js?v=47";
+import { createDecor } from "./arredi3d.js?v=2";
+import { initCrowd } from "./crowd3d.js?v=63";
 import { initStation } from "./station3d.js?v=2";
-import { initSkate } from "./skate3d.js?v=1";
+import { initSkate } from "./skate3d.js?v=2";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
 import { createRooms, STANZE } from "./stanze3d.js?v=1";
@@ -665,7 +665,7 @@ export function initBars(ctx) {
 
     const vdeco = bar.venue ? decorateVenue(g, bar, { THREE, box, mat, addSign, proceduralTexture, BM }) : null;
     // Con una sala modellata restano solo persone, bicchieri, insegna del locale e bottiglie: il resto si nasconde quando è pronta.
-    const modelled=!window.TAXI_TOUCH&&STANZE[bar.name],shell=modelled?g.children.filter(o=>!o.userData.arms&&!o.userData.stay):[];
+    const modelled=STANZE[bar.name],shell=modelled?g.children.filter(o=>!o.userData.arms&&!o.userData.stay):[];
     shelves.build(g);
     const furniture = decor.furnish(g, bar, vdeco ? vdeco.seats || [] : []);
     // ---- luci dell'interno: calde ma non arancioni, così legni e colori si distinguono ----
@@ -1813,7 +1813,13 @@ export function initBars(ctx) {
   foot.camReset = () => { footCamYaw = foot.angle; footCamReady = false; };
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
   T.hooks.collideExtra = (x, y, rad) => (G.crew && window.GttMobility.push(x, y, rad, G.crew, G.crew.angle, window.GttMobility.sizeOf("van"))) || (G.rescue && window.GttMobility.push(x, y, rad, G.rescue, G.rescue.angle, window.GttMobility.sizeOf("ambulance"))) || barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
-  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a);
+  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a) || strikeAny(x, y, a);
+  playerFig.userData.untouchable = true;
+  function strikeAny(x, y, a) {
+    const h = strike(x, y, a); if (!h) return false;
+    G.fright = { x: h.x, y: h.z, run: G.run, until: G.animT + 14, at: G.animT };
+    return true;
+  }
 
   return {
     get exploring(){return exploring;},

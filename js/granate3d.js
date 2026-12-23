@@ -87,13 +87,13 @@ export function granate({T,scene,G,game,fx,foot,items,quad,glowMap,ground,cast,n
   }
   // ---------- fuoco ----------
   const TONGUES=mobile?4:8,flame=()=>{const m=quad(4);m.uniforms.flame.value=1;m.uniforms.cool.value=.3;m.name="Fiamma";return m;};
-  const fires=Array.from({length:mobile?2:4},()=>{
+  const fires=Array.from({length:4},()=>{
     const glow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:glowMap,color:0xff7a28,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));
     glow.rotation.x=-Math.PI/2;glow.visible=false;glow.renderOrder=2;scene.add(glow);
     return {on:false,x:0,z:0,age:0,life:BURN,r:0,tick:0,smoke:0,sound:0,wall:null,glow,tongues:Array.from({length:TONGUES},(_,i)=>({m:flame(),a:i*2.4,d:Math.sqrt((i+.35)/TONGUES),k:.8+(i*7%5)*.12}))};
   });
   // Fiamme singole: su siepi, staccionate, cespugli e sul muro colpito.
-  const singles=Array.from({length:mobile?4:14},()=>({m:flame(),on:false,prop:null,x:0,y:0,z:0,h:5,t:0,life:0,spread:0,hot:0})),ashes=[];
+  const singles=Array.from({length:14},()=>({m:flame(),on:false,prop:null,x:0,y:0,z:0,h:5,t:0,life:0,spread:0,hot:0})),ashes=[];
   let fireAt=0,time=0;
   function single(x,y,z,h,life,prop=null){
     const s=singles.find(s=>!s.on);if(!s)return false;
