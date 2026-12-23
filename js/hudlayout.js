@@ -1,9 +1,8 @@
-// HUD del computer: cruscotto con tassametro in basso, mappa tonda in alto a destra, messaggi a fumetto uno alla volta.
+// HUD di computer e telefono: cruscotto con tassametro in basso, mappa tonda in alto a destra, messaggi a fumetto uno alla volta.
 // Gli elementi sono quelli di index.html e degli altri moduli: qui vengono solo spostati, chi li aggiorna non cambia.
-// Regola: al centro dello schermo non va nulla. Su telefono (html.touch) resta la disposizione di prima.
+// Regola: al centro dello schermo non va nulla. Il telefono (html.touch) ha misure e posizioni proprie in fondo a css/hud.css.
 (() => {
   "use strict";
-  if (window.TAXI_TOUCH) return;
   const $ = id => document.getElementById(id), hud = $("hud"), app = $("app");
   if (!hud || !app) return;
   document.documentElement.classList.add("hudb");
@@ -26,7 +25,7 @@
   // ---- pile: in alto a sinistra gli obiettivi, sopra il cruscotto le azioni ----
   const notes = make("hud-notes", app), act = make("hud-act", app), warn = make("hud-warn", app), chat = make("hud-chat", app);
   chat.setAttribute("aria-live", "polite");
-  put(warn, $("police-alert"), $("zone-alert")); put(act, $("hint-bar"));
+  put(window.TAXI_TOUCH ? notes : warn, $("police-alert"), $("zone-alert")); put(act, $("hint-bar"));
   const NOTES = ["free-goal", "request", "city-event", "free-status"], NOTE_CLASS = ["errand-chip", "practice-info", "story-chip"], ACT_CLASS = ["interact-prompt", "foot-hint"];
   function adopt() {
     for (const id of NOTES) { const e = $(id); if (e && e.parentNode !== notes) notes.append(e); }

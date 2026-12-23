@@ -1166,7 +1166,7 @@ python3 tools/osm/bake_map.py
 
 ## HUD del computer: cruscotto
 
-- `js/hudlayout.js` e `css/hud.css` (classe `hudb` su `<html>`; il telefono resta con `.touch` in `style.css`). In basso il cruscotto (corsa, tassametro, velocità e via), in alto a destra la mappa tonda, in alto a sinistra obiettivi ed eventi, in basso a sinistra ZTL e vigili, in basso a destra i messaggi a fumetto, uno alla volta.
+- `js/hudlayout.js` e `css/hud.css` (classe `hudb` su `<html>`, su computer **e telefono**; le misure del telefono sono in fondo a `css/hud.css`, sotto `.hudb.touch`, con casi a parte per schermi stretti e per il verticale). In basso il cruscotto (corsa, tassametro, velocità e via), in alto a destra la mappa tonda, in alto a sinistra obiettivi ed eventi, in basso a sinistra ZTL e vigili, in basso a destra i messaggi a fumetto, uno alla volta.
 - **Al centro dello schermo non va nulla.** Gli elementi sono gli stessi di prima (stessi `id`), solo spostati: un avviso nuovo si fa con `game.toast(testo, "good|bad|info", ms)`; "Nome: frase" mostra il nome nel fumetto. `GttHud.say({from, text, note, color, urgent})` per messaggi propri.
 - Un elemento nuovo fuori dal cruscotto va aggiunto a `NOTES`/`ACT_CLASS` in `js/hudlayout.js`, altrimenti si sovrappone.
 

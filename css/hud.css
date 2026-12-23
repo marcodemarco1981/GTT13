@@ -1,4 +1,4 @@
-/* HUD del computer (js/hudlayout.js). Il telefono usa le regole .touch di style.css. */
+/* HUD (js/hudlayout.js). In fondo le misure del telefono (.touch). */
 .hudb #hud-leftcol, .hudb #hud-right, .hudb #hud-bottom, .hudb #toasts, .hudb .street-banner, .hudb .view-camera, .hudb .map-hint, .hudb .call-line .tag, .hudb #flash + .none { display: none !important; }
 .hudb #dash, .hudb #hud-map, .hudb #hud-chat, .hudb #hud-notes, .hudb #hud-act, .hudb #hud-warn { font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; zoom: var(--hud, 1); }
 @media (min-width: 1700px) and (min-height: 900px) { .hudb { --hud: 1.2; } }
@@ -40,7 +40,7 @@
 .hudb .d-gauge .speed-num { font: 800 29px/1 system-ui !important; min-width: 0; text-align: center; color: #fff; text-shadow: none; font-variant-numeric: tabular-nums; }
 .hudb .d-gauge .speed-unit { font: 600 10px system-ui; color: #ffffff90; letter-spacing: 0; }
 .hudb .d-where { min-width: 0; }
-.hudb #dash #street-name { padding: 0; margin: 0; background: none; border: 0; box-shadow: none; font: 700 14.5px/1.25 system-ui; color: #fff; white-space: normal; max-width: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hudb #dash #street-name { border-radius: 0; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; font: 700 14.5px/1.25 system-ui; color: #fff; white-space: normal; max-width: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hudb .d-state { display: flex; gap: 11px; margin-top: 6px; font: 600 11.5px system-ui; color: #ffffffb0; white-space: nowrap; }
 /* condizioni della corsa: solo quello che si deve tenere d'occhio */
 .hudb #hud-notes > #request { width: 256px !important; padding: 8px 14px; background: #0c0f13e0; border: 1px solid #ffffff1f; border-radius: 12px; }
@@ -99,3 +99,99 @@
 .hudb.pack-open :is(#hud-notes, #hud-act, #hud-warn, #hud-chat), .hudb.filming :is(#hud-chat, #free-goal) { visibility: hidden; }
 @media (max-width: 1250px) { .hudb #hud-chat, .hudb #hud-warn { bottom: 150px; } .hudb #hud-warn { max-width: 230px; } }
 @media (prefers-reduced-motion: reduce) { .hudb .bubble, .hudb .bubble.out { animation: none; transition: none; } }
+
+/* ===================== TELEFONO =====================
+   Cruscotto fra sterzo e pedali, mappa tonda in alto a destra con i messaggi accanto, obiettivi in alto a sinistra. */
+.hudb.touch { --hud: 1; --l: env(safe-area-inset-left); --r: env(safe-area-inset-right); --t: env(safe-area-inset-top); --b: env(safe-area-inset-bottom); }
+.hudb.touch #dash { bottom: calc(8px + var(--b)); height: 64px; border-radius: 15px; box-shadow: 0 4px 16px #0005; }
+.hudb.touch #dash > .d-call { width: 158px; padding: 6px 12px; }
+.hudb.touch #dash .call-head { gap: 5px; }
+.hudb.touch #dash .call-title { font-size: 9.5px; }
+.hudb.touch #dash .call-dist { font-size: 12px; }
+.hudb.touch #dash .call-line { margin-top: 1px; }
+.hudb.touch #dash .call-place { font-size: 13px; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hudb.touch #dash .tip-row { display: flex !important; margin-top: 3px; gap: 5px; }
+.hudb.touch #dash .tip-label { display: none; }
+.hudb.touch #dash .tip-progress { display: block !important; height: 3px; }
+.hudb.touch #dash .tip-value { font-size: 10.5px; }
+.hudb.touch #dash:has(.call-dot:not(.live):not(.carry)) .tip-row { display: none !important; }
+.hudb.touch #dash > .d-meter { width: 132px; padding: 7px 12px 6px; }
+.hudb.touch #income { font-size: 23px !important; margin: 0 0 4px; }
+.hudb.touch #dash .d-meter .progress { height: 3px; }
+.hudb.touch #dash .d-foot { font-size: 9.5px; margin-top: 4px; gap: 6px; }
+.hudb.touch #dash .timer { font-size: 11px; }
+.hudb.touch #dash > .d-speed { width: 164px; padding: 5px 12px 5px 9px; gap: 9px; }
+.hudb.touch .d-gauge { width: 52px; height: 52px; }
+.hudb.touch .d-gauge .speed-num { font-size: 18px !important; }
+.hudb.touch .d-gauge .speed-unit { font-size: 7.5px; }
+.hudb.touch #dash #street-name { font-size: 11.5px; padding: 0; text-align: left; }
+.hudb.touch .d-state { gap: 7px; margin-top: 3px; font-size: 9.5px; }
+.hudb.touch.onfoot-mode #dash > .d-speed { min-width: 110px; max-width: 170px; }
+
+.hudb.touch #hud-map { right: calc(8px + var(--r)); top: calc(8px + var(--t)); width: 104px; gap: 4px; }
+.hudb.touch #minimap-wrap { width: 104px; height: 104px; border-width: 2px; }
+.hudb.touch #radio-card { padding: 2px 9px; font-size: 9.5px; max-width: 104px; }
+
+.hudb.touch #hud-notes { left: calc(8px + var(--l)); top: calc(8px + var(--t)); gap: 5px; max-width: calc(50vw - 172px - var(--l)); }
+.hudb.touch #hud-notes > :is(.city-event, .errand-chip, .practice-info, .story-chip) { padding: 4px 10px; font-size: 11px; border-radius: 12px; overflow: visible; }
+.hudb.touch #hud-notes > :is(.city-event, .practice-info) { display: none !important; }
+.hudb.touch #hud-notes > #free-goal:not([hidden]) { padding: 5px 9px; font-size: 11.5px; gap: 0 7px; }
+.hudb.touch #hud-notes > #free-goal :is(b, small, em) { font-size: 9.5px; }
+.hudb.touch #hud-notes > #request { width: 170px !important; padding: 5px 10px; font-size: 11px; }
+.hudb.touch #hud-notes > :is(.police-alert, .zone-alert) { position: static !important; transform: none !important; border: 0; border-radius: 10px; padding: 4px 10px; font: 700 11px/1.3 system-ui; letter-spacing: 0; background: #b3372ee6; color: #fff; }
+.hudb.touch #hud-notes > .zone-alert.green { background: #23714ae6; }
+.hudb.touch:has(#hud.hidden) #hud-notes { display: none; }
+
+/* messaggi: escono dalla mappa, sopra i pedali */
+.hudb.touch #hud-chat { right: calc(120px + var(--r)); top: calc(50px + var(--t)); bottom: auto; width: min(236px, 31vw); }
+.hudb.touch .bubble { top: 0; bottom: auto; gap: 8px; padding: 7px 11px 8px 8px; border-radius: 13px 5px 13px 13px; }
+.hudb.touch .bubble i { width: 22px; height: 22px; font-size: 11px; }
+.hudb.touch .bubble b { font-size: 10px; }
+.hudb.touch .bubble p { margin-top: 1px; font-size: 12px; line-height: 1.28; }
+.hudb.touch .bubble small { margin-top: 3px; font-size: 10.5px; }
+.hudb.touch #job-offer:not(.hidden) { right: calc(120px + var(--r)); top: calc(50px + var(--t)); bottom: auto; width: min(270px, 40vw); padding: 10px 13px; border-radius: 14px 5px 14px 14px; font-size: 12px; }
+
+.hudb.touch #hud-act { bottom: calc(80px + var(--b)); width: min(400px, calc(100vw - 370px)); }
+.hudb.touch:has(#touch .t-mission:not(.hidden)) #hud-act { bottom: calc(130px + var(--b)); }
+.hudb.touch #hud-act > .interact-prompt { font-size: 12.5px; padding: 6px 12px; border-radius: 11px; }
+.hudb.touch #touch .t-goods { bottom: calc(80px + var(--b)); }
+.hudb.touch #touch .t-entry { bottom: calc(136px + var(--b)); }
+.hudb.touch .t-mission { bottom: calc(80px + var(--b)); }
+.hudb.touch.tools-open #hud-notes, .hudb.touch #app.tools-open :is(#hud-notes, #hud-chat, #hud-act) { visibility: hidden; }
+
+/* schermi stretti in orizzontale (iPhone SE e simili) */
+@media (orientation: landscape) and (max-width: 780px) {
+  .hudb.touch #dash > .d-call { width: 122px; padding: 5px 9px; }
+  .hudb.touch #dash > .d-meter { width: 112px; padding: 8px 8px 6px; }
+  .hudb.touch #income { font-size: 20px !important; }
+  .hudb.touch #target-text { display: none; } .hudb.touch #dash .d-foot { justify-content: center; }
+  .hudb.touch #dash > .d-speed { width: 70px; padding: 5px 8px; }
+  .hudb.touch:not(.onfoot-mode) .d-where { display: none; }
+  .hudb.touch.onfoot-mode #dash > .d-speed { width: auto; }
+  .hudb.touch #hud-notes > #free-goal:not([hidden]) { font-size: 10.5px; line-height: 1.2; }
+  .hudb.touch #hud-notes > #free-goal b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hudb.touch #hud-notes > #free-goal small { display: none; }
+  .hudb.touch #hud-map, .hudb.touch #radio-card { max-width: 88px; width: 88px; }
+  .hudb.touch #minimap-wrap { width: 88px; height: 88px; }
+  .hudb.touch #hud-chat, .hudb.touch #job-offer:not(.hidden) { right: calc(102px + var(--r)); }
+}
+/* verticale: il cruscotto sta sopra i pedali */
+@media (orientation: portrait) {
+  .hudb.touch #dash { bottom: calc(162px + var(--b)); width: calc(100vw - 16px); max-width: 460px; }
+  .hudb.touch #dash > .d-call { flex: 1.2; width: auto; min-width: 0; padding: 6px 10px; }
+  .hudb.touch #dash > .d-meter { width: 116px; flex: none; padding: 7px 8px 6px; }
+  .hudb.touch #income { font-size: 21px !important; }
+  .hudb.touch #dash > .d-speed { flex: 1; width: auto; min-width: 0; max-width: none; padding: 5px 8px; gap: 7px; }
+  .hudb.touch:not(.onfoot-mode) #rep { display: none; }
+  .hudb.touch .d-gauge { width: 46px; height: 46px; }
+  .hudb.touch #hud-map { top: calc(46px + var(--t)); }
+  .hudb.touch #hud-notes { top: calc(46px + var(--t)); max-width: calc(100vw - 136px); }
+  .hudb.touch #hud-chat, .hudb.touch #job-offer:not(.hidden) { right: calc(8px + var(--r)); top: calc(184px + var(--t)); width: min(270px, 72vw); }
+  .hudb.touch #hud-act { bottom: calc(236px + var(--b)); width: 92vw; }
+  .hudb.touch:has(#touch .t-mission:not(.hidden)) #hud-act { bottom: calc(286px + var(--b)); }
+  .hudb.touch .t-mission { bottom: calc(236px + var(--b)); }
+  .hudb.touch #touch .t-goods { top: auto; bottom: calc(236px + var(--b)); }
+  .hudb.touch #touch .t-entry { bottom: calc(290px + var(--b)); }
+  .hudb.touch #touch .t-moves { bottom: calc(286px + var(--b)); }
+  .hudb.touch #pack-dock:not([hidden]) { bottom: calc(286px + var(--b)); }
+}

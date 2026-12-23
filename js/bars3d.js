@@ -1023,6 +1023,7 @@ export function initBars(ctx) {
       promptKey="stalls";promptEl.className="interact-prompt";
       promptEl.textContent="Mercato · "+options("stalls");return;
     }
+    if(v&&!target&&window.TAXI_TOUCH){if(promptKey)hidePrompt();return;} // c'è già il pulsante ENTRA
     if(v&&(!target||target.type==="taxi")){
       promptKey="visit";promptEl.className="interact-prompt";promptEl.textContent="N · Entra · "+v.name+(target?"   /   E · Taxi":"");return;
     }

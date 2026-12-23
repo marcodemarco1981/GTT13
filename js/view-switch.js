@@ -17,7 +17,7 @@
     // due fotogrammi per far disegnare la schermata prima del blocco (con riserva se la scheda è nascosta)
     const painted = () => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 250); });
     const closeBoot = () => { performance.mark("boot-closed"); boot.style.opacity = "0"; boot.style.pointerEvents = "none"; setTimeout(() => boot.remove(), 400); };
-    painted().then(() => import("./view3d.js?v=231")).then(painted).then(painted).then(closeBoot).catch(error => {
+    painted().then(() => import("./view3d.js?v=232")).then(painted).then(painted).then(closeBoot).catch(error => {
       closeBoot();
       console.error("Avvio 3D:", error);
       const canvas = document.getElementById("world3d");
