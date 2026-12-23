@@ -5,14 +5,15 @@
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=20";
-import { dressPerson, PERSON_K } from "./models3d.js?v=43";
+import { entrances,room } from "./interni.js?v=21";
+import { dressPerson, PERSON_K } from "./models3d.js?v=44";
 import { createDecor } from "./arredi3d.js?v=1";
 import { initCrowd } from "./crowd3d.js?v=62";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=1";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
+import { createRooms, STANZE } from "./stanze3d.js?v=1";
 import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=3";
 
 export function initBars(ctx) {
@@ -488,6 +489,7 @@ export function initBars(ctx) {
   barScene.background = new THREE.Color("#140e0a");
   barScene.fog = new THREE.Fog("#1a110c", 85, 150);
   const interiorCache = new Map();
+  let roomModels;
   const floorTex = proceduralTexture(128, (g, s) => {
     g.fillStyle = "#7b5230"; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 8; i++) {
@@ -560,9 +562,10 @@ export function initBars(ctx) {
     // insegna luminosa sopra il retrobanco
     const signText = [bar.name.toUpperCase()];
     addSign(g, signText, 36, 5.2, 0, 27.6, -17.93, {
-      bg: bar.accent, color: "#f8e7c2", border: "#e0b25e",
+      bg: bar.accent, color: new THREE.Color(bar.accent).getHSL({}).l > .62 ? "#1f4a68" : "#f8e7c2", border: "#e0b25e",
       w: 1024, h: 180, font: bar.id === "love" ? "Arial, sans-serif" : "Georgia, serif", scale: 0.9,
     });
+    g.children.at(-1).userData.stay = true;
 
     // ---- bancone ----
     box(g, wood, 0, 5.1, -1.8, 38, 10.2, 4.4);
@@ -595,7 +598,7 @@ export function initBars(ctx) {
     const tBase = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.1, 0.4, 16), BM.metal); tBase.position.set(6.4, 0.2, 4.4); g.add(tBase);
     shelves.add(6.4, 9.12, 4.4, 0, 0.62);
     for (const [ox, oz, col] of [[-1.4, 0.6, "#ff8a2a"], [1.2, -0.8, "#e9e2cf"], [1.2, 0.9, "#ff8a2a"]]) {
-      const gl = decor.glass(col); gl.scale.setScalar(0.72); gl.position.set(6.4 + ox, 9.13, 4.4 + oz); g.add(gl);
+      const gl = decor.glass(col); gl.scale.setScalar(0.72); gl.position.set(6.4 + ox, 9.13, 4.4 + oz); gl.userData.stay = true; g.add(gl);
     }
     const friendDefs = [
       { x: 2.4, z: 5.6, jacket: "#3f6f8f", hair: "#4a3120", skin: "#e2b595", glass: "#c98a3a" },
@@ -658,6 +661,8 @@ export function initBars(ctx) {
     addSign(g, wallArt[1], 9, 7, -30.35, 19.5, 15, { rotY: Math.PI / 2, bg: bar.accent, border: "#e0b25e", color: "#f8e7c2", w: 256, h: 200, font: "Georgia, serif", scale: 0.8 });
 
     const vdeco = bar.venue ? decorateVenue(g, bar, { THREE, box, mat, addSign, proceduralTexture, BM }) : null;
+    // Con una sala modellata restano solo persone, bicchieri, insegna del locale e bottiglie: il resto si nasconde quando è pronta.
+    const modelled=!window.TAXI_TOUCH&&STANZE[bar.name],shell=modelled?g.children.filter(o=>!o.userData.arms&&!o.userData.stay):[];
     shelves.build(g);
     const furniture = decor.furnish(g, bar, vdeco ? vdeco.seats || [] : []);
     // ---- luci dell'interno: calde ma non arancioni, così legni e colori si distinguono ----
@@ -666,6 +671,7 @@ export function initBars(ctx) {
     const back = new THREE.PointLight("#ffcf98", 120, 90, 1.55); back.position.set(4, 19, -10); g.add(back);
     const tint = new THREE.PointLight(bar.color, 34, 60, 1.7); tint.position.set(20, 12, 10); g.add(tint);
 
+    if(modelled)(roomModels??=createRooms(THREE)).dress(g,bar.name,shell);
     g.userData = { furniture, bar, friends, tender, toast: 0, served: 0, spin: vdeco ? vdeco.spin : [] };
     return g;
   }

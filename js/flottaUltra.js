@@ -6,7 +6,7 @@ const fits=new WeakMap(), kits=new WeakMap();
 const radii={
   "beige-sedan-car":1.7,"red-sedan-car":1.72,"black-sedan-car":1.7,
   "compact-suv":1.87,"blue-hatchback-car":1.48,"blue-city-car":1.45,
-  "compact-cargo-van":2.04,"white-taxi-sedan":1.72,"european-police-car":1.88,
+  "compact-cargo-van":2.04,"white-taxi-sedan":1.72,
 };
 export function measureCar(geometry,name) {
   if(fits.has(geometry))return fits.get(geometry);
@@ -43,6 +43,12 @@ export function measureCar(geometry,name) {
     }
     return {height,depth:s*((depth>fit.length*.43?depth:fit.length*.5)+.055)};
   });
+  // Mezzi di servizio: la posizione degli stop si legge dai fanali del modello, che ha già le sue targhe.
+  if(partId){
+    let n=0,x=0,y=0,z=0;
+    for(let i=0;i<p.count;i++)if(partId.getX(i)===5&&p.getX(i)>0){n++;x+=p.getX(i);y+=p.getY(i);z=Math.min(z,p.getZ(i));}
+    fit.stop=n?{side:x/n,height:y/n,z:z-.04}:null;
+  }
   fits.set(geometry,fit);return fit;
 }
 
@@ -185,7 +191,7 @@ function makeKit(scene) {
           put(indicators,matrix);
         }
       }
-      if(plates.count<plates.instanceMatrix.count){
+      if(!extra&&plates.count<plates.instanceMatrix.count){
         const plate=fit.plates[s>0?1:0];
         plateId.setX(plates.count,id%32);
         const dent=hit&&hit.forward*s>.8 ? hit.depth*Math.exp(-((hit.side*length*.48)**2+(plate.height-3.1)**2)/11) : 0;
@@ -194,8 +200,9 @@ function makeKit(scene) {
       }
       if(braking){
         const h=extra?height*(length>26?.2:.33)+.1:Math.min(height*.52,4.35);
-        local.position.set(-length*(extra?.5:.478),h,s*side*.68);
-        local.scale.set(.15,.23,side*.33);local.rotation.set(0,s*.24,0);put(brakes,matrix);
+        if(fit.stop){local.position.set(fit.stop.z,fit.stop.height,s*fit.stop.side);local.scale.set(.12,.24,.7);local.rotation.set(0,0,0);}
+        else{local.position.set(-length*(extra?.5:.478),h,s*side*.68);
+        local.scale.set(.15,.23,side*.33);local.rotation.set(0,s*.24,0);}put(brakes,matrix);
       }
     }
   }

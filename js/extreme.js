@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=43";
-import {dressCar} from "./cars3d.js?v=22";
+import {dressPerson,PERSON_K} from "./models3d.js?v=44";
+import {dressCar} from "./cars3d.js?v=23";
 import {company} from "./palco.js?v=1";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -79,7 +79,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
   ambulance.name="Ambulanza di soccorso";
   function street(G,x,z,night){
     moving.count=beacons.count=tracks.count=brushes.count=0;
-    gate.visible=Math.hypot(x-gate.position.x,z-gate.position.z)<390;
+    gate.visible=!window.taxi3d.edifici?.ready.includes("aquileia")&&Math.hypot(x-gate.position.x,z-gate.position.z)<390;
     const snow=window.taxi3d.weatherMode==="snow";
     if(eventRun!==G.run||!snow){eventRun=G.run;ruts.length=0;}
     if(snow)for(const car of [G.player,...G.traffic]){
@@ -102,21 +102,16 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       if(type==="bus"){
         const f=c.platform?-c.stopIn:0;
         const open=T.MathUtils.clamp(Math.min(f,3.4-f)*3,0,1);
-        local(moving,0x141d29,10,4.96,4.22,4.82,7.83,.48);
-        local(moving,0xffbc38,10,1.14,4.58,4.75,.22,.85);
-        local(moving,0xc0c8ce,10,1.55,4.42,4.43,.2,.4);
-        for(const s of [-1,1]){
-          const a=10+s*(1.12+open*1.67);
-          local(moving,0x172837,a,5,4.63,2.24,7.56,.21);
-          local(moving,0x3c596a,a,5.57,4.76,1.87,5.74,.07);
-          local(moving,0xf6be47,a-s*.91,4.82,4.83,.095,6.69,.09);
-          local(moving,0xf2bc4c,-4,4.45,s*4.32,21,.28,.14);
+        // Porta anteriore del modello (sul lato destro): le ante scorrono solo alla fermata.
+        if(open>0){
+          local(moving,0x141d29,15.4,4.6,3.84,3.5,6.2,.1);
+          for(const s of [-1,1]){
+            const a=15.4+s*(.88+open*1.7);
+            local(moving,0x172837,a,4.6,4,1.72,6.2,.12);
+            local(moving,0x3c596a,a,4.9,4.08,1.35,5.1,.05);
+            local(moving,0xf6be47,a-s*.72,4.4,4.12,.08,3.4,.08);
+          }
         }
-      }
-      if(type==="truck"){
-        local(moving,0x48835d,-3,5,0,13,7.5,8.5);
-        for(let i=0;i<5;i++)local(moving,0xacc3ae,-9+i*2.7,5,0,.24,7.7,8.8);
-        local(beacons,t%1<.46?0xff940e:0x603917,4,9,0,1,.62,2.3);
       }
       if(type==="van"){
         for(const s of [-1,1])local(moving,0xe29d18,-2,4.48,3.98*s,9,1.09,.21);
@@ -133,7 +128,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
           for(let j=0;j<3;j++)local(moving,0xb38b5b,-10,1+j*1.71,2.3,2.7,1.66,2.35);
         }
       }
-      if(type==="ambulance"||type==="fire")local(beacons,t%.4<.2?0x379bff:0x183553,3,8.6,0,1,.5,4);
+      if(type==="ambulance"||type==="fire")local(beacons,t%.4<.2?0x379bff:0x183553,type==="fire"?9.7:2.65,type==="fire"?10.75:9.6,0,.8,.5,3.4);
     }
     for(const g of crowd)g.visible=false;
     ambulance.visible=false;

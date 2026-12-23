@@ -161,6 +161,11 @@
               bestPush=overlap;bnx=d?(x-cx)/d:1;bny=d?(y-cy)/d:0;
             }
           }
+          // balaustre e ringhiere: segmenti sottili
+          if(arcade?.rails)for(const [ax,ay,bx,by] of arcade.rails){
+            const s=segDist2(x,y,ax,ay,bx,by),d=Math.sqrt(s.d2),overlap=r+.8-d;
+            if(overlap>bestPush){bestPush=overlap;bnx=d>1e-6?(x-s.qx)/d:1;bny=d>1e-6?(y-s.qy)/d:0;}
+          }
           const f = arcade?.wall||b.flat, n = f.length;
           const inside = pointInPoly(x, y, f);
           // punto piu' vicino sul bordo

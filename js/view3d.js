@@ -7,25 +7,26 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
+import { createBuildings } from "./edifici3d.js?v=2";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
-import { createLiberta, createLandmarks } from "./landmarks3d.js?v=11";
+import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
-import { createFacades } from "./facciate3d.js?v=2";
+import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=2";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=2";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=34";
+import { freePlay } from "./libera.js?v=35";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=83";
-import { createStreetLife } from "./vitaUltra.js?v=25";
+import { initBars } from "./bars3d.js?v=85";
+import { createStreetLife } from "./vitaUltra.js?v=26";
 import { createDirector } from "./regiaUltra.js?v=10";
-import { createExtreme } from "./extreme.js?v=25";
-import {drawRoom} from "./interni.js?v=20";
+import { createExtreme } from "./extreme.js?v=27";
+import {drawRoom} from "./interni.js?v=21";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -36,9 +37,9 @@ import { initPedZones } from "./pedzones3d.js?v=5";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=1";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=43";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=44";
 import { createCityDetails } from "./cittaUltra.js?v=6";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=22";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=23";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -1104,7 +1105,10 @@ const loggiato=createLoggiato({THREE,materials:{
   roof:mat("#b2604a",{map:roofTex,bumpMap:roofBump,bumpScale:.55}),floor:mat("#a99f90",{map:pavingTexture([172,164,150],"#8c8374",32,16,[1/9,1/9]),roughness:.95}),
   wood:mat("#5b4029",{roughness:.85}),dark:mat("#1d2328",{roughness:.4,metalness:.3}),lamp:lampMat}});
 scene.add(loggiato.group);
-const replacedBuildings=new Set([...liberta.replaced,...landmarks.replaced,...extras.replaced,loggiato.id]);
+const edifici=createBuildings({T:THREE,scene,M,renderer,facades,terrain:Terrain,mobile:MOBILE,snow:snowCover,
+  hide:(site,on)=>{if(site==="stadio"){const s=extras.group.getObjectByName("Stadio Friuli");if(s)s.visible=!on;}liberta.conceal(site,on);landmarks.conceal(site,on);},arcade:liberta.arcade[1]});
+edifici.setQuality(profile);
+const replacedBuildings=new Set([...edifici.solid,...liberta.replaced,...landmarks.replaced,...extras.replaced,loggiato.id]);
 // Rotonde: riconosce i way anulari, calcola centro/raggio e disegna un unico disco
 // d'asfalto con cordolo e isola verde, eliminando le fessure tra i ribbon.
 function findRoundabouts(){
@@ -1419,6 +1423,62 @@ function districtRoads(x,z){
   const roads=M.roads.filter(r=>!(r.maxX<x-localRadius||r.minX>x+localRadius||r.maxY<z-localRadius||r.minY>z+localRadius));
   return {roads,covered:roadIndex(roads.filter(r=>!roundabouts.ringWays.has(r)))};
 }
+// Posti auto lungo un tratto rettilineo: solo dove c'è spazio fuori dalla carreggiata, lontano da incroci, fermate,
+// passaggi pedonali, case e acqua. Due posti vicini formano una piazzola continua.
+const treeCells=new Map();
+for(const [x,z] of M.trees){const k=Math.floor(x/60)+","+Math.floor(z/60);if(!treeCells.has(k))treeCells.set(k,[]);treeCells.get(k).push([x,z]);}
+const treeNear=(x,z,d)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const t of treeCells.get((Math.floor(x/60)+i)+","+(Math.floor(z/60)+j))||[])if(Math.hypot(t[0]-x,t[1]-z)<d)return true;return false;};
+// Posti della zona caricata: per tratto (strada → indice) e come elenco, per tenere lontani lampioni, panchine e cestini.
+const citySlots=new Map(),slotSpots=[];
+function findSlots(nearRoads,covered,cx,cz){
+  citySlots.clear();slotSpots.length=0;
+  for(const r of nearRoads){
+    if(r.lvl||r.w<18||r.cls==="pedestrian"||r.cls==="living_street"||roundabouts.ringWays.has(r))continue;
+    const ri=M.roads.indexOf(r);
+    for(let i=1;i<r.pts.length;i++){
+      const list=parkingSlots(r,ri,i,covered,cx,cz);if(!list.length)continue;
+      if(!citySlots.has(r))citySlots.set(r,[]);citySlots.get(r)[i]=list;
+      const a=r.pts[i-1],b=r.pts[i],len=Math.hypot(b.x-a.x,b.y-a.y),ux=(b.x-a.x)/len,uz=(b.y-a.y)/len;
+      for(const {s,side} of list){const d=(r.w/2+PARK_W/2)*side;slotSpots.push([a.x+ux*s-uz*d,a.y+uz*s+ux*d,ux,uz,side]);}
+    }
+  }
+}
+const inBay=(x,z,m=1.2)=>slotSpots.find(([X,Z,ux,uz])=>{const dx=x-X,dz=z-Z;return Math.abs(dx)<20&&Math.abs(dz)<20&&Math.abs(dx*ux+dz*uz)<13+m&&Math.abs(dz*ux-dx*uz)<PARK_W/2+m;});
+const PARK_W=8.6,bayMat=mat("#5d6268",{map:asphaltTexture,roughness:.86});
+const lampNear=(x,z,dx,dz)=>{for(let i=0;i<lampPools.length;i+=2)if(Math.abs(lampPools[i]-x)<dx&&Math.abs(lampPools[i+1]-z)<dz)return true;return false;};
+function parkingSlots(r,ri,i,covered,cx,cz){
+  const a=r.pts[i-1],b=r.pts[i],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz),out=[];
+  if(len<70||r.w<18||r.lvl||/motorway|trunk/.test(r.cls))return out;
+  const nx=-dz/len,nz=dx/len;
+  for(const side of [-1,1])for(let s=26;s<len-30;s+=26){
+    const h=((ri*73856093)^(i*19349663)^(side*83492791)^(s*2654435))>>>0,along=r._cum[i-1]+s;
+    if(i===1&&r.w>=22&&s<42)continue;
+    if(window.GttMobility.stops.get(r)?.some(p=>p.side===side&&Math.abs(along-p.s+side*10)<40))continue;
+    const mx=a.x+dx*s/len,mz=a.y+dz*s/len;
+    // al bordo dell'area caricata non si conoscono tutte le strade vicine
+    if(Math.max(Math.abs(mx-cx),Math.abs(mz-cz))>localRadius-40)continue;
+    if(Math.hypot(mx-liberta.plaza.x,mz-liberta.plaza.y)<150||covered(mx,mz,r,8))continue;
+    const parking=window.GttParking?.rule(mx,mz,dx,dz,side,r.name);
+    if(parking&&!parking.allow)continue;
+    // senza una regola dalla mappa si tengono solo alcuni gruppi di posti
+    if(!parking&&((ri*31+i*17+Math.floor(s/104)*7+side)>>>0)%5>2)continue;
+    let ok=true;
+    // i lampioni restano dove sono (le luci notturne sono precalcolate): cedono i posti auto
+    if(side>0){
+      const k=Math.round((s-35)/145)*145+35,px=a.x+dx*k/len+nx*(r.w/2+4),pz=a.y+dz*k/len+nz*(r.w/2+4);
+      if(k>0&&k<len-20&&Math.abs(k-s)<14&&!covered(px,pz,null,2)&&!lampNear(px,pz,110,110))continue;
+    }
+    if(lampNear(mx+nx*(r.w/2+4)*side,mz+nz*(r.w/2+4)*side,13,13))continue;
+    for(const e of [-13,-4,4,13]){
+      const X=mx+dx*e/len+nx*(r.w/2+PARK_W/2)*side,Z=mz+dz*e/len+nz*(r.w/2+PARK_W/2)*side;
+      if(covered(X,Z,r,PARK_W/2+1)||covered(X,Z,null,PARK_W/2-1)||M.collideBuildings(X,Z,PARK_W/2+1.2)||M.waterAt(X,Z,5)||M.collideZones(X,Z,4)||treeNear(X,Z,6.5)){ok=false;break;}
+    }
+    if(!ok)continue;
+    const bx=mx+nx*(r.w/2+PARK_W+4)*side,bz=mz+nz*(r.w/2+PARK_W+4)*side;
+    out.push({side,s,h,parking,back:!M.collideBuildings(bx,bz,2.5)&&!M.waterAt(bx,bz,3)&&!covered(bx,bz,r,3)});
+  }
+  return out;
+}
 // ---------- arredo urbano alle posizioni reali ----------
 const benches=[],terraces=[],stores=[];
 function clearTrees(x,z){
@@ -1446,7 +1506,7 @@ const busStopSign=mat("#ffffff",{map:proceduralTexture(128,(ctx,s)=>{
   ctx.fillStyle="#ffffed";ctx.textAlign="center";ctx.font="bold 49px Arial";ctx.fillText("BUS",64,65);
   ctx.font="bold 27px Arial";ctx.fillText("UDINE",64,101);
 })});
-function addFurniture(nearby, covered, nearRoads) {
+function addFurniture(nearby, covered, nearRoads, cx, cz) {
   // Strada più vicina (per orientare gli oggetti e spostarli sul ciglio).
   const beside = (fx, fz) => {
     let best = null;
@@ -1469,10 +1529,36 @@ function addFurniture(nearby, covered, nearRoads) {
     return { x: fx, z: fz, yaw: -Math.atan2(uz, ux),road:r,
       s:r._cum?.[best.i-1]+Math.min(len,Math.max(0,along)),side:off<0?-1:1,offset:Math.max(edge,Math.abs(off)) };
   };
+  // Semaforo: OpenStreetMap lo segna sul nodo, quindi in mezzo all'incrocio. Si prova attorno, dal punto più vicino,
+  // finché si trova un angolo libero fuori da tutte le carreggiate; uno solo per angolo.
+  const corners = [];
+  const corner = (fx, fz) => {
+    const home = beside(fx, fz);
+    for (let R = 0; R <= 64; R += 4) for (let k = 0; k < (R ? 16 : 1); k++) {
+      const q = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 8 - home.yaw + Math.PI / 4, X = fx + Math.cos(q) * R, Z = fz + Math.sin(q) * R;
+      if (covered(X, Z, null, 2.6) || M.collideBuildings(X, Z, 2) || M.waterAt(X, Z, 1)) continue;
+      if (corners.some(c => Math.hypot(c[0] - X, c[1] - Z) < 26)) return null;
+      const p = beside(X, Z), road = p.road; if (!road) return null;
+      corners.push([X, Z]);
+      // il palo guarda la strada più vicina
+      const n = M.nearestRoad(X, Z); if (!n || n.dist > n.w / 2 + 14) return null;
+      return { ...p, x: X, z: Z };
+    }
+    return null;
+  };
   const place = (kind, build) => {
     for (const [ox, oz] of nearby(kind)) {
-      const p = beside(ox, oz);
-      if (M.collideBuildings(p.x, p.z, 1.5) || covered(p.x, p.z, null, -1) || M.waterAt(p.x, p.z, 1)?.deep) continue; // niente arredi sospesi sul Ledra
+      const p = kind === "signal" ? corner(ox, oz) : beside(ox, oz);
+      if (!p) continue;
+      if (kind === "memorial" && Math.hypot(p.x - 8613, p.z - 8073) < 3) continue; // finirebbe davanti alla vetrina di Al Marinaio
+      if (M.collideBuildings(p.x, p.z, 1.5) || covered(p.x, p.z, null, kind === "bus" ? -1 : .8) || M.waterAt(p.x, p.z, 1)?.deep) continue; // niente arredi sospesi sul Ledra
+      // un arredo capitato in una piazzola passa sul marciapiede dietro le auto
+      const bay = kind !== "bus" && inBay(p.x, p.z);
+      if (bay) {
+        const [X, Z, ux, uz, side] = bay, d = ((p.z - Z) * ux - (p.x - X) * uz) * side, out = PARK_W / 2 + 3 - d;
+        p.x -= uz * side * out; p.z += ux * side * out;
+        if (M.collideBuildings(p.x, p.z, 1.5) || covered(p.x, p.z, null, -1) || inBay(p.x, p.z)) continue;
+      }
       if(kind==="bus"&&p.side>0)p.yaw+=Math.PI;
       const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw);
       const type={lamp:"lampione",bench:"panchina",bin:"cestino",bollard:"dissuasore",bikes:"rastrelliera",bus:"pensilina",signal:"semaforo",tap:"fontanella",
@@ -1489,20 +1575,6 @@ function addFurniture(nearby, covered, nearRoads) {
   const solid = (geometry, material, px, y, pz) => {
     const m = new THREE.Mesh(geometry, material); m.position.set(px, y, pz); m.castShadow = true; city.add(m);
   };
-  place("lamp", (part, p) => {
-    part(metalMat, 0, 11, 0, 0.6, 22, 0.6); part(metalMat, 0, 22.3, 0, 2.6, 0.5, 2.6);
-    part(lampMat, 0, 21.6, 0, 1.8, 0.8, 1.8, false);
-    lampPools.push(p.x, p.z);
-  });
-  place("bench", (part,p) => {
-    benches.push({...p,y:2.55,yaw:p.yaw-Math.PI/2});
-    part(benchMat, 0, 2.3, 0, 7, 0.5, 2.2); part(benchMat, 0, 4, -1, 7, 1.8, 0.4);
-    for (const s of [-2.8, 2.8]) part(metalMat, s, 1.1, 0, 0.5, 2.2, 2, false);
-  });
-  place("bin", part => { part(binMat, 0, 2, 0, 1.8, 3.6, 1.8); part(metalMat, 0, 4, 0, 2.1, 0.4, 2.1, false); });
-  place("tap", part => { part(stoneMat, 0, 2, 0, 1.6, 4, 1.6); part(metalMat, 0, 3.6, 1.1, 0.4, 0.4, 0.9, false); part(waterMat, 0, 0.5, 2, 2.6, 0.6, 2.2, false); });
-  place("bollard", part => part(metalMat, 0, 1.8, 0, 0.9, 3.6, 0.9, false));
-  place("bikes", part => { for (let i = -2; i <= 2; i++) { part(metalMat, i * 2.2, 2.4, 0, 0.35, 0.35, 3, false); part(metalMat, i * 2.2, 1.2, 1.4, 0.35, 2.4, 0.35, false); part(metalMat, i * 2.2, 1.2, -1.4, 0.35, 2.4, 0.35, false); } });
   place("bus", (part,p) => {
     window.GttMobility.shelter(p.road,p.s,p.side,p.offset);
     part(metalMat, -6, 8, 2, 0.5, 16, 0.5); part(busMat, -6, 15, 2, 3.4, 3.4, 0.6, false);
@@ -1513,6 +1585,21 @@ function addFurniture(nearby, covered, nearRoads) {
     for(const x of [-1.6,3.6])part(metalMat,x,1.31,-1.4,.41,2.52,1.3,false);
     part(benchMat, 1, 2.6, -1.4, 7, 0.5, 1.6, false);
   });
+  place("lamp", (part, p) => {
+    part(metalMat, 0, 11, 0, 0.6, 22, 0.6); part(metalMat, 0, 22.3, 0, 2.6, 0.5, 2.6);
+    part(lampMat, 0, 21.6, 0, 1.8, 0.8, 1.8, false);
+    lampPools.push(p.x, p.z);
+  });
+  findSlots(nearRoads, covered, cx, cz);
+  place("bench", (part,p) => {
+    benches.push({...p,y:2.55,yaw:p.yaw-Math.PI/2});
+    part(benchMat, 0, 2.3, 0, 7, 0.5, 2.2); part(benchMat, 0, 4, -1, 7, 1.8, 0.4);
+    for (const s of [-2.8, 2.8]) part(metalMat, s, 1.1, 0, 0.5, 2.2, 2, false);
+  });
+  place("bin", part => { part(binMat, 0, 2, 0, 1.8, 3.6, 1.8); part(metalMat, 0, 4, 0, 2.1, 0.4, 2.1, false); });
+  place("tap", part => { part(stoneMat, 0, 2, 0, 1.6, 4, 1.6); part(metalMat, 0, 3.6, 1.1, 0.4, 0.4, 0.9, false); part(waterMat, 0, 0.5, 2, 2.6, 0.6, 2.2, false); });
+  place("bollard", part => part(metalMat, 0, 1.8, 0, 0.9, 3.6, 0.9, false));
+  place("bikes", part => { for (let i = -2; i <= 2; i++) { part(metalMat, i * 2.2, 2.4, 0, 0.35, 0.35, 3, false); part(metalMat, i * 2.2, 1.2, 1.4, 0.35, 2.4, 0.35, false); part(metalMat, i * 2.2, 1.2, -1.4, 0.35, 2.4, 0.35, false); } });
   place("signal", part => {
     part(metalMat, 0, 9, 0, 0.7, 18, 0.7); part(metalMat, 0, 19.5, 0, 1.8, 5, 1.8);
     signalMats.forEach((m, i) => { part(m, 0.95, 21 - i * 1.5, 0, 0.2, 1, 1, false); part(m, -0.95, 21 - i * 1.5, 0, 0.2, 1, 1, false); });
@@ -1616,10 +1703,12 @@ function* citySteps(x, z) {
   window.GttMobility.reset();
   arcades.clear();
   arcades.set(...liberta.arcade);arcades.set(loggiato.id,loggiato.arcade);
+  for(const [id,a] of edifici.porticoes)arcades.set(id,a);
   benches.length=stores.length=0;
   lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0; 
+  for(const s of edifici.shops)if(Math.abs(s.x-x)<localRadius&&Math.abs(s.z-z)<localRadius){const a=arcades.get(s.b);stores.push({...s,side:outward(s.x,s.z,s.yaw,a?a.wall:M.buildings.find(b=>b.i===s.b).flat)});}
   occluders.length=0;
-  occluders.push(...liberta.group.children,...landmarks.group.children,...extras.group.children,...loggiato.group.children,...levels.occluders);
+  occluders.push(...liberta.group.children,...landmarks.group.children,...extras.group.children,...loggiato.group.children,...levels.occluders,...edifici.occluders);
   for(const [,flat] of M.parks) {
     if(!flat.some((v,i)=>i%2===0 && Math.abs(v-x)<localRadius && Math.abs(flat[i+1]-z)<localRadius)) continue;
     polygon(flat,0,grassMat).position.y=-0.2;
@@ -1639,13 +1728,8 @@ function* citySteps(x, z) {
   if(G.run?.free)for(const a of G.run.free.left.values()){
     if(Math.hypot(a.x-x,a.z-z)<localRadius&&parkedCars.length<PARKED_MAX)parkedCars.push(a);
   }
-  addFurniture(nearby, covered, nearRoads);
+  addFurniture(nearby, covered, nearRoads, x, z);
   yield;
-  for(const area of window.GTT_PARKING_DATA?.curbs||[]){
-    if(!area.pts.some(([px,pz])=>Math.abs(px-x)<localRadius&&Math.abs(pz-z)<localRadius))continue;
-    for(const points of window.GttParking.curbLines(area,nearRoads,covered))
-      ribbon(points,.65,area.fee==="yes"?parkingBlueMat:markMat,.33);
-  }
   if(Math.abs(x-M.manin.x)<localRadius&&Math.abs(z-M.manin.y)<localRadius)
     ribbon([new THREE.Vector2(9746,6588.5),new THREE.Vector2(9775,6573.5)],18,roadMat,.19);
   // Rogge e canali (Ledra, Roggia di Udine, Cormor…): sotto strade e marciapiedi, così dove li incrociano sembrano tombati.
@@ -1715,6 +1799,7 @@ function* citySteps(x, z) {
       }
       if(len>65) {
         const yaw=-Math.atan2(dz,dx),nx=-dz/len,nz=dx/len;
+        const slots=citySlots.get(r)?.[i]||[];
         // Cordoli rialzati sui lati; le intersezioni rimangono libere.
         for(const side of [-1,1]) {
           const off=(r.w/2+1.4)*side, pieces=Math.ceil((len-4)/6), size=(len-4)/pieces;
@@ -1722,7 +1807,8 @@ function* citySteps(x, z) {
           for(let k=0;k<=pieces;k++) {
             const s=2+(k+0.5)*size;
             const ramp=(i===1&&r.w>=22&&Math.abs(s-14)<6)||
-              window.GttMobility.stops.get(r)?.some(a=>a.side===side&&Math.abs(r._cum[i-1]+s-a.s)<8);
+              window.GttMobility.stops.get(r)?.some(a=>a.side===side&&Math.abs(r._cum[i-1]+s-a.s)<8)||
+              slots.some(a=>a.side===side&&Math.abs(a.s-s)<14);
             const free=k<pieces && !ramp && !gateway(a.x+dx*s/len+nx*(off+3.2*side),a.y+dz*s/len+nz*(off+3.2*side)) && !covered(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off,r,2.6);
             if(free) { if(from<0) from=k; continue; }
             if(from<0) continue;
@@ -1734,7 +1820,7 @@ function* citySteps(x, z) {
         }
         for(let s=35;s<len-20;s+=145) {
           const px=a.x+dx*s/len+nx*(r.w/2+4),pz=a.y+dz*s/len+nz*(r.w/2+4);
-          if(covered(px,pz,r,2)) continue;
+          if(covered(px,pz,null,2)||inBay(px,pz)) continue;
           // Dove OpenStreetMap conosce i lampioni veri, non se ne inventano altri.
           if(realLamps.some(l=>Math.abs(l[0]-px)<110 && Math.abs(l[1]-pz)<110)) continue;
           const post=crash.unit("lampione",px,pz,yaw,{lamp:lampPools.length});
@@ -1757,7 +1843,7 @@ function* citySteps(x, z) {
           for(const side of [-1,1]) {
             const along=25;
             const fx=a.x+dx*along/len+nx*(r.w/2+4.4)*side, fz=a.y+dz*along/len+nz*(r.w/2+4.4)*side;
-            if(covered(fx,fz,r,3)) continue;
+            if(covered(fx,fz,null,3)||inBay(fx,fz,2.4)) continue;
             const pot=crash.unit("fioriera",fx,fz,0);
             attachProp(box(city,stoneMat,fx,1.4,fz,4.4,2.8,4.4),pot,0,1.4,0,4.4,2.8,4.4);
             const bush=attachProp(new THREE.Mesh(crownGeometry,side>0?leafMat2:leafMat),pot,0,6.6,0,.62,.44,.62);
@@ -1766,32 +1852,24 @@ function* citySteps(x, z) {
         }
         // Auto parcheggiate lungo i bordi delle strade larghe (deterministiche).
         if(len>70 && r.w>=21) {
-          window.GttMobility.registerBay(r,i,covered);
-          for(const side of [-1,1]) {
-            for(let s=22;s<len-16;s+=26) {
-              const h=((ri*73856093)^(i*19349663)^(side*83492791)^(s*2654435))>>>0;
-              if(i===1&&r.w>=22&&s<30)continue;
-              const along=r._cum[i-1]+s;
-              if(window.GttMobility.stops.get(r)?.some(a=>a.side===side&&Math.abs(along-a.s+side*10)<34))continue;
-              if(side>0&&window.GttMobility.bays.get(r)?.some(b=>Math.abs(along-b.s)<49))continue;
-              const mx=a.x+dx*s/len, mz=a.y+dz*s/len;
-              if(Math.hypot(mx-liberta.plaza.x,mz-liberta.plaza.y)<150 || covered(mx,mz,r,8)) continue;
-              const parking=window.GttParking?.rule(mx,mz,dx,dz,side,r.name);
-              if(parking&&!parking.allow)continue;
-              const off=r.w/2-4.9;
-              if(parking?.allow){
-                // Real side and parallel layout; individual bay spacing is simulated.
-                const paint=parking.fee==="yes"?parkingBlueMat:parking.fee==="no"?markMat:null;
-                if(paint)for(const end of [-12,12]){
-                  const stripe=box(city,paint,mx+dx*end/len+nx*off*side,.34,mz+dz*end/len+nz*off*side,.65,.08,8);
-                  stripe.rotation.y=yaw;stripe.castShadow=false;
-                }
-              }
-              if(h%100>=36)continue;
-              if(G.run?.free?.taken.has(h))continue;
-              parkedCars.push({id:h,x:mx+nx*off*side,z:mz+nz*off*side,yaw:yaw+(side>0?0:Math.PI),model:(h>>>12)%PARKED_MODELS.length,color:(h>>>3)%PARKED_COLORS.length,s:(0.92+((h>>>11)%16)/100)*CAR_SCALE});
-            }
+          window.GttMobility.registerBay(r,i,covered,slots,r.w/2+PARK_W/2-.2);
+        }
+        // Piazzole a lato della strada: asfalto, strisce, cordolo e marciapiede dietro. Mai sulla carreggiata.
+        for(const {side,s,h,parking,back,busy} of slots){
+          const at=d=>[a.x+dx*s/len+nx*d*side,a.y+dz*s/len+nz*d*side],mid=r.w/2+PARK_W/2;
+          const flat=(material,d,w,h2,l,shadow=false)=>{const [X,Z]=at(d),o=box(city,material,X,h2,Z,l,.1,w);o.rotation.y=yaw;o.castShadow=shadow;return o;};
+          flat(bayMat,mid,PARK_W+.2,.17,26.1);
+          const edge=flat(curbMat,r.w/2+PARK_W+.6,1.2,.36,26);edge.scale.y=.72;
+          if(back)flat(sidewalkMat,r.w/2+PARK_W+3.7,5,.06,26);
+          const paint=parking?.fee==="yes"?parkingBlueMat:markMat;
+          for(const end of [-13,13]){
+            const stripe=box(city,paint,a.x+dx*(s+end)/len+nx*mid*side,.24,a.y+dz*(s+end)/len+nz*mid*side,.55,.06,PARK_W);
+            stripe.rotation.y=yaw;stripe.castShadow=false;
           }
+          flat(paint,r.w/2+.1,.45,.24,25.4);
+          if(busy||h%100>=52||G.run?.free?.taken.has(h))continue;
+          const [X,Z]=at(mid-.2);
+          parkedCars.push({id:h,x:X,z:Z,yaw:yaw+(side>0?0:Math.PI),model:(h>>>12)%PARKED_MODELS.length,color:(h>>>3)%PARKED_COLORS.length,s:(0.92+((h>>>11)%16)/100)*CAR_SCALE});
         }
       }
     }
@@ -2361,7 +2439,7 @@ function updatePoliceCar() {
     policeCar=car("#eef2f5");
     policeCar.userData.lights=["#2f7bff","#ff3b30"].map((c,i)=>{
       const lamp=new THREE.Mesh(sharedBox,new THREE.MeshBasicMaterial({color:c,toneMapped:false}));
-      lamp.position.set(-1,9.1,i?1.5:-1.5);lamp.scale.set(1.8,0.8,1.8);policeCar.add(lamp);return lamp;
+      lamp.position.set(-.73,7.35,i?1.77:-1.77);lamp.scale.set(1.35,0.6,2.2);policeCar.add(lamp);return lamp;
     });
   }
   policeCar.visible=true; policeCar.position.set(q.x,0.5,q.y); policeCar.rotation.y=-q.angle;
@@ -2417,7 +2495,7 @@ function updateTrafficCars() {
       const roll=Math.random();
       const wide=c.road.w>=21;
       const service=c.routeBus;
-      const type=service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.6?"pickup":roll<0.64?"sports":roll<0.74?"van":roll<0.79&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
+      const type=service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
       const color=type==="van"&&roll<0.7?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
       const key=type+color;
       entry={key,type,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
@@ -3171,7 +3249,7 @@ const bars3d = initBars({
   footSolid: (x,z,r)=>crash.solid(x,z,r,true),
 });
 // Locali reali (js/venues.js): quando il negozio 3D viene costruito diventa anche un locale in cui entrare.
-shopfronts.onBuilt = (venue, group, W) => bars3d.addVenue(venue, group, W);
+shopfronts.onBuilt = (venue, group, W) => { const old=[...group.children]; bars3d.addVenue(venue, group, W); edifici.front(venue.name, group, W, old); };
 for (const venue of shopfronts.venues) if (venue.group) bars3d.addVenue(venue, venue.group, venue.W);
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
 const free=freePlay({THREE,scene,G,T,bars:bars3d,taxi,fx,parkedCars,cyclists,rigid,takeTraffic,giveTraffic,dropTraffic,spawnPedFigure,vehicle:car,
@@ -4301,6 +4379,7 @@ function updateWeatherFrame(dt, inside) {
   roadUniforms.uTime.value = t;
   const dusk=hour!==null?1-THREE.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.15,.16):+night;
   roadUniforms.uNight.value=dusk;
+  edifici.update(camera.position.x,camera.position.z,dusk);
   baked.update(extreme&&!inside,camera.position.x,camera.position.z,dusk,dt);
   if(hour!==null){
     winGlass.emissiveIntensity=ULTRA_SKY.notte.win*dusk*(1+.22*rainAmt);
@@ -4584,6 +4663,7 @@ function applyQuality(name) {
   roadUniforms.uExtreme.value=+extreme;
   liberta.photographic(extreme);
   landmarks.photographic(extreme);
+  edifici.setQuality(name);
   updateWeatherUI();
   ultraScale = initialScale();
   perfReset();
@@ -4964,7 +5044,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,

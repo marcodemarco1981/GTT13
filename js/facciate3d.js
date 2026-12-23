@@ -215,6 +215,8 @@ export function createFacades({T,renderer,mobile}){
   return {
     facade:(m,family,windows)=>{facade(m,family,windows);late(list.at(-1));return m;},
     roof:m=>{roof(m);late(roofs.at(-1));return m;},
+    // per js/edifici3d.js: stesse foto e stesse copie sulla scheda grafica
+    photo:name=>photos?.get(name),scaled,
     tag,setEnabled,own,get active(){return active;}
   };
 }

@@ -2,24 +2,22 @@
 (()=>{
   const stops=new Map(),walks=new Set(),bays=new Map();
   function reset(){stops.clear();walks.clear();bays.clear();}
-  // Tratti rettilinei a senso unico: due corsie e spazio al margine destro.
-  function registerBay(r,i,covered){
+  // Sosta breve del traffico: un posto libero sul lato destro di una strada a senso unico, fuori dalla carreggiata.
+  function registerBay(r,i,covered,slots,lat){
     if(!r.oneway||r.lvl||r.w<36||!r._cum)return;
     const start=r._cum[i-1],end=r._cum[i],a=r.pts[i-1],b=r.pts[i];
     if(end-start<266)return;
     const tx=(b.x-a.x)/(end-start),ty=(b.y-a.y)/(end-start);
-    for(let s=start+204;s<end-55;s+=45){
-      if(stops.get(r)?.some(p=>Math.abs(p.s-s)<100))continue;
-      const parking=window.GttParking?.rule(a.x+(s-start)*tx,a.y+(s-start)*ty,tx,ty,1,r.name);
-      if(parking&&!parking.allow)continue;
+    for(const slot of slots){
+      const s=start+slot.s;
+      if(slot.side!==1||slot.s<204||s>end-55||stops.get(r)?.some(p=>Math.abs(p.s-s)<100))continue;
       let clear=true;
-      for(let d=-128;d<=48;d+=11){
-        const x=a.x+(s-start+d)*tx,y=a.y+(s-start+d)*ty;
-        if(covered(x,y,r,5)){clear=false;break;}
-      }
+      for(let d=-128;d<=48;d+=11)if(covered(a.x+(slot.s+d)*tx,a.y+(slot.s+d)*ty,r,5)){clear=false;break;}
       if(!clear)continue;
+      // si entra di muso: liberi anche i posti subito prima e subito dopo
+      for(const o of slots)if(o.side===1&&Math.abs(o.s-slot.s)<56)o.busy=true;
       if(!bays.has(r))bays.set(r,[]);
-      bays.get(r).push({s,start,end,lat:r.w*.5-4.9});
+      bays.get(r).push({s,start,end,lat});
       break;
     }
   }

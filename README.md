@@ -1141,3 +1141,44 @@ python3 tools/osm/bake_map.py
 
 - In Extreme la scena è più piccola dell'immagine finale. Nel passaggio finale (`GradeShader`) **non usare `dFdx`/`dFdy` sulla profondità**: due pixel vicini possono leggere lo stesso punto e il calcolo dà righe. `eyeAt` legge i punti veri con `texelFetch`. La ricerca del riflesso ora affina il punto d'incontro con quattro dimezzamenti.
 - Prova separata in WebGPU: `/Volumes/Disco 2/GTT-Prova-WebGPU` (non fa parte del gioco e non va pubblicata).
+
+## Edifici simbolo costruiti in Blender (mai su telefono; prima serie da Alta in su)
+
+- `js/edifici3d.js`: 18 modelli in `assets/models/edifici/` (Loggia, San Giovanni, Torre, San Giacomo, duomo e campanile, stazione, Teatro Nuovo, Grazie, Tempio Ossario, Palamostre, palazzo INA, Casa Veneziana, autostazione, castello con Santa Maria, Contadinanza e Arco Bollani). Tabella `SITES`: posizione, fronte, edificio OSM che sostituiscono.
+- Il colore sta nei vertici e il materiale si sceglie dal nome ("Intonaco#f1dcc4"): un solo materiale per tipo. Muri con le foto di `js/facciate3d.js`; texture proprie in `assets/textures/edifici/`. `VetroAcceso` si accende al tramonto.
+- `js/landmarks3d.js` tiene le versioni semplici per Media, Bassa e telefono: `conceal(sito, sì/no)` le nasconde quando c'è il modello nuovo. `arcade.rails` (`js/map.js`) sono le balaustre solide della Loggia.
+- Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/edifici` (da non pubblicare); si leggono con `LEGGIMI.md`. Le finiture dell'autostazione sono inventate: mancano foto.
+- Fari notturni dei monumenti: `tools/luci/fari.json`. Riquadri di luce ricalcolati anche attorno a questi edifici.
+
+### Seconda serie: palazzi, porte, stadio e case del centro
+- Nove modelli in più: Palazzo D'Aronco (3133+3186), Porta Manin (3623), Porta Aquileia con le mura (1963+2117), Palazzo Antonini di Palladio (3054), Palazzo Antonini-Belgrado (4016), Palazzo Patriarcale con Sant'Antonio (9718), Stadio Friuli (7570+7568), case di piazza San Giacomo (6 edifici) e di via Mercatovecchio (20 edifici).
+- Questi si caricano in **ogni** qualità del computer (`always` in `SITES`); su telefono restano le sagome semplici. `all:true` = l'ingombro per la telecamera vale anche per gli edifici in `also`.
+- Le case sono generate da `e.py`: ogni fronte su strada è diviso in case di larghezza, colore, altezza e arcate diverse. Colori e finestre sono verosimili, non il rilievo delle singole case.
+- **Portici percorribili e botteghe**: `js/portici-data.js` è generato (`porta-nel-gioco.py` nella cartella dei sorgenti): colonne, parete arretrata e vetrine per edificio. `js/view3d.js` li aggiunge ad `arcades` e `stores` a ogni ricostruzione della zona. Non modificarlo a mano.
+- La vecchia Porta Aquileia di `js/extreme.js` era una quindicina di metri più a nord: si vede solo se manca il modello.
+
+## Al Marinaio: locale di prova modellato in Blender (computer)
+- **Interno** (`js/stanze3d.js`, `assets/models/locali/marinaio.glb`): la luce della sala è già calcolata in `assets/textures/locali/marinaio-luce.jpg`, quindi i materiali non usano le lampade del gioco. `luce` in `STANZE` è il valore del bianco stampato da `luce.py`: se si ricalcola l'immagine va aggiornato.
+- `js/bars3d.js` costruisce l'interno di sempre e, quando il modello è pronto, nasconde tutto tranne persone, bicchieri, bottiglie, insegna, finestra, lavagna e macchina del caffè (`userData.stay`). Tavoli, banco e mensole del modello stanno alle stesse quote: se si spostano nel gioco vanno spostati anche nel modello.
+- **Facciata** (`front()` in `js/edifici3d.js`, `marinaio-fuori.glb`): prende il posto di quella di `js/shopfronts3d.js`; urti, porta e segnalino non cambiano.
+- Arredi inventati a partire dal carattere del locale (archi di mattoni, legno scuro, tovaglie a quadri): non è il rilievo del locale vero.
+- Sorgenti: `/Volumes/Disco 2/GTT-Prova-Blender/locali` (`marinaio.py`, `fuori.py`, `luce.py`, `tex.py`), da non pubblicare. Per aggiungere un locale: modello, immagine delle luci, una riga in `STANZE` e una in `FRONTS`.
+
+## HUD del computer: cruscotto
+
+- `js/hudlayout.js` e `css/hud.css` (classe `hudb` su `<html>`; il telefono resta con `.touch` in `style.css`). In basso il cruscotto (corsa, tassametro, velocità e via), in alto a destra la mappa tonda, in alto a sinistra obiettivi ed eventi, in basso a sinistra ZTL e vigili, in basso a destra i messaggi a fumetto, uno alla volta.
+- **Al centro dello schermo non va nulla.** Gli elementi sono gli stessi di prima (stessi `id`), solo spostati: un avviso nuovo si fa con `game.toast(testo, "good|bad|info", ms)`; "Nome: frase" mostra il nome nel fumetto. `GttHud.say({from, text, note, color, urgent})` per messaggi propri.
+- Un elemento nuovo fuori dal cruscotto va aggiunto a `NOTES`/`ACT_CLASS` in `js/hudlayout.js`, altrimenti si sovrappone.
+
+## Sosta e semafori fuori dalla carreggiata
+
+- `parkingSlots`/`findSlots` in `js/view3d.js`: i posti stanno in piazzole larghe `PARK_W` **a lato** della strada, con asfalto, strisce e cordolo. Un posto si crea solo se è libero da altre strade, case, acqua, alberi, fermate e lampioni, ed è permesso da `GttParking.rule`. Non si parcheggia più a `r.w/2-4.9`.
+- I lampioni non si spostano (le luci notturne sono precalcolate): cedono i posti auto. Panchine, cestini e simili passano dietro alla piazzola.
+- Semafori: OpenStreetMap li segna in mezzo all'incrocio; `corner` in `addFurniture` cerca l'angolo libero più vicino, uno solo per angolo.
+- `GttMobility.registerBay` usa un posto vero (i vicini restano vuoti): chi si ferma esce dalla corsia. `curbLines` in `js/parking.js` non si disegna più.
+
+## Mezzi costruiti in Blender
+
+- `assets/models/mezzi/`: polizia locale, bus, pompieri, ambulanza, tre camion (furgonato, ribaltabile, cisterna), due sportive (coupé, GT), utilitaria, SUV e pickup. `_l.glb` = versione leggera, per telefono e auto in sosta lontane. Sorgente unico: `/Volumes/Disco 2/GTT-Prova-Blender/mezzi/mezzi.py`.
+- `js/cars3d.js`: `EXTRA` (file e lunghezza), `MODELS` (più modelli per lo stesso tipo, scelti dal colore). Il nome del materiale conta: `paint` prende il colore del traffico, `windows`, `tires`, `wheels`, `headlights`, `rear lights`, `flashers…`, `amber` hanno la loro resa. In sosta: voci "tipo#colore" in `PARKED_MODELS`.
+- Non più usati: `assets/models/vehicles/` e `reali/european-police-car.glb`.

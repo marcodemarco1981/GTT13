@@ -52,3 +52,7 @@ Palazzi (sottocartella palazzi/), 1024 × 1024, Poly Haven, CC0 1.0 Universal:
 intonaco = plastered_wall_02, rovinato = white_rough_plaster, mattoni = large_red_bricks,
 pietra = white_sandstone_blocks_02, cemento = concrete_wall_008, lamiera = corrugated_iron_03,
 coppi = clay_roof_tiles. Pagine: https://polyhaven.com/a/<nome originale>
+
+assets/textures/edifici/: marmo, piombo, legno, pavimento e prato sono disegnate da codice per questo gioco.
+fasce.jpg e fascefianco.jpg derivano dalle foto della Loggia del Lionello citate sopra e mantengono la stessa licenza CC BY-SA.
+assets/models/edifici/ e assets/models/mezzi/: modelli originali di questo gioco, costruiti in Blender.

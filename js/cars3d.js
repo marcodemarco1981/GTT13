@@ -5,19 +5,20 @@
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { mergeGeometries, toCreasedNormals } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 import { detailTaxi } from "./autoUltra.js?v=10";
-import { fleetFrame, measureCar } from "./flottaUltra.js?v=5";
+import { fleetFrame, measureCar } from "./flottaUltra.js?v=6";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
   sedan: ["beige-sedan-car", "red-sedan-car", "black-sedan-car", "compact-suv"],
   city: ["blue-hatchback-car", "blue-city-car"], van: ["compact-cargo-van"],
-  police: ["european-police-car"], taxi: ["white-taxi-sedan"],
+  taxi: ["white-taxi-sedan"],
 };
 const HERO = "beige-sedan-car";
 const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 21, "compact-cargo-van": 23 };
-export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car"];
+export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car",
+  "sports#b01f28", "sports2#2b3138", "hatch#d9d2c2", "suv#3f5e4e"];   // tipo#colore: modelli di assets/models/mezzi
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
 export const carPaints = [carMaterial];
 let ultra = false, finish = false, details = null, makeDetails = null;
@@ -311,6 +312,7 @@ function put({ group, kind, color, hide, variant }) {
   track(group,car.geometry,name,null,lod,car,near);
 }
 export function dressCar(group, kind, color, hide, variant = 0) {
+  kind = modelOf(kind, color);
   const job = { group, kind, color, hide, variant };
   const names=KINDS[kind],asset=names?names[variant%names.length]:EXTRA[kind]?kind:null;
   if(!asset)return;
@@ -322,6 +324,8 @@ export function dressCar(group, kind, color, hide, variant = 0) {
 }
 // Geometria leggera per le auto in sosta, rivolta verso +x.
 export function parkedGeometry(name) {
+  const [kind, color] = name.split("#");
+  if (color) return extras.has(kind) ? extraGeometry(kind, "#" + color, true).clone().rotateY(Math.PI / 2) : null;
   return cars.has(name) ? cars.get(name).low.clone().rotateY(Math.PI / 2) : null;
 }
 export function showroomCar(){
@@ -350,6 +354,11 @@ export function showroomCar(){
   return mesh;
 }
 export function driveCar(name){
+  const [kind,color]=name.split("#");
+  if(color){
+    const geo=extraGeometry(kind,"#"+color);if(!geo)return null;
+    const mesh=shadowed(new THREE.Mesh(geo,MOBILE?carMaterial:movingMaterial));mesh.rotation.y=Math.PI/2;return mesh;
+  }
   const car=cars.get(name);
   if(!car)return null;
   const mesh=shadowed(new THREE.Mesh(car.geometry,car.material));
@@ -368,73 +377,69 @@ function parkedMaterial(car){
   }
   return car.parked;
 }
+const parkedOwn=movingMaterial.clone();
+parkedOwn.onBeforeCompile=shader=>{movingMaterial.onBeforeCompile(shader);shader.uniforms.uCarLights={value:-.17};};
+parkedOwn.customProgramCacheKey=()=>"mezzi-in-sosta";
 export function parkedDetail(name,max,reduced=false){
+  const [kind,color]=name.split("#");
+  if(color){
+    const geo=extraGeometry(kind,"#"+color,reduced),mesh=new THREE.InstancedMesh(geo,parkedOwn,max);
+    mesh.userData.longitudinal=true;
+    if(!reduced)mesh.userData.fit=measureCar(geo,kind);
+    return mesh;
+  }
   const car=cars.get(name);
   const mesh=new THREE.InstancedMesh(reduced?car.textured:car.geometry,parkedMaterial(car),max);
   mesh.userData.longitudinal=true;
   if(!reduced)mesh.userData.fit=measureCar(car.geometry,name);
   return mesh;
 }
-// Veicoli aggiuntivi (Rgsdev, CC0): pezzi con colori per vertice fusi in un'unica mesh, un solo draw call a veicolo.
-// len = lunghezza di gioco (unità, come le auto del kit); flip = muso verso -z nel modello originale.
+// Mezzi costruiti in Blender per il gioco (sorgenti: GTT-Prova-Blender/mezzi): materiali per nome, colori per vertice,
+// un solo draw call a veicolo. len = lunghezza di gioco; più modelli per tipo: si sceglie dal colore, sempre lo stesso.
 const EXTRA = {
-  bus: { file: "bus", len: 40 }, truck: { file: "truck", len: 27 }, ambulance: { file: "ambulance", len: 24 }, fire: { file: "firetruck", len: 34 },
-  suv: { file: "suv", len: 21, paint: true }, hatch: { file: "hatchback", len: 19, paint: true }, pickup: { file: "pickup", len: 21, paint: true },
-  sports: { file: "sports", len: 20, paint: true }, sedan2: { file: "sedan", len: 21, paint: true }, van2: { file: "van", len: 24, paint: true },
+  bus: { file: "bus", len: 45 }, ambulance: { file: "ambulanza", len: 26 }, fire: { file: "pompieri", len: 35 }, police: { file: "polizia", len: 21.5 },
+  truck: { file: "furgonato", len: 34, paint: true }, truck2: { file: "ribaltabile", len: 33, paint: true }, truck3: { file: "cisterna", len: 41, paint: true },
+  sports: { file: "coupe", len: 20.5, paint: true }, sports2: { file: "gt", len: 21, paint: true },
+  suv: { file: "suv", len: 21, paint: true }, hatch: { file: "utilitaria", len: 18.5, paint: true }, pickup: { file: "pickup", len: 23.5, paint: true },
 };
+const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["sports", "sports2"] };
+const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
 const extras = new Map(), extraPaint = new Map();
+const lights = new Map(), PARKED_OWN = new Set(PARKED_MODELS.filter(n => n.includes("#")).map(n => n.split("#")[0]));
 async function loadExtra(kind, base) {
-  const def = EXTRA[kind], gltf = await loader.loadAsync(base + def.file + ".glb");
+  const { file } = EXTRA[kind];
+  // Il telefono usa solo la versione leggera; sul computer serve per le auto in sosta non vicine.
+  extras.set(kind, await readExtra(kind, base + file + (MOBILE ? "_l" : "") + ".glb"));
+  if (!MOBILE && PARKED_OWN.has(kind)) lights.set(kind, await readExtra(kind, base + file + "_l.glb"));
+}
+async function readExtra(kind, url) {
+  const def = EXTRA[kind], gltf = await loader.loadAsync(url);
   gltf.scene.updateMatrixWorld(true);
   const geos = [], tally = new Map();
   gltf.scene.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, body = /^body/i.test(o.material.name || "") && !/black|white/i.test(o.material.name);
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, body = /^paint/.test(o.material.name || "");
     const col = new Float32Array(n * 3), flag = new Float32Array(n);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; flag[i] = body ? 1 : 0; }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(flag, 1));
     for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "body"].includes(k)) g.deleteAttribute(k);
     if(!MOBILE){
       const id=({windows:1,tires:2,wheels:3,headlights:4,"rear lights":5})[o.material.name] ??
-        (/flashers/.test(o.material.name)?6:0);
+        (/flashers|amber/.test(o.material.name)?6:0);
       g.setAttribute("partId",new THREE.BufferAttribute(new Float32Array(n).fill(id),1));
     }
     geos.push(g.index ? g.toNonIndexed() : g);
   });
-  let geo = mergeGeometries(geos);
-  // Ombreggiatura morbida sulle superfici curve, spigoli netti oltre ~50°: niente effetto "scatola".
-  geo = toCreasedNormals(geo, 0.9);
+  const geo = mergeGeometries(geos);
   geo.computeBoundingBox();
   const box = geo.boundingBox, k = def.len / (box.max.z - box.min.z);
   geo.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2).scale(k, k, k);
-  geo.computeBoundingBox();
-  // Dettagli aggiunti: fari, fanali, targhe e specchietti (il muso è verso +z).
-  const bb = geo.boundingBox, W = bb.max.x - bb.min.x, H = bb.max.y, zf = bb.max.z, zr = bb.min.z, L = zf - zr, add = [];
-  const part = (w, h, d, x, y, z, rgb, body = 0) => {
-    let g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-    g.translate(x, y, z);
-    for (const key of Object.keys(g.attributes)) if (!["position", "normal"].includes(key)) g.deleteAttribute(key);
-    const n = g.getAttribute("position").count, col = new Float32Array(n * 3), fl = new Float32Array(n);
-    for (let i = 0; i < n; i++) { col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2]; fl[i] = body; }
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(fl, 1));
-    if(!MOBILE)g.setAttribute("partId",new THREE.BufferAttribute(new Float32Array(n).fill(rgb[0]>1 ? (z>0?4:5) : 0),1));
-    add.push(g);
-  };
-  const big = kind === "bus" || kind === "truck" || kind === "fire", ly = H * (big ? 0.2 : 0.33);
-  for (const sx of [-1, 1]) {
-    part(W * 0.17, H * 0.09, 0.5, sx * W * 0.3, ly, zf - 0.1, [1.5, 1.4, 1.1]);       // faro
-    part(W * 0.15, H * 0.08, 0.5, sx * W * 0.32, ly + 0.1, zr + 0.1, [1.2, 0.08, 0.08]); // fanale
-    part(0.5, 0.45, 0.65, sx * (W / 2 + 0.2), H * (big ? 0.6 : 0.58), zf - L * (big ? 0.12 : 0.3), [0.12, 0.13, 0.15]); // specchietto
-  }
-  part(W * 0.26, H * 0.075, 0.35, 0, H * 0.2, zf - 0.05, [0.92, 0.92, 0.86]);
-  part(W * 0.26, H * 0.075, 0.35, 0, H * 0.2, zr + 0.05, [0.92, 0.92, 0.86]);
-  const merged = mergeGeometries([geo, ...add]);
-  extras.set(kind, merged);
+  return geo;
 }
-function extraGeometry(kind, color) {
-  const geo = extras.get(kind);
+function extraGeometry(kind, color, low = false) {
+  const geo = low && lights.get(kind) || extras.get(kind);
   if (!geo || !color || !EXTRA[kind].paint) return geo;
-  const key = kind + color;
+  const key = kind + color + low;
   if (!extraPaint.has(key)) {
     const g = geo.clone(), c = g.getAttribute("color"), f = g.getAttribute("body"), t = new THREE.Color(color);
     for (let i = 0; i < c.count; i++) if (f.getX(i) > 0.5) { const hi = Math.max(c.getX(i), c.getY(i), c.getZ(i), 0.35); c.setXYZ(i, t.r * hi * 1.15, t.g * hi * 1.15, t.b * hi * 1.15); }
@@ -443,7 +448,7 @@ function extraGeometry(kind, color) {
   return extraPaint.get(key);
 }
 async function loadVehicle(name,extra=false){
-  const base=new URL(extra?"../assets/models/vehicles/":"../assets/models/reali/",import.meta.url).href;
+  const base=new URL(extra?"../assets/models/mezzi/":"../assets/models/reali/",import.meta.url).href;
   try{
     await (extra?loadExtra(name,base):load(name,base));
     for(const job of pending.get(name)||[])put(job);

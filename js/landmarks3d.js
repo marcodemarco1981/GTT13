@@ -3,6 +3,14 @@ import * as THREE from "./vendor/three/three.module.js";
 
 // Proiezione in scala metrica sulle facce dei volumi già uniti in spazio mondo.
 // Conserva le UV dipinte di insegne, orologi e facciate fotografiche.
+// Nomi dei luoghi che hanno anche un modello dettagliato (js/edifici3d.js): restano mesh separate, per poterle nascondere.
+const SITE={"Loggia del Lionello":"lionello","Loggia di San Giovanni":"giovanni","Torre dell'Orologio":"torre",
+  "Duomo di Udine":"duomo","Teatro Nuovo Giovanni da Udine":"teatro","Stazione FS di Udine":"stazione","Castello di Udine":"castello","Palazzo d'Aronco":"aronco","Porta Manin":"manin"};
+function siteOf(o){
+  if(window.TAXI_TOUCH)return "";
+  for(;o;o=o.parent)if(SITE[o.name])return SITE[o.name];
+  return "";
+}
 function projectStone(group,materials){
   for(const o of group.children){
     if(!materials.includes(o.material))continue;
@@ -286,7 +294,8 @@ export function createLiberta(M) {
   const batches=new Map();
   root.traverse(o=>{
     if(!o.isMesh)return;
-    const key=o.material.uuid+(o.userData.drawn?":drawn":"");
+    const site=siteOf(o);if(site)o.userData.site=site;
+    const key=o.material.uuid+(o.userData.drawn?":drawn":"")+site;
     if(!batches.has(key))batches.set(key,[]);
     batches.get(key).push(o);
   });
@@ -303,6 +312,7 @@ export function createLiberta(M) {
     }
     geo.computeBoundingSphere();
     const o=new THREE.Mesh(geo,objects[0].material);o.castShadow=objects.some(o=>o.castShadow);o.receiveShadow=true;final.add(o);
+    o.userData.site=objects[0].userData.site;
     if(objects[0].userData.drawn)original.push(o);
     if(o.material===front||o.material===side){photos.push(o);o.castShadow=false;o.visible=false;}
     geos.forEach(g=>g.dispose());
@@ -314,7 +324,7 @@ export function createLiberta(M) {
   towerPhoto.position.set(0,51,-A.d/2-1.6);
   towerPhoto.applyMatrix4(A.group.matrixWorld);
   towerPhoto.name="Torre dell'Orologio · quadrante e leone";
-  towerPhoto.receiveShadow=true;final.add(towerPhoto);
+  towerPhoto.receiveShadow=true;towerPhoto.userData.site="torre";final.add(towerPhoto);
   // San Giacomo e cappella del Suffragio. Il lato corto orientale del poligono
   // guarda Piazza Matteotti; l'edificio interno è rimosso insieme alla sagoma.
   const church=new THREE.Group();church.name="San Giacomo · Piazza Matteotti";
@@ -322,7 +332,7 @@ export function createLiberta(M) {
   const dx=footprintM[0]-footprintM.at(-2),dz=footprintM[1]-footprintM.at(-1);
   const width=Math.hypot(dx,dz),height=width*.57;
   church.position.set(footprintM[0]-dx/2,0,footprintM[1]-dz/2);
-  church.rotation.y=Math.atan2(dz,-dx);final.add(church);
+  church.rotation.y=Math.atan2(dz,-dx);church.userData.site="giacomo";final.add(church);
   replaced.add(3127);replaced.add(3048);
   const outline=new THREE.Shape();
   for(let i=0;i<footprintM.length;i+=2){
@@ -355,8 +365,11 @@ export function createLiberta(M) {
   const fallbackClock=new THREE.Mesh(new THREE.CircleGeometry(3.2,32),clockMaterial);
   fallbackClock.position.set(cx+.5,height+5,.4);church.add(fallbackClock);
   let loading=false,enabled=false;
+  const off=new Set();
+  const conceal=(site,on)=>{if(on===off.has(site))return;off[on?"add":"delete"](site);photographic(enabled);};
   function photographic(active){
     enabled=active;
+    for(const o of final.children)if(o.userData.site)o.visible=true;
     if(active&&!loading){
       loading=true;
       const loader=new THREE.TextureLoader();
@@ -372,8 +385,9 @@ export function createLiberta(M) {
     towerPhoto.visible=active&&!!torre.map;
     facade.visible=active&&!!chiesa.map;fallback.visible=!facade.visible;
     bell.visible=active&&!!campana.map;fallbackClock.visible=!bell.visible;
+    for(const o of final.children)if(off.has(o.userData.site))o.visible=false;
   }
-  return {group:final,replaced,plaza,photographic,lift,pavingLift,arcade:[lionello.i,{columns,wall}],
+  return {group:final,replaced,plaza,photographic,conceal,lift,pavingLift,arcade:[lionello.i,{columns,wall}],
     masonry:projectStone(final,[ivory,pink]),tiles:projectStone(final,[roof])};
 }
 
@@ -458,7 +472,7 @@ export function createLandmarks(M) {
   if(M.manin){
     replaced.add(3623);
     const {x,y,yaw,half,depth}=M.manin;
-    const gate=new THREE.Group();gate.position.set(x,0,y);gate.rotation.y=yaw-Math.PI/2;root.add(gate);
+    const gate=new THREE.Group();gate.name="Porta Manin";gate.position.set(x,0,y);gate.rotation.y=yaw-Math.PI/2;root.add(gate);
     const outline=new THREE.Shape();
     outline.moveTo(-15,0);outline.lineTo(-half,0);outline.lineTo(-half,12);
     outline.absarc(0,12,half,Math.PI,0,true);
@@ -855,7 +869,8 @@ export function createLandmarks(M) {
   const batches = new Map();
   root.traverse(o => {
     if (!o.isMesh) return;
-    const key = o.material.uuid+":"+o.userData.layer;
+    const site=siteOf(o);if(site)o.userData.site=site;
+    const key = o.material.uuid+":"+o.userData.layer+site;
     if (!batches.has(key)) batches.set(key, []);
     batches.get(key).push(o);
   });
@@ -872,7 +887,7 @@ export function createLandmarks(M) {
     }
     geo.computeBoundingSphere();
     const o = new THREE.Mesh(geo, objects[0].material);
-    o.userData.layer=objects[0].userData.layer;
+    o.userData.layer=objects[0].userData.layer;o.userData.site=objects[0].userData.site;
     if(["palace","castleFront","castleFallback"].includes(o.userData.layer)){
       // Il terreno viene sommato per vertice nello shader: mantieni orizzontali i solai.
       const p=geo.attributes.position,top=window.Terrain.heightAt(castello.cx,castello.cy)-10;
@@ -884,9 +899,11 @@ export function createLandmarks(M) {
   }
   const originalGeos = new Set(); root.traverse(o => { if (o.geometry) originalGeos.add(o.geometry); }); originalGeos.forEach(g => g.dispose());
   let enabled=false;
-  const loading=new Set();
+  const loading=new Set(),off=new Set();
+  const conceal=(site,on)=>{if(on===off.has(site))return;off[on?"add":"delete"](site);photographic(enabled);};
   function photographic(active){
     enabled=active;
+    for(const o of final.children)if(o.userData.site)o.visible=true;
     if(active)for(const [mat,name] of [[cathedral,"duomo"],[castlePhoto,"castello"]]){
       if(loading.has(mat)||mat.map)continue;
       loading.add(mat);
@@ -900,8 +917,9 @@ export function createLandmarks(M) {
     const visible={classic:false,palace:true,station:active,oldFront:!photo,newFront:photo,
       castleFront:active&&!!castlePhoto.map,castleFallback:!(active&&castlePhoto.map)};
     for(const o of final.children)if(o.userData.layer)o.visible=visible[o.userData.layer];
+    for(const o of final.children)if(off.has(o.userData.site))o.visible=false;
   }
-  return { group: final, replaced, photographic,
+  return { group: final, replaced, photographic, conceal,
     masonry:projectStone(final,[stoneLight,stoneWarm,stonePink,stoneGrey,stoneDark,brick,cream]),
     tiles:projectStone(final,[roofRed,roofDark]) };
 }

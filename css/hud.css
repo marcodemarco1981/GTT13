@@ -1,0 +1,101 @@
+/* HUD del computer (js/hudlayout.js). Il telefono usa le regole .touch di style.css. */
+.hudb #hud-leftcol, .hudb #hud-right, .hudb #hud-bottom, .hudb #toasts, .hudb .street-banner, .hudb .view-camera, .hudb .map-hint, .hudb .call-line .tag, .hudb #flash + .none { display: none !important; }
+.hudb #dash, .hudb #hud-map, .hudb #hud-chat, .hudb #hud-notes, .hudb #hud-act, .hudb #hud-warn { font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; zoom: var(--hud, 1); }
+@media (min-width: 1700px) and (min-height: 900px) { .hudb { --hud: 1.2; } }
+@media (max-width: 1150px), (max-height: 640px) { .hudb { --hud: .82; } }
+@media (max-width: 860px) { .hudb { --hud: .66; } }
+
+/* cruscotto */
+.hudb #dash { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: stretch; background: #0c0f13e8; border: 1px solid #ffffff1f; border-radius: 20px; color: #fff; box-shadow: 0 8px 30px #0006; }
+.hudb #dash > .d-call { width: 256px; padding: 13px 22px 14px; position: relative; display: flex; flex-direction: column; justify-content: center; }
+.hudb #dash .call-head { margin: 0; gap: 7px; }
+.hudb #dash .call-title { font: 700 11px system-ui; letter-spacing: .02em; color: #ffffffa8; text-transform: lowercase; }
+.hudb #dash .call-title::first-letter { text-transform: uppercase; }
+.hudb #dash .call-dist { font: 800 15px system-ui; color: #ffc93c; font-variant-numeric: tabular-nums; }
+.hudb #dash .call-line { margin: 4px 0 0; }
+.hudb #dash .call-place { font: 700 18px/1.2 system-ui; color: #fff; }
+.hudb #dash .call-line.to { display: none; }
+.hudb #dash:has(.call-dot.carry) .call-line { display: none; }
+.hudb #dash:has(.call-dot.carry) .call-line.to { display: flex; }
+.hudb #dash .tip-row { border: 0; margin: 7px 0 0; padding: 0; gap: 8px; }
+.hudb #dash .tip-label { font-size: 12px; color: #ffffffa8; }
+.hudb #dash .tip-progress { height: 4px; }
+.hudb #dash .tip-value { font: 800 13px system-ui; color: #7be495; min-width: 0; }
+.hudb #dash:has(.call-dot:not(.live):not(.carry)) .tip-row { visibility: hidden; }
+.hudb #dash .rivals-info { min-height: 0; margin: 4px 0 0; font: 600 10.5px/1.25 system-ui; color: #ff9b8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hudb #dash .rivals-info:empty { display: none; }
+.hudb #dash .progress { background: #ffffff26; border: 0; border-radius: 3px; height: 4px; }
+.hudb #dash > .d-meter { width: 262px; padding: 11px 24px 12px; background: #16100a; border: solid #ffffff1f; border-width: 0 1px; text-align: center; }
+.hudb #income { font: 700 42px/1.05 "SF Mono", Menlo, Consolas, monospace !important; color: #ff9d2e !important; text-shadow: 0 0 16px #ff7a0088 !important; letter-spacing: -.04em; margin: 0 0 7px; white-space: nowrap; }
+.hudb #dash .d-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font: 600 12.5px Menlo, Consolas, monospace; color: #d98a3d; }
+.hudb #target-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hudb #dash .timer { font: 700 14px Menlo, Consolas, monospace; color: #ffb765; letter-spacing: 0; }
+.hudb #dash .timer.low { color: #ff5b4a; }
+.hudb #dash > .d-speed { width: 256px; padding: 9px 22px; display: flex; align-items: center; gap: 14px; }
+.hudb .d-gauge { position: relative; width: 84px; height: 84px; flex: none; }
+.hudb .d-gauge svg { position: absolute; inset: 0; }
+.hudb .d-gauge path { fill: none; stroke: #ffffff26; stroke-width: 8; stroke-linecap: round; }
+.hudb .d-gauge .d-arc { stroke: #ffc93c; stroke-dasharray: 100 200; transition: stroke-dashoffset .15s linear; }
+.hudb .d-gauge .speed-line { position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding-top: 4px; }
+.hudb .d-gauge .speed-num { font: 800 29px/1 system-ui !important; min-width: 0; text-align: center; color: #fff; text-shadow: none; font-variant-numeric: tabular-nums; }
+.hudb .d-gauge .speed-unit { font: 600 10px system-ui; color: #ffffff90; letter-spacing: 0; }
+.hudb .d-where { min-width: 0; }
+.hudb #dash #street-name { padding: 0; margin: 0; background: none; border: 0; box-shadow: none; font: 700 14.5px/1.25 system-ui; color: #fff; white-space: normal; max-width: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hudb .d-state { display: flex; gap: 11px; margin-top: 6px; font: 600 11.5px system-ui; color: #ffffffb0; white-space: nowrap; }
+/* condizioni della corsa: solo quello che si deve tenere d'occhio */
+.hudb #hud-notes > #request { width: 256px !important; padding: 8px 14px; background: #0c0f13e0; border: 1px solid #ffffff1f; border-radius: 12px; }
+.hudb #request:not(:has(.rq-row)) { display: none; }
+.hudb #request :is(.rq-who, .rq-rule, .rq-say) { display: none; }
+
+/* mappa */
+.hudb #hud-map { position: absolute; right: 26px; top: 22px; width: 176px; display: grid; justify-items: center; gap: 8px; }
+.hudb #minimap-wrap { width: 176px; height: 176px; padding: 0; border-radius: 50% !important; overflow: hidden; border: 3px solid #ffffffd9; box-shadow: 0 6px 24px #0007; background: #17120f; }
+.hudb #minimap { width: auto; height: 100%; margin-left: -14px; border: 0; image-rendering: auto; }
+.hudb #radio-card { margin: 0; padding: 4px 12px; border: 0; border-radius: 99px; background: #0c0f13c4; color: #ffffffd0; font: 600 11.5px system-ui; max-width: 176px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* obiettivi, in alto a sinistra */
+.hudb #hud-notes { position: absolute; left: 26px; top: 22px; z-index: 7; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: min(400px, 34vw); pointer-events: none; }
+.hudb #hud-notes > * { position: static !important; transform: none !important; zoom: 1 !important; max-width: 100% !important; width: auto !important; margin: 0; text-align: left; }
+.hudb #hud-notes > :is(.city-event, .errand-chip, .practice-info, .story-chip) { background: #0c0f13c4; border: 1px solid #ffffff1c; border-radius: 99px; padding: 7px 14px; color: #ffffffe0; font: 600 13px/1.3 system-ui; white-space: normal; box-shadow: none; animation: none; }
+.hudb #hud-notes > #free-goal { background: #0c0f13e0; border: 1px solid #ffffff1c; border-radius: 14px; }
+.hudb #hud-notes > #free-goal p { text-align: left; }
+
+/* azioni e avvisi, sopra il cruscotto */
+.hudb #hud-act { position: absolute; left: 50%; bottom: 142px; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, 46vw); pointer-events: none; }
+.hudb #hud-act > * { position: static !important; transform: none !important; zoom: 1 !important; max-width: 100%; }
+.hudb #hud-warn { position: absolute; left: 26px; bottom: 24px; z-index: 8; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: max-content; max-width: calc((100vw / var(--hud, 1) - 774px) / 2 - 46px); pointer-events: none; }
+.hudb #hud-warn > * { position: static !important; transform: none !important; zoom: 1 !important; max-width: 100%; text-align: left; line-height: 1.3 !important; }
+.hudb #hud-warn > .zone-alert, .hudb #hud-warn > .police-alert { border: 0; border-radius: 13px; padding: 8px 14px; font: 700 13px system-ui; letter-spacing: 0; background: #b3372ee6; color: #fff; animation: none; }
+.hudb #hud-warn > .zone-alert.green { background: #23714ae6; }
+.hudb #hud-warn > .police-alert { font-size: 15px; animation: blink .8s steps(2) infinite; }
+.hudb #hud-act > .hint-bar { background: #0c0f13c4; border: 0; border-radius: 99px; font: 500 12px system-ui; color: #ffffffc0; padding: 7px 16px; white-space: normal; }
+.hudb #hud-act > .foot-hint { flex-wrap: wrap; white-space: normal; background: #0c0f13c4; border: 0; border-radius: 16px; font-size: 12px; gap: 5px 13px; }
+.hudb #hud-act > .interact-prompt { background: #0c0f13ee; border: 1.5px solid #ffc93c; border-radius: 14px; font-size: 14.5px; white-space: normal; text-align: center; }
+.hudb #hud-act:has(> .interact-prompt:not(.hidden)) > .foot-hint { display: none; }
+.hudb:has(#hud.hidden) :is(#police-alert, #zone-alert, #hint-bar, #city-event, #request) { display: none !important; }
+
+/* messaggi */
+.hudb #hud-chat { position: absolute; right: 26px; bottom: 24px; z-index: 8; width: 306px; pointer-events: none; }
+.hudb .bubble { position: absolute; right: 0; bottom: 0; width: 100%; display: flex; gap: 11px; align-items: flex-start; background: #f7f8f5f5; color: #14181c; border-radius: 18px 18px 5px 18px; padding: 12px 15px 13px 12px; box-shadow: 0 8px 26px #0006; animation: bubble .22s ease-out; }
+.hudb .bubble i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 14px system-ui; color: #14181c; }
+.hudb .bubble b { font: 700 12.5px system-ui; color: #5b646d; }
+.hudb .bubble p { margin: 2px 0 0; font: 600 14.5px/1.35 system-ui; }
+.hudb .bubble small { display: block; margin-top: 5px; font: 500 12.5px/1.35 system-ui; color: #5b646d; }
+.hudb .bubble.urgent { box-shadow: 0 8px 26px #0006, inset 0 0 0 2px #e0483a; }
+.hudb .bubble.out { opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; }
+@keyframes bubble { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+/* telefonata per una missione: stessa posizione dei messaggi */
+.hudb #job-offer:not(.hidden) { left: auto; right: 26px; top: auto; bottom: 24px; transform: none; width: 330px; zoom: var(--hud, 1); z-index: 9; background: #f7f8f5; color: #14181c; border: 0; border-radius: 20px 20px 5px 20px; padding: 16px 18px; text-align: left; box-shadow: 0 10px 34px #0008; }
+.hudb #job-offer :is(b, p, small) { color: inherit; }
+.hudb:has(#job-offer:not(.hidden)) #hud-chat { visibility: hidden; }
+
+/* a piedi, nei locali, durante le riprese */
+.hudb.onfoot-mode #dash :is(.d-call, .d-gauge) { display: none; }
+.hudb.onfoot-mode #dash > .d-speed { width: auto; min-width: 150px; max-width: 256px; }
+.hudb.practice-mode #dash > .d-call { display: none; }
+.hudb:is(.onfoot-mode, .practice-mode) #dash > .d-meter { border-left: 0; border-radius: 19px 0 0 19px; }
+.hudb.inside-bar :is(#dash, #hud-map, .city-event, #request) { display: none; }
+.hudb.inside-bar #hud-chat { bottom: 120px; }
+.hudb.pack-open :is(#hud-notes, #hud-act, #hud-warn, #hud-chat), .hudb.filming :is(#hud-chat, #free-goal) { visibility: hidden; }
+@media (max-width: 1250px) { .hudb #hud-chat, .hudb #hud-warn { bottom: 150px; } .hudb #hud-warn { max-width: 230px; } }
+@media (prefers-reduced-motion: reduce) { .hudb .bubble, .hudb .bubble.out { animation: none; transition: none; } }

@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=43";
+import {dressPerson,PERSON_K} from "./models3d.js?v=44";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){
@@ -76,8 +76,8 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       const sn=Math.sin(b.angle),cs=Math.cos(b.angle),f=-b.stopIn;
       const open=Math.min(1,f*3,(3.4-f)*3);
       if(!b.platform)for(const s of [-1,1]){
-        const a=10+s*(1.12+open*1.67);
-        put(doors,b.x+cs*a-sn*4.65,4.7+(b.lift||0),b.y+sn*a+cs*4.65,-b.angle,2.2,7.3,.24);
+        const a=15.4+s*(.88+open*1.7);
+        if(open>0)put(doors,b.x+cs*a-sn*4.05,4.6+(b.lift||0),b.y+sn*a+cs*4.05,-b.angle,1.72,6.2,.16);
       }
       const slot=buses++;
       if(b.platform){
@@ -87,7 +87,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
           const g=person(21+slot*2+i);
           const progress=T.MathUtils.smoothstep(f,i?1.64:.28,i?3.12:1.75);
           const outside=i?1-progress:progress;
-          const d=4+(curb-4)*outside,a=10+(i?-3:3)*outside;
+          const d=4+(curb-4)*outside,a=15.4+(i?-3:3)*outside;
           g.visible=d>4.83;g.scale.setScalar(.52);
           g.userData.ground=.42;
           g.position.set(b.x+cs*a-sn*d,.44,b.y+sn*a+cs*d);
@@ -96,7 +96,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       }else{
         const g=person(21+slot),d=4+Math.abs(f-1.7)*5;
         g.userData.ground=0;
-        g.visible=d>4.7;g.scale.setScalar(.52);g.position.set(b.x+cs*10-sn*d,.44,b.y+sn*10+cs*d);
+        g.visible=d>4.7;g.scale.setScalar(.52);g.position.set(b.x+cs*15.4-sn*d,.44,b.y+sn*15.4+cs*d);
         g.rotation.y=-b.angle+(f<1.7?1:-1)*Math.PI/2;
       }
     }

@@ -8,7 +8,7 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { lighter } from "./risparmio3d.js?v=1";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=22";
+import { carsReady } from "./cars3d.js?v=23";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
