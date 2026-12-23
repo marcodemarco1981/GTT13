@@ -8,7 +8,7 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
-import { createBuildings } from "./edifici3d.js?v=2";
+import { createBuildings } from "./edifici3d.js?v=3";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
@@ -18,16 +18,16 @@ import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=2";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=38";
+import { freePlay } from "./libera.js?v=39";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=90";
-import { createStreetLife } from "./vitaUltra.js?v=27";
+import { initBars } from "./bars3d.js?v=91";
+import { createStreetLife } from "./vitaUltra.js?v=28";
 import { createDirector } from "./regiaUltra.js?v=11";
-import { createExtreme } from "./extreme.js?v=27";
-import {drawRoom} from "./interni.js?v=21";
+import { createExtreme } from "./extreme.js?v=28";
+import {drawRoom} from "./interni.js?v=22";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -38,7 +38,7 @@ import { initPedZones } from "./pedzones3d.js?v=5";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=1";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=44";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=45";
 import { createCityDetails } from "./cittaUltra.js?v=6";
 import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=23";
 
@@ -729,7 +729,7 @@ const metalWalls = ["#8fa0a8", "#c9ccc6", "#7f8d78", "#b5a48c"].map(c => facades
 const slateRoof = mat("#5d5f63", { map: roofTex, bumpMap: roofBump, bumpScale: 0.45 }), flatRoofMat = mat("#6b6e70", { roughness: 0.95 });
 const trimDark = mat("#7a6a58", { roughness: 0.85 }), trimWarm = mat("#c9a87a", { roughness: 0.85 }), flowerMats = ["#d83a4a", "#e86aa0", "#e8c23a", "#f4f0e8"].map(c => mat(c, { roughness: 0.8 })), plantGreen = mat("#3f7a3a", { roughness: 0.9 }), solarMat = mat("#1e2f4a", { metalness: 0.5, roughness: 0.25 }), whiteApp = mat("#e6e8e8", { roughness: 0.6 }), parapetMat = mat("#c5c7c4", { roughness: 0.8 });
 const trimMat = mat("#e9dcc5", { roughness: 0.8 }), doorMat = mat("#4e605d"), metalMat = mat("#3a454c", { metalness: 0.6, roughness: 0.45 }), stoneMat = facades.facade(mat("#b8ad9c"), "pietra");
-const lampMat = mat("#fff0bf", { emissive: "#ffe7a0", emissiveIntensity: 1.5 });
+const lampMat = mat("#d8d0b6", { emissive: "#ffe7a0", emissiveIntensity: 1.5 });
 const SIGN_HEX = ["#ffe29a", "#9fe4ff", "#ffab8a", "#ff8fe0", "#8fffe0"];
 const signMats = SIGN_HEX.map(c => mat(c, { emissive: c, emissiveIntensity: 0.9 }));
 const tailMat = mat("#b91f18", { emissive: "#ff2618", emissiveIntensity: 0.2 });
@@ -1149,7 +1149,14 @@ function addRoundabout(rb){
   const discGeo=new THREE.CircleGeometry(rb.outer,44),uv=discGeo.getAttribute("uv");
   for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*rb.outer/12,uv.getY(i)*rb.outer/12);
   const disc=new THREE.Mesh(discGeo,roadMat);disc.rotation.x=-Math.PI/2;disc.position.set(rb.x,0.165,rb.y);disc.receiveShadow=true;city.add(disc);
-  const outerCurb=new THREE.Mesh(new THREE.RingGeometry(rb.outer-2.8,rb.outer,48),curbMat);
+  // Il cordolo esterno si interrompe dove entrano le strade.
+  const ring=new THREE.RingGeometry(rb.outer-2.8,rb.outer,96),keep=[],mouths=M.roads.filter(r=>!r.lvl&&!roundabouts.ringWays.has(r)&&r.maxX>rb.x-rb.outer-30&&r.minX<rb.x+rb.outer+30&&r.maxY>rb.y-rb.outer-30&&r.minY<rb.y+rb.outer+30);
+  for(let i=0;i<96;i++){
+    const t=(i+.5)/96*Math.PI*2,x=rb.x+Math.cos(t)*(rb.outer-1),z=rb.y-Math.sin(t)*(rb.outer-1);
+    if(!mouths.some(r=>r.pts.some((p,k)=>k&&M.segDist2(x,z,r.pts[k-1].x,r.pts[k-1].y,p.x,p.y).d2<(r.w/2+.5)**2)))for(let k=0;k<6;k++)keep.push(ring.index.getX(i*6+k));
+  }
+  ring.setIndex(keep);
+  const outerCurb=new THREE.Mesh(ring,curbMat);
   outerCurb.rotation.x=-Math.PI/2;outerCurb.position.set(rb.x,0.3,rb.y);outerCurb.receiveShadow=true;city.add(outerCurb);
   const island=new THREE.Mesh(new THREE.CircleGeometry(rb.island,40),grassMat);
   island.rotation.x=-Math.PI/2;island.position.set(rb.x,0.36,rb.y);island.receiveShadow=true;city.add(island);
@@ -1307,8 +1314,24 @@ function insetRing(pts, flat, d) {
   }
   return out;
 }
-// Tetto a padiglione per le piante quasi rettangolari, a falde (mansarda) per le altre.
+// Toglie i vertici che non cambiano la forma (spigoli di pochi decimetri): molte piante diventano veri quadrilateri.
+function simplerRing(pts, tol = 1.6) {
+  const q = pts.slice();
+  for (;;) {
+    let best = tol, at = -1;
+    for (let i = 0; q.length > 4 && i < q.length; i++) {
+      const a = q[(i + q.length - 1) % q.length], b = q[i], c = q[(i + 1) % q.length];
+      const d = Math.sqrt(M.segDist2(b[0], b[1], a[0], a[1], c[0], c[1]).d2);
+      if (d < best) { best = d; at = i; }
+    }
+    if (at < 0) return q;
+    q.splice(at, 1);
+  }
+}
+// Tetto a padiglione per i quadrilateri (segue la pianta vera) e per le piante quasi rettangolari; a falde (mansarda) per
+// le altre. Un padiglione rettangolare su una pianta a L o storta sporgerebbe nel vuoto: non usarlo mai lì.
 function addRoof(b, pts, h, material) {
+  const full = pts; pts = simplerRing(pts);
   const pos = [], uv = [];
   const A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), T2 = new THREE.Vector3(), S = new THREE.Vector3();
   const tri = (p, q, r) => {
@@ -1330,7 +1353,20 @@ function addRoof(b, pts, h, material) {
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
   const L = u1 - u0, W = v1 - v0;
   let rise = 0;
-  if (polyArea(b.flat) > L * W * 0.8) {
+  const turns = pts.map((p, i) => { const a = pts[(i + pts.length - 1) % pts.length], c = pts[(i + 1) % pts.length]; return Math.sign((p[0] - a[0]) * (c[1] - p[1]) - (p[1] - a[1]) * (c[0] - p[0])); });
+  const quad = pts.length === 4 && turns.every(t => t === turns[0]);
+  const corners = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every(([u, v]) => us.some((x, i) => Math.hypot(x - u, vs[i] - v) < 3));
+  if (quad) {
+    const gx = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4, gz = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
+    const len = i => Math.hypot(pts[(i + 1) % 4][0] - pts[i][0], pts[(i + 1) % 4][1] - pts[i][1]);
+    const s = len(0) + len(2) >= len(1) + len(3) ? 0 : 1, p = i => pts[(i + s) % 4];
+    const e = [0, 1, 2, 3].map(i => { const q = p(i), l = Math.hypot(q[0] - gx, q[1] - gz) || 1; return [q[0] + (q[0] - gx) / l * 1.3, h, q[1] + (q[1] - gz) / l * 1.3]; });
+    const m1 = [(p(1)[0] + p(2)[0]) / 2, (p(1)[1] + p(2)[1]) / 2], m0 = [(p(3)[0] + p(0)[0]) / 2, (p(3)[1] + p(0)[1]) / 2];
+    const D = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1, w = (len(1 + s) + len((3 + s) % 4)) / 2, k = Math.min(.5, w / 2 / D);
+    rise = Math.min(16, Math.min(D, w) * 0.34);
+    const r1 = [m1[0] + (m0[0] - m1[0]) * k, h + rise, m1[1] + (m0[1] - m1[1]) * k], r0 = [m0[0] + (m1[0] - m0[0]) * k, h + rise, m0[1] + (m1[1] - m0[1]) * k];
+    tri(e[0], e[1], r1); tri(e[0], r1, r0); tri(e[1], e[2], r1); tri(e[2], e[3], r0); tri(e[2], r0, r1); tri(e[3], e[0], r0);
+  } else if (corners && polyArea(b.flat) > L * W * 0.93) {
     rise = Math.min(16, Math.min(L, W) * 0.34);
     const at = (u, v, y) => [u * co - v * si, y, u * si + v * co];
     const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
@@ -1345,7 +1381,10 @@ function addRoof(b, pts, h, material) {
     }
   } else {
     let inner = null, d = 0;
-    for (const t of [12, 8, 5, 3]) { inner = insetRing(pts, b.flat, t); if (inner) { d = t; break; } }
+    for (const ring of [pts, full]) {
+      for (const t of [14, 10, 7, 5, 3, 1.8]) { inner = insetRing(ring, b.flat, t); if (inner) { d = t; break; } }
+      if (inner) { pts = ring; break; }
+    }
     if (!inner) { const flatRoof = polygon(b.flat, 1.4, material); flatRoof.position.y = h; return 1.4; }
     rise = d * 0.7;
     pts.forEach((a, i) => {
@@ -2691,6 +2730,7 @@ const taxi=buildTaxi();
 setCarQuality(quality === "ultra", quality !== "low");
 setPeopleQuality(quality !== "low");
 // Fari del taxi: un faretto che illumina la strada davanti, acceso solo di notte.
+let beamPower=null; // intensità dei fari messa da parte mentre si è a piedi
 const taxiBeam=new THREE.SpotLight("#fff1cc",0,320,0.6,0.7,0);
 taxiBeam.position.set(6,5,0); taxi.add(taxiBeam); const taxiBeamTarget=new THREE.Object3D(); taxiBeamTarget.position.set(70,0,0); taxi.add(taxiBeamTarget); taxiBeam.target=taxiBeamTarget;
 // Chiazze di luce dei fari di tutte le auto in vista (decalcomanie additive sull'asfalto).
@@ -3708,7 +3748,7 @@ const GradeShader = {
 };
 const DAY = {
   hemi: "#eef5ff", hemiI: 1.08, sun: "#fff1d6", sunI: 2.85, fill: "#9db8d8", fillI: 0.22,
-  exposure: 1.02, env: 0.5, win: 0, lamp: 1.5, sign: 0.85, tail: 0.2,
+  exposure: 1.02, env: 0.5, win: 0, lamp: 0, sign: 0.85, tail: 0.2,
   skyTop: "#4d82bf", skyMid: "#9fc1de", skyBot: "#e3e8e4", sunColor: "#fff2cf", sunI_sky: 1.0, sunDir: new THREE.Vector3(-0.42, 0.62, -0.36).normalize(),
   fog: "#c9d9e4", fogDensity: 0.0009, bg: "#b9d0e2",
   bloom: 0.32, threshold: 1.45, radius: 0.5,
@@ -4271,6 +4311,7 @@ function applyLook() {
   beamMesh.visible = night || (ultra && r > .25);
   beamMesh.material.map=extreme?twinBeam:beamTex;
   beamMesh.material.opacity = ultra ? (night ? (extreme?.41:.68) : .36*r) : .8;
+  beamPower=null;
   taxiBeam.intensity = ultra ? (night ? 4.6 : r * 1.4) : night ? 2.6 : 0;
   if(ultra && ["snow","fog"].includes(weatherMode))taxiBeam.intensity=night?4:2.1;
   taxiBeam.angle = ultra ? 0.46 : 0.6;
@@ -4860,10 +4901,13 @@ renderer.setAnimationLoop(stamp=>{
   });
   updateTrafficCars();
   const cycling=G.run?.free?.ride==="bike";
-  taxiBeam.visible=!onFoot&&!cycling;
+  // A piedi i fari restano "accesi" a intensità zero: togliere una luce fa ricompilare tutti i materiali (blocco di mezzo secondo).
+  const beamOn=!onFoot&&!cycling;
+  if(beamOn){if(beamPower!==null){taxiBeam.intensity=beamPower;beamPower=null;}}
+  else{if(taxiBeam.intensity>0)beamPower=taxiBeam.intensity;taxiBeam.intensity=0;}
   const hull=window.GttMobility.own(G),far=cycling?0:Math.max(0,hull[0]-12); // mezzi lunghi: ombra e camera più ampie
   taxiShadow.scale.set(cycling?.37:hull[0]/10.4,cycling?.19:hull[1]/4.4,1);
-  if(taxiBeam.visible) addBeam(p.x,p.y,p.angle,p.lift);
+  if(beamOn) addBeam(p.x,p.y,p.angle,p.lift);
   updatePoliceCar();
   // I rivali hanno la stessa livrea blu del 2D, con insegna e scacchi da taxi.
   while(rivalCars.length<rivals.length) rivalCars.push(car("#2f6fd6",true));
@@ -4988,7 +5032,7 @@ renderer.setAnimationLoop(stamp=>{
   const sid=currentShiftId();
   if(night!==lastNight || sid!==lastShiftId){ lastShiftId=sid; applyDayNight(night); }
   updateWeatherFrame(dt, inside);
-  taxiBeam.castShadow=taxiBeam.visible&&extreme&&!inside&&taxiBeam.intensity>1;
+  taxiBeam.castShadow=extreme&&(beamPower??taxiBeam.intensity)>1;
   if(taxiBeam.castShadow){
     taxiBeam.shadow.normalBias=.19;taxiBeam.shadow.bias=-.0002;
     taxiBeam.shadow.camera.near=4;
@@ -5000,7 +5044,7 @@ renderer.setAnimationLoop(stamp=>{
   const shadowBusy=cascade(extreme&&!inside,refl.updated,night&&!director?.photo);
   if(taxiBeam.castShadow){
     const shadow=taxiBeam.shadow;
-    shadow.autoUpdate=false;
+    shadow.autoUpdate=false;if(!beamOn&&shadow.map)refl.beamAt=performance.now();
     const moved=!shadow.map||Math.hypot(p.x-(refl.beamX??Infinity),p.y-(refl.beamZ??Infinity))>2||
       Math.abs(p.angle-refl.beamYaw)>.025;
     const age=performance.now()-refl.beamAt;
@@ -5088,6 +5132,7 @@ function prepareMenu(){
   const steps=[
     ()=>window.GttSoundscape?.preload(),
     ()=>practiceRoute(),
+    ()=>modelsReady.then(()=>{if(G.state==="menu"&&!renderer.getContext().isContextLost())bars3d.warm(renderWorld);}),
     ()=>{plazaRoads=districtRoads(plazaStart.x,plazaStart.y);},
     ()=>{
       const actors=free.prepare();

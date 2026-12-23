@@ -7,7 +7,7 @@ import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils
 // x,z: punto centrale della facciata; nx,nz: verso cui guarda; b: edificio OSM; old: sagoma precedente da nascondere.
 // always: sostituisce la sagoma precedente in ogni qualità (resta solo su telefono); all: ingombro anche per gli edifici in also.
 // Senza old l'edificio generico non viene costruito affatto (solid); skin: davanti a un isolato che resta; also: altri edifici OSM sostituiti.
-const SITES={
+const ALL_SITES={
   lionello:{x:9121.97,z:6877.76,nx:.42394,nz:-.90569,b:3121,old:"lionello"},
   giovanni:{x:9214,z:6748,nx:-.59,nz:.8074,b:3057,old:"giovanni"},
   torre:{x:9244.5,z:6744.5,nx:-.5647,nz:.8253,b:3050,old:"torre"},
@@ -15,12 +15,13 @@ const SITES={
   duomo:{x:9487,z:7183.5,nx:-.7429,nz:.6694,b:3126,old:"duomo"},
   stazione:{x:10810.5,z:9163.5,nx:-.3197,nz:-.9475,b:1601,old:"stazione"},
   teatro:{x:11164,z:6173.7,nx:-.9429,nz:.333,b:3616,old:"teatro"},
-  campanile:{x:9523,z:7036,nx:-.9578,nz:.2873,b:3046,h:130},
-  grazie:{x:9884.5,z:5589.9,nx:-.8803,nz:.4744,b:4012,h:62},
-  ossario:{x:7432.5,z:7711.5,nx:.5973,nz:.802,b:3122,h:62},
-  palamostre:{x:7680.1,z:4368.2,nx:.3489,nz:.9371,b:5579,h:28},
+  // phone: abbastanza leggeri da stare anche sul telefono, dove altrimenti ci sarebbe un palazzo qualsiasi
+  campanile:{phone:true,x:9523,z:7036,nx:-.9578,nz:.2873,b:3046,h:130},
+  grazie:{phone:true,x:9884.5,z:5589.9,nx:-.8803,nz:.4744,b:4012,h:62},
+  ossario:{phone:true,x:7432.5,z:7711.5,nx:.5973,nz:.802,b:3122,h:62},
+  palamostre:{phone:true,x:7680.1,z:4368.2,nx:.3489,nz:.9371,b:5579,h:28},
   ina:{x:8908,z:7469.5,nx:.4888,nz:.8724,b:3016,h:64},
-  corriere:{x:10907.5,z:8932,nx:-.9422,nz:.3352,b:2126,h:16},
+  corriere:{phone:true,x:10907.5,z:8932,nx:-.9422,nz:.3352,b:2126,h:16},
   veneziana:{x:9032.5,z:7486,nx:-.8053,nz:.5928,skin:true,also:[3231]},
   // sul colle: y è la quota del piano terra, il rilievo sotto l'edificio non lo piega
   castello:{x:9304.5,z:6529.5,nx:.5233,nz:.8522,b:2987,y:89,old:"castello"},
@@ -30,7 +31,7 @@ const SITES={
   // seconda serie: palazzi, porte, stadio e case del centro
   aronco:{x:9014,z:6941.5,nx:-.7226,nz:-.6912,b:3133,also:[3186],h:58,all:true,old:"aronco",always:true},
   manin:{x:9772.93,z:6574.56,nx:.888,nz:-.46,b:3623,old:"manin",always:true},
-  aquileia:{x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
+  aquileia:{phone:true,x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
   antonini:{x:8700,z:5803,nx:-.9933,nz:.1155,b:3054,h:48},
   belgrado:{x:10299,z:6902.5,nx:-.7197,nz:.6943,b:4016,h:44},
   patriarcale:{x:10162,z:6740,nx:-.7795,nz:.6264,b:9718,h:49},
@@ -46,12 +47,14 @@ const BASE={Coppi:"#b2654c",Lamiera:"#8a9298",Piombo:"#6b7478",Rame:"#86c0a4",Le
 // La Loggia del Lionello ha uv e nomi propri: foto (CC BY-SA, vedi assets/textures/LICENSE.txt) e fasce di pietra.
 const LIONELLO={Fronte:["../ultra/lionello-fronte",.86],FronteVetro:["../ultra/lionello-fronte",.18],Fianco:["../ultra/lionello-fianco",.86],FiancoVetro:["../ultra/lionello-fianco",.18],Fasce:["fasce",.84],FasceFianco:["fascefianco",.84],Marmo:["marmo",.7],Piombo:["piombo",.5],Legno:["legno",.8],Pavimento:["pavimento",.42]};
 
+const pickSites=mobile=>mobile?Object.fromEntries(Object.entries(ALL_SITES).filter(e=>e[1].phone)):ALL_SITES;
 export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,hide,arcade}){
+  const SITES=pickSites(mobile);
   const root=new T.Group();root.name="Edifici di Udine";scene.add(root);
-  const solid=mobile?[]:Object.values(SITES).flatMap(s=>[...(s.old&&!s.always||s.skin?[]:[s.b]),...(s.also||[])]),occluders=[];
+  const solid=Object.values(SITES).flatMap(s=>[...(s.old&&!s.always||s.skin?[]:[s.b]),...(s.also||[])]),occluders=[];
   const loaded=new Map(),materials=new Map(),walls=[],lit=[],textures=new Map(),loader=new GLTFLoader();
   let detailed=false,dressed=false,dusk=-1;
-  for(const s of Object.values(SITES))if(!mobile&&s.h)for(const id of s.all?[s.b,...s.also]:[s.b]){
+  for(const s of Object.values(SITES))if(s.h)for(const id of s.all?[s.b,...s.also]:[s.b]){
     // Prisma semplice per la telecamera: i raggi non devono scorrere tutti i triangoli del modello.
     const f=M.buildings.find(b=>b.i===id).flat,shape=new T.Shape();for(let i=0;i<f.length;i+=2)shape[i?"lineTo":"moveTo"](f[i],-f[i+1]);
     const g=new T.ExtrudeGeometry(shape,{depth:s.h+(s.y||0),bevelEnabled:false});g.rotateX(-Math.PI/2);
@@ -85,6 +88,7 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
       if(k==="Marmo")m.color.setRGB(1.05,1.05,1.04);
     }else if(type.startsWith("Foto:")){m.color.set("#fbf7ef");m.map=texture("../ultra/"+type.slice(5));m.map.flipY=false;}
     else if(WALLS[type]){walls.push({m,set:WALLS[type]});if(type==="Coppi")m.roughness=.9;}
+    else if(OWN[type]&&mobile)m.roughness=OWN[type][2]; // sul telefono solo la tinta
     else if(OWN[type]){const [file,size,rough,mean]=OWN[type];m.map=texture(file,false,size);m.roughness=rough;m.color.setRGB(1/mean[0],1/mean[1],1/mean[2]);}
     else if(type==="Vetro"||type==="VetroAcceso"){
       m.roughness=.14;m.metalness=.35;m.envMapIntensity=1.1;
@@ -134,7 +138,7 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
   // Balaustre della Loggia: si entra solo dalla scalinata centrale.
   const rails=[];
   {
-    const s=SITES.lionello,W=34.86,D=18.65,seg=(a,b,c,d)=>rails.push([...world(s,a,b),...world(s,c,d)]),y=-D/2+.42,e=W/2-.42;
+    const s=ALL_SITES.lionello,W=34.86,D=18.65,seg=(a,b,c,d)=>rails.push([...world(s,a,b),...world(s,c,d)]),y=-D/2+.42,e=W/2-.42;
     seg(-W/2,y,-W/10,y);seg(W/10,y,W/2,y);seg(-e,y,-e,D/2);seg(e,y,e,D/2);
   }
   // Facciate dei locali modellate in Blender: larghezza del modello in unità del mondo. Prendono il posto di quelle di shopfronts3d.js.
@@ -165,9 +169,9 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
   return {root,front,solid,occluders,porticoes,shops,sites:SITES,
     setQuality(q){detailed=["high","ultra","extreme"].includes(q);show();},
     update(x,z,k){
-      if(mobile)return;
-      for(const [id,s] of Object.entries(SITES))if(!loaded.has(id)&&(detailed||!s.old||s.always)&&Math.hypot(s.x-x,s.z-z)<2100){load(id);break;}
-      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<1700;
+      const far=mobile?.55:1;
+      for(const [id,s] of Object.entries(SITES))if(!loaded.has(id)&&(detailed||!s.old||s.always)&&Math.hypot(s.x-x,s.z-z)<2100*far){load(id);break;}
+      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<1700*far;
       dress();
       if(Math.abs(k-dusk)>.004){dusk=k;for(const [m,e] of lit)m.emissiveIntensity=e*k;}
     },

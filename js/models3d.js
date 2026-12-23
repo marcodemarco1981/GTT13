@@ -151,12 +151,15 @@ function portrait(base,style,female){
   if(cache.has(style))return cache.get(style);
   const src=base.attributes,p=src.position;
   const parts=[base];
+  // Solo i vertici della pelle, in un elenco compatto: la ricerca del più vicino si ripete decine di volte.
+  let n1=0;for(let i=0;i<p.count;i++)if(src.surfaceId.getX(i)===1)n1++;
+  const near=new Float32Array(n1*3),ids=new Uint32Array(n1);
+  for(let i=0,k=0;i<p.count;i++)if(src.surfaceId.getX(i)===1){near[k*3]=p.getX(i);near[k*3+1]=p.getY(i);near[k*3+2]=p.getZ(i);ids[k++]=i;}
   function detail(x,y,z,w,h,d,color,skin=false){
     let best=Infinity,index=0;
-    for(let i=0;i<p.count;i++){
-      if(src.surfaceId.getX(i)!==1)continue;
-      const dist=(x-p.getX(i))**2+(y-p.getY(i))**2+(z-p.getZ(i))**2;
-      if(dist<best){best=dist;index=i;}
+    for(let i=0;i<n1;i++){
+      const a=x-near[i*3],b=y-near[i*3+1],c=z-near[i*3+2],dist=a*a+b*b+c*c;
+      if(dist<best){best=dist;index=ids[i];}
     }
     const shape=new THREE.SphereGeometry(1,10,7).scale(w,h,d).translate(x,y,z);
     shape.deleteAttribute("uv");
@@ -385,10 +388,11 @@ function pace(f,d2){
   _ball.center.copy(_world);_ball.center.y+=4;
   return !_view.intersectsSphere(_ball)?4:d2>28900?2:1;
 }
+let sculpted=false;
 export function updateModels(frameDt) {
   if (!(frameDt > 0)) return;
   if(detailed)for(const m of clothes)m.userData.clock.value+=frameDt;
-  turn++;built=false;
+  turn++;built=sculpted=false;
   const eye=window.taxi3d?.camera;
   if(eye){eye.updateMatrixWorld();_view.setFromProjectionMatrix(_vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));}
   for (let n=0;n<figures.length;n++) {
@@ -414,7 +418,10 @@ export function updateModels(frameDt) {
     const focus=window.taxi3d?.camera.position;
     const hero=detailed&&window.taxi3d?.quality==="extreme"&&
       (window.taxi3d.insideBar||_world.distanceToSquared(focus)<(f.hero?115:100)**2);
-    if(f.mesh&&hero!==f.hero){
+    // Un volto dettagliato nuovo al massimo per fotogramma: entrando in un locale pieno niente blocco.
+    const fresh=f.mesh&&hero&&!f.hero&&!shapes.get(f.original)?.has(f.style);
+    if(f.mesh&&hero!==f.hero&&!(fresh&&sculpted)){
+      if(fresh)sculpted=true;
       f.hero=hero;
       f.outfit.userData.portrait.value=+hero;
       f.mesh.geometry=hero?portrait(f.original,f.style,f.female):f.original;

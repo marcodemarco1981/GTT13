@@ -10,12 +10,14 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
     const o=new T.Mesh(box,paint.get(key));
     o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o;
   }
+  const solids=G.services=new Map(); // mezzi di servizio in strada: solidi per chi è a piedi
   function unit(kind){
     const car=vehicle(kind==="fire"?"#c93219":kind==="police"?"#eef2f5":"#f5f8ee",false,kind);
     root.add(car);car.name="Intervento · "+kind;
     const lamps=[-1,1].map(i=>part(car,0x369cff,...(kind==="police"?[-.73,7.35,i*1.77,1.35,.6,2.2]:kind==="fire"?[12.1,12.65,i*2.85,2,.85,2.8]:[3.3,11.1,i*1.97,1.3,.6,2.5]),true));
     return (p,time)=>{
-      car.visible=!!p;if(!p)return;
+      car.visible=!!p;if(!p){solids.delete(car);return;}
+      p=window.GttMobility.avoid(G,p);solids.set(car,{x:p.x,y:p.y,angle:p.angle,type:kind});
       car.position.set(p.x,.5,p.y);car.rotation.y=-p.angle;
       lamps[0].visible=time%.48<.24;lamps[1].visible=!lamps[0].visible;
     };

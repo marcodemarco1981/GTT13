@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=44";
+import {dressPerson,PERSON_K} from "./models3d.js?v=45";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){

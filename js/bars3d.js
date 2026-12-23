@@ -8,8 +8,8 @@ import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
 import { createUse } from "./usa3d.js?v=1";
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=21";
-import { dressPerson, PERSON_K } from "./models3d.js?v=44";
+import { entrances,room } from "./interni.js?v=22";
+import { dressPerson, PERSON_K } from "./models3d.js?v=45";
 import { createDecor } from "./arredi3d.js?v=1";
 import { initCrowd } from "./crowd3d.js?v=62";
 import { initStation } from "./station3d.js?v=2";
@@ -679,6 +679,16 @@ export function initBars(ctx) {
     return g;
   }
 
+  // Durante il caricamento si disegna una sala fuori scena: gli effetti dei locali sono pronti alla prima visita.
+  function warm(draw) {
+    const inter = buildInterior(BARS[0]), was = playerFig.visible, at = camera.position.clone(), turn = camera.quaternion.clone();
+    barScene.add(inter, playerFig); playerFig.visible = true;
+    camera.position.set(0, 19, 27); camera.lookAt(0, 10, -4); camera.updateMatrixWorld(true); barScene.updateMatrixWorld(true);
+    try { draw(barScene); } finally {
+      interiorCache.set(BARS[0].id, inter); barScene.remove(inter); scene.add(playerFig); playerFig.visible = was;
+      camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld(true);
+    }
+  }
   function getInterior(bar) {
     if (!interiorCache.has(bar.id)) interiorCache.set(bar.id, buildInterior(bar));
     return interiorCache.get(bar.id);
@@ -1443,6 +1453,8 @@ export function initBars(ctx) {
     }
     out(G.player, G.player.angle, Q.own(G));
     if (G.crew) out(G.crew, G.crew.angle, Q.sizeOf("van"));
+    if (G.rescue) out(G.rescue, G.rescue.angle, Q.sizeOf("ambulance"));
+    for (const c of G.services?.values() || []) out(c, c.angle, Q.sizeOf(c.type));
     if (foot.x === x0 && foot.y === y0) return;
     const wall = M.collideBuildings(foot.x, foot.y, 2, window.GttArcade.cityEnabled() ? ctx.arcades : null);
     if (wall) { foot.x += wall.nx * wall.push; foot.y += wall.ny * wall.push; }
@@ -1800,7 +1812,7 @@ export function initBars(ctx) {
   }
   foot.camReset = () => { footCamYaw = foot.angle; footCamReady = false; };
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
-  T.hooks.collideExtra = (x, y, rad) => (G.crew && window.GttMobility.push(x, y, rad, G.crew, G.crew.angle, window.GttMobility.sizeOf("van"))) || barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
+  T.hooks.collideExtra = (x, y, rad) => (G.crew && window.GttMobility.push(x, y, rad, G.crew, G.crew.angle, window.GttMobility.sizeOf("van"))) || (G.rescue && window.GttMobility.push(x, y, rad, G.rescue, G.rescue.angle, window.GttMobility.sizeOf("ambulance"))) || barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
   T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a);
 
   return {
@@ -1813,7 +1825,7 @@ export function initBars(ctx) {
       return {entry:!foot.inside&&visit()?.name,guard:brawlOn,items:products(type).map(p=>p.label)};
     },
     // Volume solido in più; la funzione restituita lo toglie (false) o lo rimette (true).
-    addBlock, use, events, talk,
+    addBlock, use, events, talk, warm,
     skate, crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };

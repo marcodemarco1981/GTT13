@@ -1206,3 +1206,12 @@ python3 tools/osm/bake_map.py
 - **Testimoni** (`report` in `js/interventi.js`, solo guida libera): uno telefona per 5 s (`G.witness`), altri filmano (`pd.film`), gli altri scappano. Se la telefonata finisce arrivano i vigili; se lo convinci (E, 10 €) o la telefonata si interrompe, no. Senza testimoni non arriva nessuno. I mezzi occupati hanno sempre la vittima che chiama dopo 6 s; quelli parcheggiati no. Esplosioni e incendi avvisano sempre. Filmati = 5 s in più per seminarli.
 - **Fatti di strada** (`js/eventi3d.js`): `KINDS` = guasto, scippo, portafoglio, tamponamento; uno alla volta, ogni 65–125 s, mai durante corse, chiamate, inseguimenti, missioni o su mezzi rubati. Per aggiungerne uno: `begin`, `where`, `text`, `target`, `use`, `frame`, `late`, `stop` ed eventuale `menu`. Le auto coinvolte stanno in `G.traffic` con `event`, `abandoned` e `kind` (tipo di mezzo fisso).
 - Prova a mano dalla console: `taxi3d.bars.events.start("scippo")`.
+
+## Prestazioni al primo uso, tetti, ostacoli sulla strada
+
+- **Mai aggiungere o togliere luci mentre si gioca** (`visible`, `add`, `castShadow` di una luce): three.js ricompila tutti i materiali e il gioco si blocca fino a mezzo secondo. I fari del taxi a piedi restano nella scena a intensità zero (`beamPower` in `js/view3d.js`).
+- Nel menu `prepareMenu` disegna una volta una sala fuori scena (`bars3d.warm`): gli effetti dei locali sono pronti alla prima visita. I volti dettagliati nascono uno per fotogramma (`sculpted` in `js/models3d.js`).
+- **Tetti** (`addRoof`): padiglione solo su quadrilateri veri o piante quasi rettangolari; altrimenti falde che seguono il contorno. Il vecchio criterio (area oltre l'80% del rettangolo) faceva sporgere 6.500 tetti.
+- **Ostacoli** (`barrier` in `js/mobilita.js`): davanti a taxi lasciato in strada, furgone degli operai e ambulanza ferma, il traffico si arresta secondo l'ingombro vero e, se c'è spazio, aggira (`c.dodge`). Le pattuglie si scostano (`avoid`); i mezzi di servizio sono solidi a piedi (`G.services`).
+- Lampioni spenti di giorno (`DAY.lamp`). Cordolo delle rotonde interrotto dove entrano le strade (`addRoundabout`).
+- **Edifici simbolo sul telefono**: quelli con `phone:true` in `js/edifici3d.js` (Grazie, Tempio Ossario, Palamostre, campanile del duomo, autostazione, Porta Aquileia), senza texture proprie.

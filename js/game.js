@@ -1510,12 +1510,15 @@
       if (c.yield > 0) c.yield -= dt;
       const yf = c.yield > 0;
       const markedLane=city&&window.GttMobility.bays.has(c.road)&&!c.routeBus&&!c.cityService;
-      const targetLat = markedLane?4:yf&&!(city&&(c.routeBus||c.cityService)) ? c.lane * 2.15 : c.lane;
+      const targetLat = c.dodge?c.dodge.lat:markedLane?4:yf&&!(city&&(c.routeBus||c.cityService)) ? c.lane * 2.15 : c.lane;
       if(!city&&c.localCar){
         c.localCar=c.parked=c.returning=c.leaving=false;c.bay=c.passing=null;c.signal=0;
         c.lane=c.road.w*.24;
       }
-      if(!c.localCar)c.lat += (targetLat - c.lat) * Math.min(1, dt * 4.5);
+      if(!c.localCar){
+        const step=(targetLat-c.lat)*Math.min(1,dt*4.5),most=c.dodge||c.swing>0?Math.max(c.dodge?5:0,(c.speed||0)*.6)*dt:Infinity; // aggirando un ostacolo si sposta solo avanzando
+        c.lat+=clamp(step,-most,most);c.swing=c.dodge?1.5:Math.max(0,(c.swing||0)-dt);
+      }
       if(markedLane)window.GttMobility.plan(G,c);
       const oldLat=c.lat;
       const bus=city&&window.taxi3d.trafficType(c)==="bus";
@@ -1550,6 +1553,7 @@
       if(c.abandoned)sp=0;            // rubata e poi lasciata: resta dov'è
       c.atRed=false;
       if(!c.parked&&!/ambulance|fire/.test(window.taxi3d?.trafficType?.(c)||""))sp=window.Semafori.limit(c,window.GttMobility.size(c)[0],sp);
+      sp=window.GttMobility.barrier(G,c,dt,sp);
       sp=window.GttMobility.walker(G,c,dt,sp);
       if(c.waitsFoot&&!(c.halt>0)&&!c.parked){ // strada sbarrata dal giocatore: dopo un po' suonano
         c.hornT=(c.hornT??2.5)-dt;
@@ -1563,6 +1567,7 @@
       if (c.dead) { G.traffic.splice(i, 1); continue; }
       const pos = c.abandoned ? { x: c.x, y: c.y, angle: c.angle } : pointAtRoad(c.road, c.s, c.dir, c.lat);
       c.x = pos.x; c.y = pos.y; c.angle = pos.angle; c.speed = sp;
+      if(c.swing>0&&sp>0)c.angle+=clamp(Math.atan2(c.lat-oldLat,sp*dt),-.4,.4);
       if(c.localCar){
         c.roadAngle=pos.angle;
         if(sp>0)c.angle+=clamp(Math.atan2(c.lat-oldLat,sp*dt),-.32,.32);

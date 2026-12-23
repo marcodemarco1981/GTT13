@@ -56,6 +56,43 @@
     }
     return best;
   }
+  // Mezzo fermo sulla strada (il taxi lasciato lì, il furgone degli operai, l'ambulanza): chi arriva si ferma prima della
+  // carrozzeria, comunque sia messo di traverso; se c'è spazio dopo un po' lo aggira rallentando.
+  function barrier(G,c,dt,speed){
+    const list=[];
+    if(G.onFoot||Math.abs(G.player.speed||0)<5)list.push([G.player,own(G)]);
+    if(G.crew)list.push([G.crew,sizeOf("van")]);
+    if(G.rescue)list.push([G.rescue,sizeOf("ambulance")]);
+    let near=false;
+    for(const [o,[hl,hw]] of list){
+      if(Math.abs((o.lift||0)-(c.lift||0))>5)continue;
+      const dx=o.x-c.x,dy=o.y-c.y;if(Math.abs(dx)>140||Math.abs(dy)>140)continue;
+      const cs=Math.cos(c.roadAngle??c.angle),sn=Math.sin(c.roadAngle??c.angle),t=o.angle-Math.atan2(sn,cs),[cl,cw]=size(c);
+      const ex=Math.abs(Math.cos(t))*hl+Math.abs(Math.sin(t))*hw,ey=Math.abs(Math.sin(t))*hl+Math.abs(Math.cos(t))*hw;
+      const ahead=dx*cs+dy*sn,side=dy*cs-dx*sn,free=ey+cw+.6;
+      if(ahead>-(ex+cl)&&ahead<ex+cl+70&&Math.abs(c.lat+side-c.lane)<free+2)near=true; // il posto in corsia è ancora occupato
+      if(ahead<=-ex*.5||Math.abs(side)>=free-1)continue;
+      const gap=ahead-ex-cl-11; // margine per poter sterzare e aggirare
+      if(gap>90||gap<-ex-cl)continue;
+      if(gap<14&&(c.speed||0)<6&&!c.dodge&&!c.line&&!c.localCar&&(c.waitBlock=(c.waitBlock||0)+dt)>2.2){
+        // passa dal lato del centro strada, se la corsia opposta è libera
+        const to=c.lat+side-free-1.2;
+        if(to>-(c.road.w/2-cw+1)&&!occupied(G,{...c,x:c.x,y:c.y},to,12,cl+ex*2+75,o))c.dodge={lat:to};
+        else c.waitBlock=.8;
+      }
+      const tight=gap+10; // finché non è uscito di lato avanza solo nello spazio che resta
+      speed=c.dodge?Math.min(speed,tight<=0?0:Math.min(16,Math.sqrt(40*tight))):gap<=0?0:Math.min(speed,Math.sqrt(150*gap),gap/dt);
+    }
+    if(!near){c.dodge=null;c.waitBlock=0;}
+    return speed;
+  }
+  // Allontana dal taxi parcheggiato i mezzi che seguono un percorso già scritto (pattuglie, soccorsi).
+  function avoid(G,p){
+    if(!G.onFoot)return p;
+    const o=G.player;if(Math.abs(p.x-o.x)>32||Math.abs(p.y-o.y)>32)return p;
+    let best=null;for(const k of [9,0,-9]){const h=push(p.x+Math.cos(p.angle)*k,p.y+Math.sin(p.angle)*k,5.4,o,o.angle,own(G));if(h&&(!best||h.push>best.push))best=h;}
+    return best?{...p,x:p.x+best.nx*best.push,y:p.y+best.ny*best.push}:p;
+  }
   // Chi guida si ferma davanti al giocatore a piedi, in qualunque modalità di guida.
   function walker(G,c,dt,speed){
     const w=G.walker;c.waitsFoot=false;
@@ -139,10 +176,10 @@
     c.bay=null;c.leaving=false;
     if(c.passing)c.returning=true;
   }
-  function occupied(G,c,lat,back,front){
+  function occupied(G,c,lat,back,front,skip=null){
     const yaw=c.roadAngle??c.angle,tx=Math.cos(yaw),ty=Math.sin(yaw);
     const test=o=>{
-      if(o===c||Math.abs((o.lift||0)-(c.lift||0))>4)return false;
+      if(o===c||o===skip||o.road===c.road&&o.s===c.s||Math.abs((o.lift||0)-(c.lift||0))>4)return false;
       const dx=o.x-c.x,dy=o.y-c.y,d=dx*tx+dy*ty;
       if(d< -back||d>front)return false;
       return Math.abs(c.lat+dy*tx-dx*ty-lat)<8;
@@ -348,5 +385,5 @@
     Object.assign(a,point(a.road,a.s,a.dir,a.road.w*.2));
     if(a.age<6.8)a.patient.down=Math.max(a.patient.down,.45);
   }
-  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
+  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,barrier,avoid,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
 })();
