@@ -1,6 +1,73 @@
 // Le distanze s sono quelle di pointAtRoad, sempre misurate dal primo punto.
 (()=>{
   const stops=new Map(),walks=new Set(),bays=new Map();
+  // Ingombro dei mezzi: mezza lunghezza e mezza larghezza. Un bus è lungo il doppio di un'auto: un cerchio non basta.
+  const CAR=[10.4,4.4],SIZES={bus:[22.5,4.7],truck:[19,5],fire:[17.5,5.2],ambulance:[13,4.7],van:[11.5,4.5],pickup:[11.7,4.5]};
+  const sizeOf=type=>SIZES[type]||CAR;
+  const size=c=>sizeOf(window.taxi3d?.trafficType?.(c));
+  // Mezzo guidato dal giocatore: il taxi, oppure quello rubato (js/libera.js scrive free.type).
+  const own=G=>G.run?.free?.ride==="car"?sizeOf(G.run.free.type):CAR;
+  const heavy=G=>own(G)[0]>16;
+  // Come va ogni mezzo rispetto al taxi (1 = uguale): punta, ripresa, sterzo, freni, tenuta, danni subiti. Si regola qui.
+  const PERF={
+    taxi:{max:1,acc:1,turn:1,brake:1,grip:1,hurt:1},
+    sedan:{max:1.04,acc:1,turn:1,brake:1,grip:1,hurt:1,name:"Berlina",note:"equilibrata"},
+    city:{max:.86,acc:.9,turn:1.18,brake:1.05,grip:1,hurt:1.2,name:"Citycar",note:"lenta ma agilissima"},
+    hatch:{max:.94,acc:1.02,turn:1.1,brake:1.04,grip:1.04,hurt:1.1,name:"Utilitaria",note:"agile e pronta"},
+    suv:{max:1,acc:.9,turn:.9,brake:.92,grip:.95,hurt:.75,name:"SUV",note:"robusto, meno agile"},
+    sports:{max:1.34,acc:1.5,turn:1.1,brake:1.4,grip:1.15,hurt:1.25,name:"Sportiva",note:"velocissima, ma delicata"},
+    pickup:{max:.95,acc:.86,turn:.86,brake:.88,grip:.88,hurt:.65,name:"Pickup",note:"robusto, tende a scivolare"},
+    van:{max:.84,acc:.72,turn:.82,brake:.84,grip:.9,hurt:.8,name:"Furgone",note:"lento a ripartire"},
+    ambulance:{max:1.06,acc:.86,turn:.82,brake:.95,grip:.92,hurt:.75,name:"Ambulanza",note:"veloce ma alta e pesante"},
+    truck:{max:.66,acc:.42,turn:.58,brake:.7,grip:.95,hurt:.4,name:"Camion",note:"lento, pesante, quasi indistruttibile"},
+    bus:{max:.68,acc:.4,turn:.58,brake:.72,grip:.95,hurt:.4,name:"Autobus",note:"lento, pesante e lungo 15 metri: allarga le curve"},
+    fire:{max:.8,acc:.52,turn:.6,brake:.76,grip:.95,hurt:.35,name:"Camion dei pompieri",note:"pesante ma veloce"}
+  };
+  // Tachimetro: unico punto in cui la velocità di gioco diventa km/h.
+  const kmh=v=>Math.round(Math.abs(v||0)*1.08);
+  const perf=G=>G.run?.free?.ride==="car"&&PERF[G.run.free.type]||PERF.taxi;
+  // Punti lungo il mezzo del giocatore, per gli urti di quelli lunghi.
+  const spine=G=>{const l=own(G)[0]-4.2;return [l,l/2,0,-l/2,-l];};
+  // Spinta per far uscire un cerchio (x,y,r) dal rettangolo di un mezzo; null se non si toccano.
+  function push(x,y,r,o,angle,[hl,hw]){
+    const dx=x-o.x,dy=y-o.y;if(Math.abs(dx)>hl+hw+r||Math.abs(dy)>hl+hw+r)return null;
+    const c=Math.cos(angle),s=Math.sin(angle),a=dx*c+dy*s,b=dy*c-dx*s;
+    const ex=a-Math.max(-hl,Math.min(hl,a)),ey=b-Math.max(-hw,Math.min(hw,b)),d=Math.hypot(ex,ey);
+    let nx,ny,out;
+    if(d>1e-5){if(d>=r)return null;nx=ex/d;ny=ey/d;out=r-d;}
+    else if(hw-Math.abs(b)<=hl-Math.abs(a)){nx=0;ny=b<0?-1:1;out=r+hw-Math.abs(b);}
+    else{nx=a<0?-1:1;ny=0;out=r+hl-Math.abs(a);}
+    return {nx:nx*c-ny*s,ny:nx*s+ny*c,push:out};
+  }
+  // Distanza di un punto dalla carrozzeria (0 = a contatto).
+  function gapTo(p,o,sz=size(o)){
+    const c=Math.cos(o.angle),s=Math.sin(o.angle),dx=p.x-o.x,dy=p.y-o.y;
+    return Math.hypot(Math.max(0,Math.abs(dx*c+dy*s)-sz[0]),Math.max(0,Math.abs(dy*c-dx*s)-sz[1]));
+  }
+  // Urto fra il mezzo del giocatore e uno del traffico, quando almeno uno dei due è lungo.
+  function clash(G,c){
+    const sz=size(c),mine=own(G),p=G.player;
+    if(sz[0]<16&&mine[0]<16)return undefined; // due auto: resta il cerchio di sempre
+    if(Math.hypot(c.x-p.x,c.y-p.y)>sz[0]+mine[0]+6)return null;
+    let best=null;
+    for(const off of mine[0]>16?spine(G):[6,0,-6]){
+      const h=push(p.x+Math.cos(p.angle)*off,p.y+Math.sin(p.angle)*off,4.2,c,c.angle,sz);
+      if(h&&(!best||h.push>best.push))best=h;
+    }
+    return best;
+  }
+  // Chi guida si ferma davanti al giocatore a piedi, in qualunque modalità di guida.
+  function walker(G,c,dt,speed){
+    const w=G.walker;c.waitsFoot=false;
+    if(!G.onFoot||!w||w.inside||w.riding||speed<=0||(c.lift||0)>5)return speed;
+    const dx=w.x-c.x,dy=w.y-c.y;if(Math.abs(dx)>130||Math.abs(dy)>130)return speed;
+    const cs=Math.cos(c.angle),sn=Math.sin(c.angle),[hl,hw]=size(c),ahead=dx*cs+dy*sn;
+    if(ahead<=0||Math.abs(dy*cs-dx*sn)>hw+3)return speed;
+    const gap=ahead-hl-5;
+    if(gap>90)return speed;
+    c.waitsFoot=gap<4;
+    return gap<=0?0:Math.min(speed,Math.sqrt(150*gap),gap/dt);
+  }
   function reset(){stops.clear();walks.clear();bays.clear();}
   // Sosta breve del traffico: un posto libero sul lato destro di una strada a senso unico, fuori dalla carreggiata.
   function registerBay(r,i,covered,slots,lat){
@@ -171,6 +238,7 @@
     }
   }
   function busSpeed(c,dt,cruise){
+    if(c.abandoned)return 0; // rubato e lasciato: niente fermate né passeggeri
     if(c.stopIn<0){
       c.stopIn-=dt;
       if(c.stopIn> -3.4)return 0;
@@ -280,5 +348,5 @@
     Object.assign(a,point(a.road,a.s,a.dir,a.road.w*.2));
     if(a.age<6.8)a.patient.down=Math.max(a.patient.down,.45);
   }
-  window.GttMobility={reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
+  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
 })();

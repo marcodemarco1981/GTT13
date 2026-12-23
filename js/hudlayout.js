@@ -38,7 +38,7 @@
 
   // ---- velocità ----
   const arc = dash.querySelector(".d-arc"), num = $("speed");
-  new MutationObserver(() => { arc.style.strokeDashoffset = 100 - Math.min(100, (parseFloat(num.textContent) || 0) / 1.1); }).observe(num, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(() => { arc.style.strokeDashoffset = 100 - Math.min(100, (parseFloat(num.textContent) || 0) / 1.9); }).observe(num, { childList: true, characterData: true, subtree: true });
   arc.style.strokeDashoffset = 100;
 
   // ---- messaggi: ogni avviso diventa un fumetto con il nome di chi parla ----

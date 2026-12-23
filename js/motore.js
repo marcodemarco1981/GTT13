@@ -49,7 +49,7 @@
       };
       setTimeout(next,0);
     }
-    // v: velocità 0..1 rispetto alla massima. kind: taxi, city, diesel.
+    // v: velocità 0..1 rispetto alla massima. kind: taxi, city, diesel, sport.
     update(v,throttle,on,{kind="taxi",damage=0}={}){
       const c=this.c,t=c.currentTime,dt=clamp(t-this.last,0,.1);this.last=t;if(!(dt>0))return;
       // Tre rapporti lunghi: l'auto del gioco accelera in fretta e cinque cambiate al secondo suonavano finte.
@@ -62,7 +62,7 @@
       const slip=throttle?IDLE+950*(1-clamp(v/.2)):IDLE,goal=clamp(Math.max(at(this.gear),slip),IDLE,5600);
       this.rpm+=(goal-this.rpm)*(1-Math.exp(-dt*(goal>this.rpm?8:6)));
       this.load+=((throttle&&!this.cut?1:0)-this.load)*(1-Math.exp(-dt*(throttle?12:7)));
-      const wobble=1+.006*Math.sin(t*5.3)+.004*Math.sin(t*12.7),tune=kind==="diesel"?.78:kind==="city"?1.12:1,rpm=this.rpm*wobble*tune;
+      const wobble=1+.006*Math.sin(t*5.3)+.004*Math.sin(t*12.7),tune=kind==="diesel"?.78:kind==="sport"?1.2:kind==="city"?1.12:1,rpm=this.rpm*wobble*tune;
       let i=0;while(i<REFS.length-2&&rpm>REFS[i+1])i++;
       const mix=clamp(Math.log(rpm/REFS[i])/Math.log(REFS[i+1]/REFS[i]));
       const set=(p,x,k)=>p.setTargetAtTime(x,t,k);
@@ -73,7 +73,7 @@
       }
       // Motore rovinato: ogni tanto perde un colpo.
       const miss=damage>.45&&Math.sin(t*7.1)*Math.sin(t*11.3)>.6?.45:1,r=(this.rpm-IDLE)/4750;
-      set(this.low.frequency,(kind==="diesel"?650:850)+r*1900+this.load*1500,.06);
+      set(this.low.frequency,(kind==="diesel"?650:kind==="sport"?1250:850)+r*1900+this.load*1500,.06);
       set(this.out.gain,on?(.15+.1*r+.11*this.load)*miss:0,on?.05:.03);
     }
   }

@@ -1,7 +1,7 @@
 // Urti con l'arredo urbano. Ogni oggetto ha un tipo: sotto una certa velocità è solido e ferma il taxi,
 // poi cade, e ad alta velocità viene scaraventato via. Quello che è a terra si schiaccia passandoci sopra.
 // Gli oggetti sono istanze nei batch della città: qui si aggiornano solo le matrici di quelli in movimento.
-// Misure in unità di gioco (3 = 1 m); velocità: 100 = circa 60 km/h sul tachimetro.
+// Misure in unità di gioco (3 = 1 m); velocità: 100 = circa 108 km/h sul tachimetro.
 const FAR=1e9;
 export const KINDS={
   // hx, hz: mezzo ingombro; h: altezza; cade: velocità che lo abbatte; vola: velocità che lo lancia;
@@ -66,7 +66,7 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
     for(const a of props){
       const k=key(a.x,a.z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(a);
       const m=memory.get(id(a));
-      if(m){Object.assign(a,m,{axis:m.axis.clone(),state:3});write(a,m.flat??1);if(a.lamp!=null)lampPools[a.lamp]=lampPools[a.lamp+1]=1e6;}
+      if(m){a.home={x:a.x,z:a.z};a.pool=a.lamp!=null?[lampPools[a.lamp],lampPools[a.lamp+1]]:null;Object.assign(a,m,{axis:m.axis.clone(),state:3});write(a,m.flat??1);if(a.lamp!=null)lampPools[a.lamp]=lampPools[a.lamp+1]=1e6;}
     }
   }
   function* around(x,z,r=12){
@@ -79,6 +79,8 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
   }
   function knock(a,vx,vz,speed,force=false){
     const k=KINDS[a.kind];if(a.state||k.cade===FAR)return false;
+    a.home={x:a.x,z:a.z};a.pool=a.lamp!=null?[lampPools[a.lamp],lampPools[a.lamp+1]]:null;
+    G.scars?.(a.x,a.z,a.id);
     const l=Math.hypot(vx,vz)||1,dx=vx/l,dz=vz/l;
     a.axis=new T.Vector3(dz,0,-dx).normalize();           // l'oggetto cade nel verso dell'urto
     if(speed>=k.vola||force){
@@ -98,7 +100,7 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
   }
   // Sagoma del veicolo contro l'ingombro dell'oggetto, nel riferimento del veicolo.
   function touches(a,x,z,c,s,hl,hw){
-    const dx=a.x-x,dz=a.z-z;if(Math.abs(dx)>18||Math.abs(dz)>18)return false;
+    const dx=a.x-x,dz=a.z-z;if(Math.abs(dx)>hl+9||Math.abs(dz)>hl+9)return false;
     const rc=Math.cos(a.yaw)*c-Math.sin(a.yaw)*s,rs=Math.sin(a.yaw)*c+Math.cos(a.yaw)*s;
     const ex=Math.abs(a.hx*rc)+Math.abs(a.hz*rs),ez=Math.abs(a.hx*rs)+Math.abs(a.hz*rc);
     return Math.abs(dx*c+dz*s)<hl+ex&&Math.abs(dz*c-dx*s)<hw+ez;
@@ -114,13 +116,13 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
     if(G.run!==run){run=G.run;memory.clear();active.clear();}
     if(G.state!=="playing"||!dt)return;
     dt=Math.min(dt,.05);
-    const p=G.player,cycling=G.run?.free?.ride==="bike";
+    const p=G.player,cycling=G.run?.free?.ride==="bike",[len]=window.GttMobility.own(G),reach=Math.max(9.4,len-1);
     if(!G.onFoot&&!(p.lift>2)&&p.speed>4){
       const c=Math.cos(p.angle),s=Math.sin(p.angle);let lost=0,hard=null;
-      for(const a of around(p.x,p.y)){
+      for(const a of around(p.x,p.y,reach+8)){
         if(a.state===2||a.flat===0)continue;
         const k=KINDS[a.kind];
-        if(!touches(a,p.x,p.y,c,s,cycling?2:9.4,cycling?.8:a.state?3.6:4.1))continue;
+        if(!touches(a,p.x,p.y,c,s,cycling?2:reach,cycling?.8:a.state?3.6:4.1))continue;
         if(a.state===3){if(!cycling&&p.speed>8&&!(a.coolUntil>performance.now())){a.coolUntil=performance.now()+900;crush(a,p.speed);}continue;}
         if(a.state===1)continue;
         const speed=cycling?p.speed*.35:p.speed;
@@ -220,5 +222,15 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
     }
   }
   const resetLoose=()=>{flying.length=0;};
-  return {unit,fixed,flammable,char,ash,index,step,solid,blast,loose,resetLoose,get moving(){return active.size+flying.length;}};
+  // Oggetti in piedi attorno a un punto, per js/usa3d.js.
+  function near(x,z,r){const out=[];for(const a of around(x,z,r))if(!out.includes(a)&&Math.abs(a.x-x)<r&&Math.abs(a.z-z)<r)out.push(a);return out;}
+  // Rimesso al suo posto dagli operai (js/cantieri3d.js).
+  function restore(name){
+    memory.delete(name);
+    const a=props.find(p=>p.id===name);if(!a||!a.state)return;
+    active.delete(a);Object.assign(a,{x:a.home.x,z:a.home.z,y:0,theta:0,state:0,thrown:false,bounced:false,burning:false,flat:undefined,vx:0,vz:0,vy:0});
+    write(a,1);
+    if(a.lamp!=null&&a.pool){[lampPools[a.lamp],lampPools[a.lamp+1]]=a.pool;lampsChanged();}
+  }
+  return {near,restore,unit,fixed,flammable,char,ash,index,step,solid,blast,loose,resetLoose,get moving(){return active.size+flying.length;}};
 }

@@ -608,13 +608,13 @@ kbd { font-family: var(--font); font-size: 0.92em; background: #33261d; border: 
 .touch .tools-open :is(#free-goal,#toasts,.t-mission,.t-entry,.practice-info) {visibility:hidden}
 #touch .t-entry button {max-width:176px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #touch .t-entry {bottom:calc(124px + env(safe-area-inset-bottom));width:180px}
-#touch .t-goods {top:calc(88px + env(safe-area-inset-top));width:min(380px,58vw)}
+#touch .t-goods {top:auto;bottom:calc(46px + env(safe-area-inset-bottom));width:min(440px,54vw)}
 #touch .t-photo {bottom:calc(12px + env(safe-area-inset-bottom));width:96vw}
 .touch #app.gtt-photo > #touch {visibility:visible!important;z-index:10000}
 .touch .walk .act {grid-column:2}
 .touch .t-top {width:max-content}
 @media(orientation:portrait){
-  #touch .t-goods {width:92vw;top:calc(220px + env(safe-area-inset-top))}
+  #touch .t-goods {width:92vw;bottom:auto;top:calc(220px + env(safe-area-inset-top))}
   #touch .t-entry {bottom:calc(344px + env(safe-area-inset-bottom))}
 }
 .t-group { position: absolute; display: flex; gap: 12px; pointer-events: none; }

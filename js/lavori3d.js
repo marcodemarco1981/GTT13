@@ -39,8 +39,10 @@ export function createJobs({G,game,bars,nongio,report,done,start,giveCar,only=()
         else win("fuga",150,"Grande. Il treno parte fra poco.");
       }
     }else{
-      if(free.ride==="car"&&!job.told){job.told=true;say("Quella va bene. Portala in Via dei Prati.");}
-      if(free.ride==="car"&&dist(p,yard)<55&&(p.speed||0)<6){
+      const big=window.GttMobility.heavy(G);
+      if(big&&!job.big){job.big=true;say("Quello non lo piazzo a nessuno. Mi serve un’auto.");}
+      if(free.ride==="car"&&!big&&!job.told){job.told=true;say("Quella va bene. Portala in Via dei Prati.");}
+      if(free.ride==="car"&&!big&&dist(p,yard)<55&&(p.speed||0)<6){
         if(G.police?.free&&seen){if((job.warn=(job.warn||0)-dt)<=0){job.warn=6;say("Hai i vigili dietro! Seminali e torna.");}}
         else{const pay=Math.max(40,Math.round(170*(1-(p.dmg||0))/5)*5);giveCar();win("auto",pay,(p.dmg||0)>.4?"È un po’ ammaccata…":"Un gioiello.");}
       }

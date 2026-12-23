@@ -199,7 +199,7 @@ Le chiamate alternano una corsa standard e tre richieste speciali, indicate nell
 - **Urgente**: € 6 extra arrivando entro il tempo indicato, calcolato sul percorso.
   Il conto alla rovescia parte dalla salita del cliente.
 - **Guida tranquilla**: € 5 extra senza collisioni con auto e con al massimo 4 secondi
-  complessivi di derapata o velocità superiore a 30 km/h.
+  complessivi di derapata o velocità superiore a 160 km/h.
 - **Commissioni**: due destinazioni consecutive; la prima aggiorna il percorso senza
   incassare, la seconda paga la corsa completa e € 7 extra.
 
@@ -1182,3 +1182,27 @@ python3 tools/osm/bake_map.py
 - `assets/models/mezzi/`: polizia locale, bus, pompieri, ambulanza, tre camion (furgonato, ribaltabile, cisterna), due sportive (coupé, GT), utilitaria, SUV e pickup. `_l.glb` = versione leggera, per telefono e auto in sosta lontane. Sorgente unico: `/Volumes/Disco 2/GTT-Prova-Blender/mezzi/mezzi.py`.
 - `js/cars3d.js`: `EXTRA` (file e lunghezza), `MODELS` (più modelli per lo stesso tipo, scelti dal colore). Il nome del materiale conta: `paint` prende il colore del traffico, `windows`, `tires`, `wheels`, `headlights`, `rear lights`, `flashers…`, `amber` hanno la loro resa. In sosta: voci "tipo#colore" in `PARKED_MODELS`.
 - Non più usati: `assets/models/vehicles/` e `reali/european-police-car.glb`.
+
+## Mezzi solidi, bus che si fermano, prestazioni dei mezzi rubati
+
+- `js/mobilita.js` (`GttMobility`): `SIZES` = ingombro di ogni tipo (mezza lunghezza, mezza larghezza); `push` spinge un punto fuori dalla carrozzeria, `gapTo` è la distanza dalla carrozzeria, `clash` l'urto con i mezzi lunghi, `own(G)` l'ingombro del mezzo guidato. Non usare più cerchi attorno al centro: un bus è lungo 45 unità.
+- A piedi: `offCars` in `js/bars3d.js` vale anche da fermi. `walker` in `js/mobilita.js` ferma chiunque arrivi davanti al giocatore a piedi, bus di linea compresi; dopo 2,5 s suonano.
+- Si rubano tutti i mezzi del traffico, anche i bus di linea e i camion (guida libera e missioni). `free.type` è il tipo guidato; lasciato il mezzo, resta `abandoned`.
+- **Prestazioni**: tabella `PERF` in `js/mobilita.js` (punta, ripresa, sterzo, freni, tenuta, danni; 1 = taxi). I potenziamenti del garage valgono solo per il taxi. Le auto in sosta prendono il tipo da `PARKED_TYPES` in `js/libera.js`.
+- Nongio non accetta bus e camion per "Un'auto per Nongio".
+- **Tachimetro**: `GttMobility.kmh(v)` (velocità × 1,08) è l'unica conversione; usarla ovunque si mostri una velocità e tenere coerenti i limiti scritti nei testi (nonna: 92 di gioco = 100 km/h).
+
+## Interazione con l'ambiente: oggetti, autobus, semafori, operai
+
+- **Cose da usare con E** (`js/usa3d.js`): panchine, fontanelle, cestini, siepi (solo con i vigili che ti cercano e non ti vedono), pensiline. Gli oggetti sono le schede di `js/urti3d.js` (`crash.near`). Per aggiungerne uno: voce in `LABEL` e `REACH`, poi il gesto in `use()`. `foot.hiding` = nascosto, `foot.riding` = a bordo del bus. In guida libera si paga in euro, nel turno in crediti.
+- **Autobus da passeggero**: destinazioni in `PLACES` (nomi di `GameMap.locs`), più "Vicino al taxi". Il bus è un mezzo di `G.traffic` con `line`: lo muove `step()` lungo `GameMap.routeTo`, non la simulazione normale. Senza soldi si sale lo stesso, con rischio di controllore.
+- Traffico, pedoni e bici ora nascono attorno a `eye()` (`js/game.js`): il giocatore se è a piedi o sul bus, altrimenti il taxi.
+- **Semafori** (`js/semafori.js`): incroci e linee di arresto ricavati da `FURNITURE.signal`; `limit()` ferma i mezzi, `ran()` dice se il giocatore è passato col rosso (primo avviso, poi multa di 8 € una volta su due, solo nel turno). Pali disegnati in `addFurniture`, lampada accesa in `signalGlow` (`js/view3d.js`). Palo abbattuto = nessun semaforo per quella strada. Ambulanze e pompieri passano. In pausa: SEMAFORI SÌ / LAMPEGGIANTI. Solo in 3D.
+- **Danni che restano** (`js/cantieri3d.js`): `G.scars(x,z,id)` segnala un danno; dopo 45 s senza altri danni e senza inseguimento arriva il furgone con due operai, che rimettono in piedi gli oggetti (`crash.restore`) e cancellano bruciature e vetri rotti (`weapon.repair`). Lontano dal giocatore la riparazione avviene fuori scena. Le auto distrutte non vengono sostituite.
+
+## Persone che reagiscono e fatti di strada
+
+- **Dialoghi** (`js/dialoghi3d.js`): E su un passante apre il dialogo, le risposte sono i tasti 1–4. Ogni passante ha un carattere (`pd.mood`), può chiedere un euro, una foto o una strada (si risponde guardandosi intorno). "Novità?" può annunciare un fatto di strada vero. Chi è stato buttato a terra scappa (`pd.hurt`).
+- **Testimoni** (`report` in `js/interventi.js`, solo guida libera): uno telefona per 5 s (`G.witness`), altri filmano (`pd.film`), gli altri scappano. Se la telefonata finisce arrivano i vigili; se lo convinci (E, 10 €) o la telefonata si interrompe, no. Senza testimoni non arriva nessuno. I mezzi occupati hanno sempre la vittima che chiama dopo 6 s; quelli parcheggiati no. Esplosioni e incendi avvisano sempre. Filmati = 5 s in più per seminarli.
+- **Fatti di strada** (`js/eventi3d.js`): `KINDS` = guasto, scippo, portafoglio, tamponamento; uno alla volta, ogni 65–125 s, mai durante corse, chiamate, inseguimenti, missioni o su mezzi rubati. Per aggiungerne uno: `begin`, `where`, `text`, `target`, `use`, `frame`, `late`, `stop` ed eventuale `menu`. Le auto coinvolte stanno in `G.traffic` con `event`, `abandoned` e `kind` (tipo di mezzo fisso).
+- Prova a mano dalla console: `taxi3d.bars.events.start("scippo")`.

@@ -56,7 +56,7 @@
       if(Math.abs(side)<(small?5:6.7)){
         if(along<-.6&&kind==="car")return;
         const lead=Math.max(0,along*speed);
-        const extra=city?((c.cityService?9:0)+(o.cityService?9:0)):0;
+        const extra=city?((c.cityService?9:0)+(o.cityService?9:0)+(kind==="taxi"?window.GttMobility.own(G)[0]-10.4:0)):0;
         if(city&&!small&&along>.82&&!c.parked&&!c.leaving){
           const gap=ahead-extra-17;
           // A stopped queue restarts one driver at a time. Never advance
@@ -80,6 +80,7 @@
       }
     }
     check(G.player,"taxi");
+    if(G.crew)check(G.crew,"car");
     for(const other of G.traffic)if(other!==c)check(other,"car");
     for(const bike of G.bikes)if(!bike.down)check(bike,"bike");
     for(const ped of G.peds)if(!(ped.down>0))check(ped,"ped");

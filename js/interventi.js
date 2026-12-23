@@ -1,4 +1,4 @@
-import {pursuit} from "./inseguimento3d.js?v=4";
+import {pursuit} from "./inseguimento3d.js?v=7";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -21,24 +21,30 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
     };
   }
   const hunt=pursuit({T,root,G,game,unit,part,confiscate,save});
+  // Chi vede un reato: uno chiama i vigili (qualche secondo per fermarlo), altri filmano, gli altri scappano.
+  // Senza testimoni non arriva nessuno. Esplosioni, incendi e missioni passano da "blast" e avvisano sempre.
+  let call=null;
+  function arrive(points,where,blast){
+    const q=G.police?.free?G.police:hunt.start(where,blast);
+    G.police=q;q.stars=Math.min(5,q.stars+points);q.still=0;q.unseen=0;return q;
+  }
   function report(points,where,theft=false,blast=null){
     const s=G.run?.free;if(!s)return;
-    let witness;
+    let witness,films=0;
     for(const a of G.peds){
       const d=distance(a,where);
       if(a.down>0||d>95)continue;
-      if(!witness&&!a.crossing){
-        witness=a;a.pause=2.4;a.calling=2.4;a.sp=10;
+      if(!witness&&!a.crossing&&!call){
+        witness=a;a.paid=false;a.pause=5.4;a.calling=5;a.sp=10;a.talkTo={x:where.x,y:where.y};
+      }else if(films<2&&d>16&&!a.crossing&&Math.random()<.4){
+        films++;a.pause=6.5;a.film=6;a.sp=10;a.chat=null;a.talkTo={x:where.x,y:where.y};
       }else{
         a.pause=0;a.sp=26;a.fright=3;
         if((a.x-where.x)*Math.cos(a.angle)+(a.y-where.y)*Math.sin(a.angle)<0)a.dir*=-1;
       }
     }
-    if(!theft&&!witness&&!G.police?.free)return;
-    const q=G.police?.free?G.police:hunt.start(where,blast);
-    G.police=q;
-    q.stars=Math.min(5,q.stars+points);q.still=0;q.unseen=0;
     if(blast){
+      const q=arrive(points,where,blast);if(films)q.filmed=true;
       if(q.age<(q.quiet||0))return;
       q.quiet=q.age+7;
       game.audio.mix?.effect("radio",.21,where,"world");
@@ -46,9 +52,29 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
       game.toast(blast.wanted?"Vi hanno riconosciuti · seminali!":(blast.fire?"Incendio segnalato":"Esplosione segnalata")+" · arrivano i vigili","bad");
       return;
     }
-    game.audio.mix?.effect("radio",.21,where,"world");
-    game.audio.mix?.talk(theft?"Centrale alle pattuglie, segnalato un furto.":"Centrale alle pattuglie, richiesta di intervento.",false,"central");
-    game.toast((witness?"Un testimone chiama i vigili":"Allarme del mezzo")+" · fermati o seminali","bad");
+    if(G.police?.free&&(witness||theft)){arrive(points,where,null);game.toast("Un altro reato: +"+points+" ★","bad");return;}
+    if(call){call.points=Math.min(5,call.points+points);return;}
+    if(!witness&&!theft){game.toast("Nessuno ti ha visto","info");return;}
+    const at={x:where.x,y:where.y,angle:where.angle||0};
+    call={w:witness,t:witness?5:6,points,at,films,run:G.run};G.witness=witness||null;
+    game.toast(witness?"Un testimone chiama i vigili"+(films?" e c’è chi filma":"")+" · fermalo o allontanati":"La vittima del furto chiama i vigili · allontanati","bad");
+  }
+  function calling(dt){
+    const c=call;if(!c)return;
+    if(c.run!==G.run||!G.run?.free){call=G.witness=null;return;}
+    if(c.w){
+      if(c.w.down>0||c.w.paid||!G.peds.includes(c.w)){
+        c.w.calling=0;call=G.witness=null;
+        game.toast(c.w.paid?"Il testimone mette via il telefono":"La telefonata si interrompe","good");return;
+      }
+      c.w.calling=Math.max(c.w.calling||0,.4);c.w.pause=Math.max(c.w.pause,.6);
+    }
+    if((c.t-=dt)>0)return;
+    call=G.witness=null;
+    const q=arrive(c.points,c.at,null);q.filmed=c.films>0;
+    game.audio.mix?.effect("radio",.21,c.at,"world");
+    game.audio.mix?.talk("Centrale alle pattuglie, "+(c.w?"richiesta di intervento.":"segnalato un furto."),false,"central");
+    game.toast("I vigili stanno arrivando · fermati o seminali"+(q.filmed?" · ti hanno filmato: ci vorrà di più":""),"bad");
   }
   // Percorso locale sul perimetro di Largo del Teatro.
   const route=GameMap.roads[GameMap.nearestRoad(site.x+8,site.y-4).ri];
@@ -116,6 +142,7 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
   function frame(dt,s,p){
     root.visible=!!s;
     if(!s)return;
+    calling(dt);
     hunt.chase(dt,s,p);
     if(s.stage<4){rescue?.(0,false);return;}
     const old=s.fireAge;s.fireAge+=dt;

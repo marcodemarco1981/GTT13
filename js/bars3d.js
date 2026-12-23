@@ -4,6 +4,9 @@
 // Dai Croati (Piazza Primo Maggio): esterni dedicati, interni 3D,
 // ordini e collezione in localStorage, regola "due passi prima di guidare".
 // ============================================================
+import { createTalk } from "./dialoghi3d.js?v=1";
+import { createEvents } from "./eventi3d.js?v=1";
+import { createUse } from "./usa3d.js?v=1";
 import { initErrands } from "./errands3d.js?v=5";
 import { entrances,room } from "./interni.js?v=21";
 import { dressPerson, PERSON_K } from "./models3d.js?v=44";
@@ -703,7 +706,11 @@ export function initBars(ctx) {
     return f&&window.GttArcade.cityEnabled()&&window.taxi3d.marketOpen&&
       Math.abs(foot.x-f.x)<36&&Math.abs(foot.y-f.y-22)<19;
   }
+  const goodsHere=()=>use.riding?"bus":events.menu().length?"event":talk.menu().length?"talk":stalls()?"stalls":use.stop()?"bus":"";
   function products(type){
+    if(type==="bus")return use.menu();
+    if(type==="event")return events.menu();
+    if(type==="talk")return talk.menu();
     if(type==="garage")return T.LIVERIES.map(l=>({
       label:l.name+(T.save.livery===l.id?" ✓":T.save.liveries.includes(l.id)?"":" · "+l.cost+" cr"),
       use:()=>T.selectLivery(l.id)?"Livrea applicata: "+l.name:"Crediti insufficienti"
@@ -718,7 +725,13 @@ export function initBars(ctx) {
     }}];
     if(type==="market"||type==="stalls"){
       return (type==="market"?["Acqua","Panino"]:["Mela","Frico"]).map((name,i)=>({
-        label:name+" · "+(i+1)+" cr",use(){
+        label:name+" · "+(i+1)+(G.run?.free?" €":" cr"),use(){
+          const f=G.run?.free;
+          if(f){ // in guida libera si mangia subito
+            if(f.cash<i+1)return "Servono "+(i+1)+" €";
+            f.cash-=i+1;f.health=Math.min(100,f.health+12+14*i);f.stamina=100;if(f.health>=90)f.wounds=0;foot.booze=Math.max(0,foot.booze-.15);
+            return name+" · salute +"+(12+14*i);
+          }
           if(!G.run||G.run.practice)return "Acquisti disponibili durante il turno";
           if(G.run.snack)return "Hai già una merenda per il prossimo cliente";
           if(!T.spendCredits(i+1))return "Crediti insufficienti";
@@ -768,7 +781,7 @@ export function initBars(ctx) {
   // Camera libera: trascina con il mouse per guardarti intorno.
   let orbit = 0, dragX = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { if (G.onFoot && !foot.inside) dragX = e.clientX; });
-  addEventListener("pointermove", (e) => { if (dragX === null) return; orbit += (e.clientX - dragX) * 0.006; dragX = e.clientX; });
+  addEventListener("pointermove", (e) => { if (dragX === null) return; orbit += (e.clientX - dragX) * 0.006; if (use.riding) { orbit = 0; use.drag((e.clientX - dragX) * 0.006); } dragX = e.clientX; });
   addEventListener("pointerup", () => { dragX = null; });
   const camBoxes = BARS.map(b => ({ x: b.x, y: b.y, ry: b.ry, hw: b.hw + 0.8, hd: b.hd + 1.6 }));
 
@@ -982,6 +995,11 @@ export function initBars(ctx) {
     if (nearBar && (!(dTaxi < 24) || bestBar / nearBar.doorR <= dTaxi / 24)) return { type: "bar", bar: nearBar };
     const person = errands.target(foot);
     if (person && !(dTaxi < 12)) return { type: "npc", npc: person };
+    if (G.witness && Math.hypot(G.witness.x - foot.x, G.witness.y - foot.y) < 13) return { type: "do", label: G.run?.free?.cash >= 10 ? "Convinci il testimone · 10 €" : "Prova a convincere il testimone", run: calmWitness };
+    const happening = events.target();
+    if (happening) return { type: "do", ...happening };
+    const thing = use.target();
+    if (thing && !(dTaxi < 24 && dTaxi < 14 + thing.d)) return { type: "use", thing };
     if (dTaxi < 24) return { type: "taxi" };
     // Un passante tranquillo a portata di voce.
     let ped = null, reach = 10;
@@ -990,9 +1008,18 @@ export function initBars(ctx) {
     return null;
   }
   function updatePrompt() {
+    if (use.riding) { promptKey = "bus"; promptEl.className = "interact-prompt"; const t = use.prompt(); if (promptEl.textContent !== t) promptEl.textContent = t; return; }
+    if (use.act) { if (promptKey) hidePrompt(); return; }
     const target = (G.onFoot && !foot.inside && G.state === "playing") ? currentTarget() : null;
     const v=G.onFoot&&!foot.inside&&G.state==="playing"&&visit();
-    if(G.onFoot&&!foot.inside&&G.state==="playing"&&stalls()){
+    const goods=target&&target.type!=="do"||!target?(G.onFoot&&!foot.inside&&G.state==="playing"?goodsHere():""):"";
+    // Sul telefono le scelte sono già pulsanti: niente testo doppio.
+    if(window.TAXI_TOUCH&&(goods==="talk"||goods==="event"||goods==="bus"&&!use.ride)){if(promptKey)hidePrompt();return;}
+    if(goods==="talk"||goods==="event"){
+      promptKey=goods;promptEl.className="interact-prompt";
+      const t=(goods==="talk"?"Passante":"Decidi")+"   |   "+options(goods);if(promptEl.textContent!==t)promptEl.textContent=t;return;
+    }
+    if(goods==="stalls"){
       promptKey="stalls";promptEl.className="interact-prompt";
       promptEl.textContent="Mercato · "+options("stalls");return;
     }
@@ -1000,8 +1027,19 @@ export function initBars(ctx) {
       promptKey="visit";promptEl.className="interact-prompt";promptEl.textContent="N · Entra · "+v.name+(target?"   /   E · Taxi":"");return;
     }
     if (!target) { if (promptKey) hidePrompt(); return; }
+    if (target.type === "use" && target.thing.kind === "pensilina") {
+      promptKey = "stop"; promptEl.className = "interact-prompt";
+      const t = use.ride ? "Fermata · il tuo autobus sta arrivando" : "Autobus · " + (G.run?.free ? "1,50 €" : "1 credito") + "   |   " + options("bus");
+      if (promptEl.textContent !== t) promptEl.textContent = t; return;
+    }
     let key, cls = "interact-prompt", html;
-    if (target.type === "tab") {
+    if (target.type === "do") {
+      key = "do:" + target.label;
+      html = '<span class="key-badge">E</span><span>' + target.label + "</span>";
+    } else if (target.type === "use") {
+      key = "use:" + target.thing.prop.id;
+      html = '<span class="key-badge">E</span><span>' + target.thing.label + "</span>";
+    } else     if (target.type === "tab") {
       key = "tab";
       html = '<span class="key-badge">E</span><span>Entra · <b>Bar Tabaccheria Manhattan</b></span>';
     } else if (target.type === "bar") {
@@ -1011,7 +1049,7 @@ export function initBars(ctx) {
       key = "npc:" + target.npc.name;
       html = '<span class="key-badge">E</span><span>Parla con <b>' + target.npc.name + "</b></span>";
     } else if (target.type === "ped") {
-      key = "ped"; html = '<span class="key-badge">E</span><span>Saluta</span>';
+      key = "ped"; html = '<span class="key-badge">E</span><span>Parla</span>';
     } else if (foot.booze > 0.06) {
       key = "taxi:no"; cls += " warn";
       html = '<span class="key-badge">E</span><span>Torna al taxi <em>· sei brillo: vedrai doppio</em></span>';
@@ -1045,11 +1083,12 @@ export function initBars(ctx) {
     if (Math.abs(p.speed || 0) > 16) { showToast("Ferma il taxi per scendere (E).", "bad"); return false; }
     if (p.onBridge && (p.lift || 0) > 2) { showToast("Non puoi scendere sul ponte: aspetta di essere a terra.", "bad"); return false; }
     const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+    const end = window.GttMobility.own(G)[0] + 10.6; // dietro e davanti al mezzo: il bus è più lungo
     const candidates = [
       [p.x - sa * 15, p.y + ca * 15],
       [p.x + sa * 15, p.y - ca * 15],
-      [p.x - ca * 21, p.y - sa * 21],
-      [p.x + ca * 21, p.y + sa * 21],
+      [p.x - ca * end, p.y - sa * end],
+      [p.x + ca * end, p.y + sa * end],
     ];
     const spot = candidates.find(([x, y]) => !M.collideBuildings(x, y, 2.8)) || candidates[0];
     let nx = clamp(spot[0], M.X0 + 30, M.X1 - 30), nz = clamp(spot[1], M.Y0 + 30, M.Y1 - 30);
@@ -1192,16 +1231,21 @@ export function initBars(ctx) {
     if (foot.inside) return exitBar();
     if (tabOpen) { closeTab(); return true; }
     if (errands.dialogOpen()) { errands.close(); return true; }
+    if (use.riding) return use.getOff();
+    if (use.act) return true;
     const target = currentTarget();
+    if (target?.type === "do") return target.run();
+    if (target?.type === "use") return use.use(target.thing);
     if (!target) { showToast("Qui non c'è nulla: cerca una persona o un locale col segnalino luminoso.", "info"); return false; }
     if (target.type === "tab") { if (brawlOn) { showToast("Prima finisci la rissa!", "bad"); return false; } openTab(); return true; }
     if (target.type === "bar") return approachBar(target.bar);
     if (target.type === "npc") return errands.talk(target.npc);
-    if (target.type === "ped") { window.GttPassanti.talk(G, target.ped, foot, (t, force) => T.say(t, force), showToast); playerFig.userData.greet = 1.3; setTimeout(() => { playerFig.userData.greet = 0; }, 800); return true; }
+    if (target.type === "ped") return talk.open(target.ped);
     return enterTaxi();
   }
 
   function cleanupFoot() {
+    use.abort();
     if(exploring)exploreBar(false);
     if(foot.inside?.room){barScene.remove(foot.inside.room.group);roomHint.classList.add("hidden");}
     if (foot.inside) {
@@ -1265,10 +1309,10 @@ export function initBars(ctx) {
     }
     if(G.onFoot&&G.state==="playing"){
       if(/^Digit[1-5]$/.test(e.code)&&!e.metaKey&&!e.ctrlKey&&!tabOpen&&!errands.dialogOpen()){
-        const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
+        const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside?goodsHere():"";
         const item=products(type)[Number(e.code.slice(-1))-1];
         if(item){
-          e.preventDefault();const result=item.use();showToast(result,"info");
+          e.preventDefault();const result=item.use();if(result)showToast(result,"info");
           if(foot.inside)roomInfo();
           return;
         }
@@ -1328,6 +1372,7 @@ export function initBars(ctx) {
       return;
     }
     if (!foot.on) return;
+    if (use.riding) { use.camera(camera, dt); footCamReady = false; return; }
     const tipsy = Math.min(1, foot.booze);
     if (!footCamReady) {
       footCamYaw = foot.angle;
@@ -1384,6 +1429,24 @@ export function initBars(ctx) {
     if (footShadow.visible !== showFig) footShadow.visible = showFig;
   }
 
+  // I mezzi sono solidi per tutta la loro lunghezza, anche quando si sta fermi e sono loro a muoversi.
+  const parkedAt = { x: 0, y: 0 };
+  function offCars() {
+    const Q = window.GttMobility, x0 = foot.x, y0 = foot.y;
+    const out = (o, angle, sz) => { const h = Q.push(foot.x, foot.y, 1.7, o, angle, sz); if (h) { foot.x += h.nx * h.push; foot.y += h.ny * h.push; } };
+    for (const c of G.traffic) if (!((c.lift || 0) > 6)) out(c, c.angle, Q.size(c));
+    for (const c of G.rivals) if (!c.hidden) out(c, c.angle, Q.sizeOf());
+    for (const c of ctx.parkedCars) {
+      if (Math.abs(c.x - foot.x) > 18 || Math.abs(c.z - foot.y) > 18) continue;
+      parkedAt.x = c.x; parkedAt.y = c.z; out(parkedAt, -c.yaw, Q.sizeOf());
+    }
+    out(G.player, G.player.angle, Q.own(G));
+    if (G.crew) out(G.crew, G.crew.angle, Q.sizeOf("van"));
+    if (foot.x === x0 && foot.y === y0) return;
+    const wall = M.collideBuildings(foot.x, foot.y, 2, window.GttArcade.cityEnabled() ? ctx.arcades : null);
+    if (wall) { foot.x += wall.nx * wall.push; foot.y += wall.ny * wall.push; }
+  }
+
   function frame(dt) {
     foot.anim += dt;
     const t = foot.anim;
@@ -1429,6 +1492,12 @@ export function initBars(ctx) {
       foot.uiT -= dt;
       if (foot.uiT <= 0 && playing) { foot.uiT = 0.25; updateBarUI(); }
       return;
+    }
+    if (use.frame(dt, keys, playing)) {
+      if (!playing) for (const k in keys) keys[k] = false;
+      G.camera.x = foot.x; G.camera.y = foot.y; G.tipsy = Math.min(1, foot.booze);
+      footShadow.visible = !use.riding; footShadow.position.set(foot.x, 0.28, foot.y);
+      updatePrompt(); footHint.classList.add("hidden"); return;
     }
     const s=G.run?.free;
     let moved = 0;
@@ -1477,13 +1546,9 @@ export function initBars(ctx) {
           const dx = nx - ox, dz = nz - oz, d = Math.hypot(dx, dz);
           if (d < rad && d > 0.001) { nx = ox + dx / d * rad; nz = oz + dz / d * rad; }
         };
-        for (const c of G.traffic) solid(c.x, c.y, 8);
-        for (const c of G.rivals) if (!c.hidden) solid(c.x, c.y, 8);
-        for (const c of ctx.parkedCars) solid(c.x, c.z, 7.5);
         const still=ctx.footSolid?.(nx,nz,1.4);
         if(still&&!(s?.jump>0)){nx+=still.nx*still.push;nz+=still.ny*still.push;}
         for (const c of G.peds) solid(c.x, c.y, 3.2);
-        solid(G.player.x, G.player.y, 7.5);
         moved = Math.hypot(nx - foot.x, nz - foot.y);
         foot.x = nx; foot.y = nz;
         if (moved > 0.0001) {
@@ -1498,6 +1563,7 @@ export function initBars(ctx) {
           }
         }
       }
+      offCars();
       G.tipsy = Math.min(1, foot.booze);
       G.camera.x = foot.x; G.camera.y = foot.y;
       updatePrompt();
@@ -1715,8 +1781,25 @@ export function initBars(ctx) {
   { const blast = crowd.blast; crowd.blast = (x, z, near, far) => { blast(x, z, near, far); skate.blast(x, z, Math.max(near, far * 0.35)); }; }
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
+  // Cose da usare con E e autobus da passeggero (js/usa3d.js).
+  const use = createUse({ THREE, scene, G, game: T, foot, fig: playerFig, near: (x, z, r) => window.taxi3d?.crash.near(x, z, r) || [], toast: showToast, personK: PERSON_K, veil: veilTo, rigid: ctx.rigid,
+    person: (jacket) => createPersonFigure({ jacket }) });
+  // Fatti di strada e dialoghi con i passanti.
+  const events = createEvents({ THREE, scene, G, game: T, foot, keys, toast: showToast, personK: PERSON_K, person: (jacket, model) => createPersonFigure({ jacket, model }),
+    report: (...a) => window.taxi3d?.report?.(...a), fx: { emitSmoke: (...a) => ctx.fx?.emitSmoke(...a), emitDebris: (...a) => ctx.fx?.emitDebris(...a) } });
+  const talk = createTalk({ G, game: T, foot, fig: playerFig, toast: showToast, events: () => events });
+  // Chi sta chiamando i vigili si può convincere a riattaccare.
+  function calmWitness() {
+    const w = G.witness, s = G.run?.free; if (!w || !s) return false;
+    const cost = 10;
+    if (s.cash >= cost) { s.cash -= cost; w.paid = true; w.talkTo = foot; T.say("Va bene, non ho visto niente.", true); return true; }
+    if (Math.random() < .35) { w.paid = true; w.talkTo = foot; T.say("Per stavolta lascio perdere.", true); }
+    else showToast("Testimone: «Niente scuse, sto già parlando con loro!»", "bad");
+    return true;
+  }
+  foot.camReset = () => { footCamYaw = foot.angle; footCamReady = false; };
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
-  T.hooks.collideExtra = (x, y, rad) => barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
+  T.hooks.collideExtra = (x, y, rad) => (G.crew && window.GttMobility.push(x, y, rad, G.crew, G.crew.angle, window.GttMobility.sizeOf("van"))) || barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
   T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a);
 
   return {
@@ -1725,11 +1808,11 @@ export function initBars(ctx) {
     recentre(){orbit=0;footCamYaw=foot.angle;},
     facePoint(p){orbit=0;foot.angle=Math.atan2(p.y-foot.y,p.x-foot.x);footCamReady=false;},
     touchActions(){
-      const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside&&stalls()?"stalls":"";
+      const type=foot.inside?.room?foot.inside.id.slice(5):!foot.inside?goodsHere():"";
       return {entry:!foot.inside&&visit()?.name,guard:brawlOn,items:products(type).map(p=>p.label)};
     },
     // Volume solido in più; la funzione restituita lo toglie (false) o lo rimette (true).
-    addBlock,
+    addBlock, use, events, talk,
     skate, crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };

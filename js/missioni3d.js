@@ -22,7 +22,7 @@ export function createMissions({G,game,hud}){
   const [arrow,body,dist,cash,keys]=hud.children,[title,line]=body.children,svg=arrow.firstChild;
   const put=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
   function draw({goal,who,money,hints,pay}){
-    hud.hidden=false;put(title,goal.title);put(line,goal.text);put(cash,pay?"+"+pay+" crediti":money+" €");
+    hud.hidden=false;put(title,goal.title);put(line,goal.text);put(cash,pay?"+"+pay+" crediti":(Number.isInteger(money)?money:money.toFixed(2).replace(".",","))+" €");
     const t=goal.target;arrow.hidden=dist.hidden=!t;
     if(t){
       const d=Math.hypot(t.x-who.x,t.y-who.y);put(dist,far(d));

@@ -37,7 +37,7 @@
     // Lo scarto fra le due vie si riassorbe camminando: niente salti.
     pd.road = o.r; pd.s = s; pd.dir = dir; pd.lat = best.lat; pd.ox = pd.x - best.q.x; pd.oy = pd.y - best.q.y; pd.glide = 1;
   }
-  const calm = pd => !(pd.down > 0) && !(pd.fright > 0) && !pd.crossing && !(pd.calling > 0) && pd.sp < 15;
+  const calm = pd => !(pd.down > 0) && !(pd.fright > 0) && !pd.crossing && !(pd.calling > 0) && !(pd.film > 0) && pd.sp < 15;
   const LINES = ["Mandi!", "Attento!", "Ma guarda dove vai!", "Oh, piano!", "Orcocan!"];
   function mind(G, pd, dt, driving, say) {
     const p = G.player, free = calm(pd);
@@ -49,6 +49,8 @@
       if (Math.hypot(pd.kx, pd.ky) < 1.5) pd.kx = pd.ky = 0;
     }
     if (pd.react > 0) pd.react -= dt;
+    if (pd.film > 0) pd.film -= dt;
+    if (pd.down > 0) pd.hurt = true; // si ricorda di essere finito a terra
     // Salto di lato davanti al taxi.
     if (driving && !(pd.down > 0) && p.speed > 28) {
       const c = Math.cos(p.angle), s = Math.sin(p.angle), dx = pd.x - p.x, dy = pd.y - p.y, a = dx * c + dy * s, l = dy * c - dx * s;
@@ -92,14 +94,5 @@
     const want = Math.atan2(o.y - pd.y, o.x - pd.x), d = Math.atan2(Math.sin(want - pd.angle), Math.cos(want - pd.angle));
     pd.angle += d * Math.min(1, dt * 6);
   }
-  const SMALL = ["Mandi! Bella giornata, no?", "Un tai di vin? Volentieri, ma dopo.", "Cerca il Castello? Sempre dritto in su.", "Oggi in centro c'è un sacco di gente.",
-    "Ma lei è il tassista? La vedo sempre correre!", "Scusi, ho l'autobus tra due minuti.", "Il mercato è in Piazza Matteotti, la mattina.", "Ha visto che tempo? Domani piove.",
-    "Mandi mandi!", "La stazione è giù per Viale Europa Unita.", "Piano con quella macchina, eh!", "Il frico più buono? Quello di mia nonna.", "Sto aspettando un'amica, è sempre in ritardo.", "Se va in Via Mercatovecchio, si fermi sotto i portici."];
-  let last = -1;
-  function talk(G, pd, foot, say, toast) {
-    let i; do i = Math.random() * SMALL.length | 0; while (i === last); last = i;
-    pd.pause = 4.5; pd.talkTo = foot; pd.chat = null; pd.hello = 1.6;
-    say(SMALL[i], true); toast("«" + SMALL[i] + "»", "info");
-  }
-  window.GttPassanti = { turn, mind, face, talk, lane, walkable, paved, calm };
+  window.GttPassanti = { turn, mind, face, lane, walkable, paved, calm };
 })();

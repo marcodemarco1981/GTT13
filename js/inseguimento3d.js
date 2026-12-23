@@ -1,4 +1,4 @@
-import {FINE as SHIFT_FINE} from "./turni3d.js?v=1";
+import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
 // Vigili della guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono
 // sfondare, e la possibilità di seminarli restando fuori vista. Le coordinate della simulazione sono x,y.
 export function pursuit({T,root,G,game,unit,part,confiscate,save}){
@@ -7,7 +7,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
   let hint=false;
   // Vista libera fra pattuglia e giocatore: un campione ogni 14 unità, i muri la interrompono.
   function sees(a,p){
-    const d=distance(a,p),reach=G.onFoot?150:260;if(d>reach)return false;
+    const d=distance(a,p),reach=G.onFoot?150:260;if(d>reach||G.onFoot&&G.walker?.hiding&&d>16)return false;
     for(let t=14;t<d-8;t+=14)if(M.collideBuildings(a.x+(p.x-a.x)*t/d,a.y+(p.y-a.y)*t/d,.5))return false;
     return true;
   }
@@ -16,7 +16,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     return {free:true,t:0,stars:0,still:0,siren:0,trail:[],age:0,unseen:0,seen:true,look:0,blocks:[],blockT:5,units:[],grace:blast?.grace||0,
       x:from.x-back*Math.cos(from.angle??angle),y:from.y-back*Math.sin(from.angle??angle),angle:from.angle??angle};
   }
-  const need=q=>7+q.stars*3;            // secondi fuori vista per far perdere le tracce
+  const need=q=>7+q.stars*3+(q.filmed?5:0);            // secondi fuori vista per far perdere le tracce
   function barrier(i){
     if(barriers[i])return barriers[i];
     const g=new T.Group();g.name="Posto di blocco";root.add(g);
@@ -57,7 +57,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     if(q.seen||q.unseen<1.2)q.trail.push({x:p.x,y:p.y,angle:p.angle,time:q.age});
     while(q.trail.length>1&&q.trail[1].time<q.age-.85&&q.seen)q.trail.shift();
     if(!q.trail.length)q.trail.push({x:q.x,y:q.y,angle:q.angle,time:q.age});
-    const back=q.trail[0],dx=back.x-q.x,dy=back.y-q.y,d=Math.hypot(dx,dy),gap=G.onFoot?24:17;
+    const back=q.trail[0],dx=back.x-q.x,dy=back.y-q.y,d=Math.hypot(dx,dy),gap=G.onFoot?24:6.6+window.GttMobility.own(G)[0]+(window.GttMobility.heavy(G)?4:0);
     // Un filo più lente del taxi a tavoletta: le curve e i vicoli fanno la differenza.
     const pace=(q.seen?62+q.stars*11:46)*(d>220?1.25:1),k=Math.min(q.seen?Math.max(0,d-gap):d,dt*pace)/(d||1);
     q.x+=dx*k;q.y+=dy*k;
@@ -96,16 +96,18 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
       for(const j of [0,1]){const o=(j?1:-1)*(b.w*.5+1);m.cars[j]({x:b.x-Math.sin(b.angle)*o,y:b.y+Math.cos(b.angle)*o,angle:b.angle+(j?1.95:-1.2)},q.age);}
       if(b.broken){b.fly+=dt;m.fence.position.set(b.dir*46*b.fly,Math.max(0,22*b.fly-34*b.fly*b.fly),6*b.fly);m.fence.rotation.z=-b.dir*Math.min(1.5,b.fly*4);continue;}
       if(G.onFoot)continue;
+      const big=window.GttMobility.heavy(G),far=big?window.GttMobility.own(G)[0]-1.4:9;
       const c=Math.cos(b.angle),n=Math.sin(b.angle),u=(p.x-b.x)*c+(p.y-b.y)*n,v=-(p.x-b.x)*n+(p.y-b.y)*c;
-      if(Math.abs(u)<9&&Math.abs(v)<b.w*.5){
-        if(speed>72){ // sfondato: ammaccature e un po' di velocità persa
+      if(Math.abs(u)<far&&Math.abs(v)<b.w*.5){
+        if(speed>(big?42:72)){ // sfondato: ammaccature e un po' di velocità persa
           b.broken=true;b.fly=0;b.dir=(p.vx*c+p.vy*n)>=0?1:-1;p.vx*=.62;p.vy*=.62;p.dmg=Math.min(1,(p.dmg||0)+.18);
           game.audio.thud?.(1);G.camera.shake=Math.max(G.camera.shake,6);game.toast("Posto di blocco sfondato!","good",2200);
-        }else{const back=(u>=0?9:-9)-u;p.x+=back*c;p.y+=back*n;Object.assign(p,{vx:0,vy:0,speed:0,vf:0,vs:0});b.held=true;}
+        }else{const back=(u>=0?far:-far)-u;p.x+=back*c;p.y+=back*n;Object.assign(p,{vx:0,vy:0,speed:0,vf:0,vs:0});b.held=true;}
       }
     }
     // ---- presa: fermo due secondi con una pattuglia addosso ----
-    const close=distance(p,q)<34||q.blocks.some(b=>!b.broken&&distance(p,b)<16);
+    const long=G.onFoot?0:Math.max(0,window.GttMobility.own(G)[0]-10.4);
+    const close=distance(p,q)<34+long||q.blocks.some(b=>!b.broken&&distance(p,b)<16+long);
     q.still=!moving&&close&&q.seen?q.still+dt:Math.max(0,q.still-dt*2);
     if(q.still>=2)caught(q,s);
   }

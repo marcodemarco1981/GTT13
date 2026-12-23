@@ -500,8 +500,8 @@
       const moved=Math.hypot(dx,dy);
       const speed=foot?(moved<8?Math.min(40,moved/dt||0):0):Math.abs(p.speed||0);
       const cabin=view?.cockpit&&!view?.windowOpen;
-      const ride=G.run?.free?.ride,model=G.run?.free?.stolen?.model;
-      this.drivenEngine=ride==="car"?(model===1||model===4?"city":model===2?"diesel":"taxi"):null;
+      const ride=G.run?.free?.ride,type=G.run?.free?.type;
+      this.drivenEngine=ride==="car"?["bus","truck","fire","van","ambulance","pickup"].includes(type)?"diesel":["city","hatch"].includes(type)?"city":type==="sports"?"sport":"taxi":null;
       if(this.driving!==(!foot&&ride!=="bike") || G.run!==this.run){
         this.run=G.run;this.driving=!foot&&ride!=="bike";
         if(this.driving){

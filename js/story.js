@@ -387,7 +387,7 @@
     const row = (label, v, txt, st) => ({ label, v: Math.max(0, Math.min(1, v)), txt, st: on ? st : "" });
     if (job.nonna) {
       const hit = on ? run.collisions - job.collisions : 0;
-      Object.assign(out, { icon: "👵", title: job.nonna.name, bonus: "+€ 8", rule: "Guida dolce: niente derapate, niente urti, non sopra i 92 km/h.",
+      Object.assign(out, { icon: "👵", title: job.nonna.name, bonus: "+€ 8", rule: "Guida dolce: niente derapate, niente urti, non sopra i 100 km/h.",
         rows: [row("Scosse", (job.rough || 0) / 4, Math.floor(job.rough || 0) + "/4 s", job.rough >= 4 ? "bad" : job.rough > 2.4 ? "warn" : "ok"), row("Urti", hit ? 1 : 0, hit ? hit + " urti" : "nessuno", hit ? "bad" : "ok")] });
     } else if (job.side) {
       const total = job.side === "prosecco" ? 6 : Math.max(1, run.bottles || 6), b = job.bottles;

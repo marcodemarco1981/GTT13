@@ -271,7 +271,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
       g.userData.guard=0;
       g.userData.react=pd.react>0?1:!G.onFoot && d<70 && (horn>0 || (speed>50 && d<34))?
         T.MathUtils.clamp(Math.sin(Math.atan2(p.y-pd.y,p.x-pd.x)-pd.angle),-1,1):0;
-      g.userData.activity=!g.userData.chatting && !g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
+      g.userData.activity=pd.film>0?"read":pd.calling>0?"call":!g.userData.chatting && !g.userData.umbrella && !pd.down && pd.pause>0 && i%3!==0 ? ["","read","call","smoke"][i%4]:"";
       if(i%6!==1||g.userData.chatting||companions>=5||d>180||pd.down||pd.crossing)continue;
       const x=pd.x-Math.sin(pd.angle)*3.25,z=pd.y+Math.cos(pd.angle)*3.25;
       if(map.collideBuildings(x,z,1)||Math.hypot(x-p.x,z-p.y)<9)continue;

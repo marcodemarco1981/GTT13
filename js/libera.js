@@ -1,13 +1,13 @@
 import {driveCar,PARKED_MODELS} from "./cars3d.js?v=23";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=11";
+import {interventi} from "./interventi.js?v=14";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=10";
-import {createJobs} from "./lavori3d.js?v=3";
-import {createShiftJobs} from "./turni3d.js?v=1";
-import {createMissions,loadFree} from "./missioni3d.js?v=2";
-import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=7";
+import {createJobs} from "./lavori3d.js?v=4";
+import {createShiftJobs} from "./turni3d.js?v=2";
+import {createMissions,loadFree} from "./missioni3d.js?v=3";
+import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=8";
 
 // Soldi, scorte e missioni si salvano a parte (js/missioni3d.js): nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid,takeTraffic,giveTraffic,dropTraffic,spawnPedFigure,vehicle,fallbackCar,active,reset,refresh,dom,occluders,blastParked,windowsNear,heatParked,flammable,char,crush}){
@@ -19,7 +19,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   hud.id="free-goal";
   hud.hidden=true;
   document.getElementById("app").append(hud);
-  const enabled=()=>active()&&G.run?.practice&&!G.run.visitLabel&&G.state==="playing"&&!foot.inside;
+  const enabled=()=>active()&&G.run?.practice&&!G.run.visitLabel&&G.state==="playing"&&!foot.inside&&!foot.riding;
   const missions=createMissions({G,game:T,hud});
   // done: quante volte è stata completata ogni missione; track: quella indicata in alto e sulle mappe.
   const done={},progress={track:"film"};
@@ -128,7 +128,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       // Mezzo preso dal traffico: torna nella simulazione, vuoto e fermo.
       const c=state.stolenTraffic,p=G.player;
       if(!seized&&G.run?.free===state){
-        Object.assign(c,{x:p.x,y:p.y,angle:p.angle,speed:0,abandoned:true,halt:0,localCar:false,lift:0});
+        Object.assign(c,{x:p.x,y:p.y,angle:p.angle,speed:0,abandoned:true,dmg:p.dmg||0,halt:0,localCar:false,lift:0});
         giveTraffic(c,entry);
       }else dropTraffic(entry);
       entry=null;car=null;
@@ -155,14 +155,22 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     for(const a of state.bikes)see("bike",a,dist(foot,a));
     for(const a of parkedCars)if(!a.vx&&!a.vz)see("parked",a,Math.hypot(a.x-foot.x,a.z-foot.y));
     const still=c=>!((c.speed||0)>1.5)||c.halt>0;
+    // Per i mezzi conta la distanza dalla carrozzeria: un bus si prende anche dal muso o dalla coda.
+    const near=c=>window.GttMobility.gapTo(foot,c)+6;
     for(const b of G.bikes)if(!(b.down>0)&&still(b))see("cyclist",b,dist(foot,b));
-    for(const c of G.traffic)if(!c.routeBus&&still(c))see("traffic",c,dist(foot,c));
+    for(const c of G.traffic)if(!((c.lift||0)>6)&&still(c))see("traffic",c,near(c));
     if(best)return best;
     d=62;
     for(const b of G.bikes)if(!(b.down>0)&&!still(b))see("cyclist",b,dist(foot,b),true);
-    for(const c of G.traffic)if(!c.routeBus&&!still(c))see("traffic",c,dist(foot,c),true);
+    for(const c of G.traffic)if(!((c.lift||0)>6)&&!still(c))see("traffic",c,near(c),true);
     return best;
   }
+  // Nome del mezzo: [con articolo, "fermato", pulsante touch]
+  const NAMES={bus:["l’autobus","Autobus fermato","RUBA BUS"],truck:["il camion","Camion fermato","RUBA CAMION"],van:["il furgone","Furgone fermato","RUBA FURGONE"],fire:["il camion dei pompieri","Pompieri fermati","RUBA CAMION"],ambulance:["l’ambulanza","Ambulanza fermata","RUBA MEZZO"]};
+  const vehicleName=a=>a.kind==="traffic"&&NAMES[window.taxi3d?.trafficType?.(a.obj)]||["l’auto","Auto fermata","RUBA AUTO"];
+  // Tipo di un'auto in sosta: decide prestazioni e motore come per quelle del traffico.
+  const PARKED_TYPES={"blue-city-car":"city","blue-hatchback-car":"hatch","compact-suv":"suv",sports2:"sports"};
+  const parkedType=model=>{const n=(PARKED_MODELS[model]||"").split("#")[0];return PARKED_TYPES[n]||(window.GttMobility.PERF[n]?n:"sedan");};
   // Chi viene derubato scappa a piedi e poi sparisce.
   function flee(r,x,y,angle){
     const a=Math.atan2(y-foot.y,x-foot.x),side=[a,a+.7,a-.7,a+1.4,a-1.4].find(t=>!GameMap.collideBuildings(x+Math.cos(t)*30,y+Math.sin(t)*30,3))??a;
@@ -179,14 +187,16 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       w.x=nx;w.y=ny;w.r.figure.position.set(nx,.35,ny);w.r.figure.rotation.y=-w.a;
     }
   }
+  let stolenEmpty=false;
   function steal(a){
+    stolenEmpty=!!a?.obj?.abandoned;
     if(!a)return T.toast(window.TAXI_TOUCH?"Avvicinati a un’auto o a una bici: comparirà il pulsante per fermarla o prenderla.":"Avvicinati a un’auto o a una bici: G ferma chi passa, poi G per prenderla.","info");
     const p=G.player,{kind}=a;
     if(a.moving){
       a.obj.halt=8;
       bars.facePoint(a.obj);bars.playerFig.userData.greet=1.7;setTimeout(()=>{bars.playerFig.userData.greet=0;},900);
       T.audio.say("Fermo!",true);
-      return T.toast((kind==="cyclist"?"Ciclista fermato":"Auto fermata")+" · avvicinati e "+(window.TAXI_TOUCH?"tocca "+(kind==="cyclist"?"PRENDI BICI":"RUBA AUTO"):"premi G"),"info");
+      return T.toast((kind==="cyclist"?"Ciclista fermato":vehicleName(a)[1])+" · avvicinati e "+(window.TAXI_TOUCH?"tocca "+(kind==="cyclist"?"PRENDI BICI":vehicleName(a)[2]):"premi G"),"info");
     }
     if(kind==="cyclist"){
       const b=a.obj,mesh=cyclists.take(b);if(!mesh)return;
@@ -199,16 +209,27 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       if(state.bikes.length>5){const old=state.bikes.splice(1,1)[0];cyclists.extra.delete(old.mesh);cyclists.put(old.mesh);}
     }
     const cycle=a.kind==="bike";
+    state.type=null;
     if(kind==="traffic"){
       const c=a.obj;entry=takeTraffic(c);if(!entry)return;
+      state.type=entry.type;
       car=entry.mesh;state.stolenTraffic=c;
       if(!c.abandoned)flee(cyclists.rider(),c.x+Math.sin(c.angle)*7,c.y-Math.cos(c.angle)*7,c.angle);
-      state.pickup={x:c.x,y:c.y,angle:c.angle,lift:c.lift||0,onBridge:(c.lift||0)>0,dmg:c.burnt?.8:0};
+      // Dal bus scendono di corsa anche i passeggeri; la linea resta senza questa corsa.
+      if(entry.type==="bus"){
+        if(!c.abandoned)for(const [i,off] of (window.TAXI_TOUCH?[6]:[13,2,-10]).entries()){
+          const px=c.x+Math.cos(c.angle)*off-Math.sin(c.angle)*8,py=c.y+Math.sin(c.angle)*off+Math.cos(c.angle)*8,a=c.angle+Math.PI/2+(i-1)*.5,r=cyclists.rider();
+          cyclists.walk(r,px,py,a);runners.push({r,x:px,y:py,a,t:8+i});
+        }
+        Object.assign(c,{routeBus:false,stopIn:null,platform:null,departure:0});
+      }
+      state.pickup={x:c.x,y:c.y,angle:c.angle,lift:c.lift||0,onBridge:(c.lift||0)>0,dmg:c.burnt?.8:c.dmg||0};
     }
     a=a.obj;
     if(kind==="parked"){
       car=driveCar(PARKED_MODELS[a.model])||fallbackCar(a);
       rigid(car);car.scale.setScalar(a.s);scene.add(car);
+      state.type=parkedType(a.model);
       state.taken.add(a.id);state.stolen=a;state.left.delete(a.id);
       // Conserva gli indici usati dalla simulazione delle altre auto.
       a.original??={x:a.x,z:a.z,yaw:a.yaw,dmg:a.dmg};
@@ -221,7 +242,10 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       lift:pos.lift||0,onBridge:!!pos.onBridge,deck:pos.deck||null});
     // enterTaxi vuole il giocatore accanto al mezzo.
     foot.x=p.x;foot.y=p.y;
-    bars.enterTaxi();reset();response.report(kind==="bike"||kind==="cyclist"?1:2,p,true);
+    const how=!cycle&&window.GttMobility.PERF[state.type];
+    if(how)T.toast(how.name+" · "+how.note,"info",3600);
+    bars.enterTaxi();reset();// Un mezzo occupato ha una vittima che telefona; per uno parcheggiato serve un testimone.
+    response.report(kind==="bike"||kind==="cyclist"?1:2,p,(kind==="traffic"||kind==="cyclist")&&!stolenEmpty);
   }
   function interact(){
     const s=state;
@@ -266,7 +290,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   function frame(dt){
     step=dt;pack.frame();weapon.frame(dt);shifts.frame(dt);
     if(!enabled())nongio.frame(0,false);
-    if(foot.inside&&state)response.hidden(dt);
+    if((foot.inside||foot.riding)&&state)response.hidden(dt);
     if(!enabled())gear.visible=false;
     if(state&&state!==G.run?.free){
       release();
@@ -359,7 +383,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     const near=G.onFoot?nearest():null,hints=[];
     if(goal.key&&G.onFoot&&target&&dist(who,target)<24)hints.push(["X",goal.key]);
     if(progress.track==="pellicola"&&G.onFoot&&target&&dist(who,target)<40)hints.push(["Y",s.parcel?"consegna":"ritira"]);
-    if(near)hints.push(["G",near.moving?near.kind==="cyclist"?"ferma il ciclista":"ferma l’auto":near.kind==="cyclist"||near.kind==="bike"?"prendi la bici":"ruba l’auto"]);
+    if(near)hints.push(["G",near.moving?near.kind==="cyclist"?"ferma il ciclista":"ferma "+vehicleName(near)[0]:near.kind==="cyclist"||near.kind==="bike"?"prendi la bici":"ruba "+vehicleName(near)[0]]);
     if(G.onFoot&&(s.over||dist(foot,p)>60&&!near))hints.push(["T","torna al taxi"]);
     if(!G.onFoot&&s.ride&&p.speed<4)hints.push(["E","lascia il mezzo"]);
     missions.draw({goal,who,money:s.cash,hints,pay:s.mission&&G.run.pay});
@@ -413,7 +437,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   function mezzo(){
     if(!enabled()||!state||!G.onFoot||state.down)return "";
     const n=nearest();if(!n)return "";
-    return n.moving?"FERMA":n.kind==="bike"||n.kind==="cyclist"?"PRENDI BICI":"RUBA AUTO";
+    return n.moving?"FERMA":n.kind==="bike"||n.kind==="cyclist"?"PRENDI BICI":vehicleName(n)[2];
   }
-  return {nongio,mezzo,frame,prepare,held(){pack.held();if(enabled()&&npc)wearGear();else gear.visible=false;},capture:pack.capture,weapon,shot(camera){if(state&&G.onFoot){nongio.look(camera,step);weapon.shot(camera);set?.shot(camera,state);}}};
+  return {report:(...a)=>state&&response.report(...a),nongio,mezzo,frame,prepare,held(){pack.held();if(enabled()&&npc)wearGear();else gear.visible=false;},capture:pack.capture,weapon,shot(camera){if(state&&G.onFoot){nongio.look(camera,step);weapon.shot(camera);set?.shot(camera,state);}}};
 }

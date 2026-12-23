@@ -191,7 +191,7 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
     ctx.save();ctx.translate(.42*w,h-8*k);ctx.scale(k,k);
     ctx.fillStyle="#090d13";ctx.beginPath();ctx.roundRect(-155,-128,310,134,48);ctx.fill();
     ctx.textAlign="center";ctx.font="bold 38px monospace";ctx.fillStyle="#eaf7ff";
-    ctx.fillText(Math.round(p.speed*.42),0,-67);
+    ctx.fillText(window.GttMobility.kmh(p.speed),0,-67);
     ctx.font="bold 13px monospace";ctx.fillStyle="#8ac4d6";ctx.fillText("km/h",0,-46);
     for(const s of [-1,1]){
       ctx.lineWidth=5;ctx.beginPath();ctx.arc(s*96,-72,35,2.4,6.99);ctx.strokeStyle="#33414f";ctx.stroke();

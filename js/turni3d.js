@@ -1,7 +1,7 @@
 // Missioni dentro i turni: fra una corsa e l'altra arriva una telefonata. Se si accetta, il turno (tempo, incasso, chiamate)
 // resta in pausa in "parent" e al suo posto gira una corsa di guida libera con una sola missione (run.mission).
 // Finita la missione si torna al taxi e il turno riprende. Le missioni pagano in crediti officina, non nell'incasso.
-import {loadFree,storeDone} from "./missioni3d.js?v=2";
+import {loadFree,storeDone} from "./missioni3d.js?v=3";
 const PLAN={mattina:["pellicola"],punta:["film","auto"],movida:["baracca","fuga"]};
 const CALLS={
   pellicola:["Nico","Sono Nico, regista. Ho una pellicola da portare in Piazza Matteotti, subito. Vieni in Piazza Libertà?"],

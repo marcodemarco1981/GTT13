@@ -109,7 +109,7 @@
 
   function missionText(call) {
     if (call.kind === "urgent") return "URGENTE · bonus € 6 · " + (call.phase === "carrying" ? fmtTime(call.deadline-call.rideTime) + " rimasti" : fmtTime(call.deadline) + " dalla salita");
-    if (call.kind === "comfort") return "GUIDA TRANQUILLA · bonus € 5 · niente incidenti · guida brusca " + Math.floor(call.roughTime || 0) + "/" + (4 + 2 * (save.upgrades.comfort || 0)) + " s (derapata o >30 km/h)";
+    if (call.kind === "comfort") return "GUIDA TRANQUILLA · bonus € 5 · niente incidenti · guida brusca " + Math.floor(call.roughTime || 0) + "/" + (4 + 2 * (save.upgrades.comfort || 0)) + " s (derapata o >160 km/h)";
     if (call.kind === "express") return "CONSEGNA EXPRESS · pacco fragile · bonus € 6 · in tempo e senza urti" + (call.phase === "carrying" ? " · " + fmtTime(call.deadline-call.rideTime) + " rimasti" : "");
     if (call.kind === "group") return "COMITIVA · 4 amici, tassametro ×1,5 · bonus € 4 · guida brusca " + Math.floor(call.roughTime || 0) + "/6 s";
     if (call.kind === "long") return "TRATTA LUNGA · bonus € 8 · arriva senza urti";
@@ -295,12 +295,12 @@
   // Urto contro un'auto in sosta (o altro ostacolo pesante): danni al taxi, multa, effetti a schermo.
   // Ritorna i danni inflitti al taxi (0..1) oppure null se è troppo presto per un altro urto.
   function bodyImpact(p,x,y,power){
-    p.dmg=Math.min(1,(p.dmg||0)+power);
+    p.dmg=Math.min(1,(p.dmg||0)+power*window.GttMobility.perf(G).hurt);
     p.impact={x,y,power};
     if(!p.pull)p.pull=Math.sin(p.angle)*(x-p.x)-Math.cos(p.angle)*(y-p.y)>0?1:-1;
   }
   function taxiImpact(x,y,speed){
-    if(!window.GttArcade.cityEnabled()||G.run?.free?.ride)return;
+    if(!window.GttArcade.cityEnabled()||G.run?.free?.ride==="bike")return;
     bodyImpact(G.player,x,y,clamp((speed-45)/480,.02,.28));
   }
   function carCrash(info) {
@@ -324,8 +324,8 @@
       addFine(cost); infraction(4);
       toast((info.what ? "Hai danneggiato l'arredo urbano: " : "Hai danneggiato un'auto parcheggiata: ") + fmtEur(cost) + " di danni.", "bad");
     }
-    if (before < 0.4 && p.dmg >= 0.4) toast("🔧 Il taxi è ammaccato: va più piano e tira da una parte.", "bad");
-    if (before < 0.7 && p.dmg >= 0.7) toast("💨 Fumo dal cofano! Il taxi è messo male.", "bad");
+    if (before < 0.4 && p.dmg >= 0.4) toast((G.run?.free?.ride?"🔧 Il mezzo è ammaccato":"🔧 Il taxi è ammaccato")+": va più piano e tira da una parte.", "bad");
+    if (before < 0.7 && p.dmg >= 0.7) toast(G.run?.free?.ride?"💨 Fumo dal cofano! Il mezzo è messo male.":"💨 Fumo dal cofano! Il taxi è messo male.", "bad");
     return p.dmg;
   }
 
@@ -1176,14 +1176,14 @@
   }
   function updatePlayer(dt) {
     if (G.player.plunge) { updatePlunge(dt); return; }
-    const p = G.player, run = G.run, up = save.upgrades;
+    const p = G.player, run = G.run, perf = window.GttMobility.perf(G), up = run?.free?.ride ? {} : save.upgrades; // le officine migliorano solo il taxi
     if (input.spaceDown && !input.handbrake && performance.now() - input.spaceAt > 280) input.handbrake = true;
     const dm = p.dmg || 0; // danni: più il taxi è ammaccato, meno corre e più tira da una parte
     p.crashCd = Math.max(0, (p.crashCd || 0) - dt);
-    const cycling=G.run?.free?.ride==="bike";
-    const maxSpeed = cycling?42:PHYS.maxSpeed * (1 + 0.08 * (up.turbo || 0)) * (1 - 0.3 * dm);
-    const accel = cycling?24:PHYS.accel * (1 + 0.10 * (up.turbo || 0)) * (1 - 0.25 * dm);
-    const gripMul = 1 + 0.18 * (up.gomme || 0), turnMul = 1 + 0.07 * (up.gomme || 0);
+    const cycling=G.run?.free?.ride==="bike",heavy=window.GttMobility.heavy(G); // autobus e camion rubati
+    const maxSpeed = cycling?42:PHYS.maxSpeed * perf.max * (1 + 0.08 * (up.turbo || 0)) * (1 - 0.3 * dm);
+    const accel = cycling?24:PHYS.accel * perf.acc * (1 + 0.10 * (up.turbo || 0)) * (1 - 0.25 * dm);
+    const gripMul = (1 + 0.18 * (up.gomme || 0)) * perf.grip, turnMul = (1 + 0.07 * (up.gomme || 0)) * perf.turn;
     const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
     let vf = p.vx * fx + p.vy * fy;
     let vs = -p.vx * fy + p.vy * fx;
@@ -1208,7 +1208,7 @@
         // Frenata progressiva: la pressione sul pedale sale in un attimo, la forza è costante
         // e a velocità alta si somma la resistenza dell'aria. Più vai veloce, più spazio serve.
         p.brakeP = Math.min(1, (p.brakeP || 0) + dt / PHYS.brakeRamp);
-        const dec = (PHYS.brake * (1 + 0.15 * (save.upgrades.freni || 0)) * p.brakeP * feel.brake + vf * vf * PHYS.aeroBrake) * dt;
+        const dec = (PHYS.brake * perf.brake * (1 + 0.15 * (up.freni || 0)) * p.brakeP * feel.brake + vf * vf * PHYS.aeroBrake) * dt;
         if (vf > 0) vf = Math.max(0, vf - dec); else vf = Math.min(0, vf + dec);
       }
     } else p.brakeP = Math.max(0, (p.brakeP || 0) - dt * 6);
@@ -1291,7 +1291,7 @@
     // Sul ponte (in quota) edifici e ostacoli a terra non c'entrano.
     const aloft = (p.lift || 0) > 6;
     // La carrozzeria è lunga: due cerchi (muso e coda) invece di uno, così gli spigoli non entrano nei muri.
-    const bodyOffs = cycling?[1.6,-1.6]:[4.7, -4.7],bodyRadius=cycling?1.35:3.5;
+    const bodyOffs = cycling?[1.6,-1.6]:heavy?window.GttMobility.spine(G):[4.7, -4.7],bodyRadius=cycling?1.35:heavy?4.2:3.5;
     const bump = (hit,off) => {
       p.x += hit.nx * hit.push; p.y += hit.ny * hit.push;
       const vn = p.vx * hit.nx + p.vy * hit.ny;
@@ -1417,6 +1417,12 @@
     try{localStorage.setItem("gttArcadePlus",arcadePlus?"1":"0");}catch{}
   };
   labelMode();assistButton.after(modeButton);
+  const lightsButton=document.createElement("button");
+  lightsButton.type="button";lightsButton.className="btn";
+  const lightsLabel=()=>{lightsButton.textContent="SEMAFORI: "+(window.Semafori.on?"SÌ":"LAMPEGGIANTI");};
+  lightsButton.title="Con i semafori attivi il traffico si ferma al rosso e tu rischi la multa. Solo in 3D.";
+  lightsButton.onclick=()=>{window.Semafori.on=!window.Semafori.on;lightsLabel();};
+  lightsLabel();modeButton.after(lightsButton);
   function honk() {
     window.dispatchEvent(new Event("taxi-horn"));
     audio.horn();
@@ -1432,9 +1438,22 @@
     for (const r of G.rivals) if (!r.hidden && r.state === "drive" && Math.hypot(r.x - p.x, r.y - p.y) < 380) r.stun = Math.max(r.stun || 0, 0.25);
   }
 
+  // Centro della simulazione: il taxi, oppure il giocatore a piedi o sull'autobus.
+  const eye = () => G.onFoot && G.walker ? G.walker : G.player;
+  // Passare con il rosso: la prima volta è un avviso, poi una volta su due c'è la telecamera.
+  function checkRed(x0, y0) {
+    const p = G.player, run = G.run;
+    if (run.practice || p.speed < 14 || run.redCd > run.elapsed || !window.Semafori.ran(x0, y0, p)) return;
+    run.redCd = run.elapsed + 6; run.reds = (run.reds || 0) + 1;
+    if (run.reds === 1) { toast("Sei passato con il rosso: per stavolta nessuno ti ha visto.", "info"); return; }
+    if (Math.random() < .5) { toast("Rosso! Ti è andata bene: niente telecamera.", "info"); return; }
+    addFine(8); infraction(5); audio.fineBuzz(); flash("red", 300);
+    addPop(p.x, p.y - 24, "-" + fmtEur(8) + " rosso", "#ff6b5e", 12, 1.6);
+    toast("Semaforo rosso con telecamera: multa di " + fmtEur(8) + ".", "bad");
+  }
   // ---------------- traffico ambientale ----------------
   function spawnOneTraffic(force) {
-    const run = G.run, p = G.player, s = run.shift;
+    const run = G.run, p = eye(), s = run.shift;
     for (let tries = 0; tries < 26; tries++) {
       const r = drivable[(Math.random() * drivable.length) | 0];
       if (!r || r._total < 150) continue;
@@ -1474,18 +1493,20 @@
   }
 
   function updateTraffic(dt) {
-    const p = G.player, run = G.run;
+    const p = G.player, run = G.run, me = eye();
+    window.Semafori.tick(dt);
     const city=window.GttArcade.cityEnabled();
     if(city)window.GttMobility.rescue(G,dt,pointAtRoad);
     else G.rescue=null;
     G.trafficSpawnT -= dt;
     if (G.trafficSpawnT <= 0) {
       G.trafficSpawnT = 0.6;
-      spawnTraffic(run.shift.traffic + (cityBusy(p.x, p.y) ? 5 : 0));
+      spawnTraffic(run.shift.traffic + (cityBusy(me.x, me.y) ? 5 : 0));
     }
     if(arcadePlus)G.traffic.forEach((car,i)=>{car.order=i;});
     for (let i = G.traffic.length - 1; i >= 0; i--) {
       const c = G.traffic[i];
+      if (c.line) { c.line.step(c, dt); if (c.dead) G.traffic.splice(i, 1); continue; } // autobus con il giocatore a bordo
       if (c.yield > 0) c.yield -= dt;
       const yf = c.yield > 0;
       const markedLane=city&&window.GttMobility.bays.has(c.road)&&!c.routeBus&&!c.cityService;
@@ -1527,6 +1548,13 @@
       if(G.police?.block&&Math.hypot(G.police.block.x-c.x,G.police.block.y-c.y)<21)sp=0;
       if(c.halt>0){c.halt-=dt;sp=0;} // fermata dal giocatore a piedi
       if(c.abandoned)sp=0;            // rubata e poi lasciata: resta dov'è
+      c.atRed=false;
+      if(!c.parked&&!/ambulance|fire/.test(window.taxi3d?.trafficType?.(c)||""))sp=window.Semafori.limit(c,window.GttMobility.size(c)[0],sp);
+      sp=window.GttMobility.walker(G,c,dt,sp);
+      if(c.waitsFoot&&!(c.halt>0)&&!c.parked){ // strada sbarrata dal giocatore: dopo un po' suonano
+        c.hornT=(c.hornT??2.5)-dt;
+        if(c.hornT<=0){c.hornT=rand(4,7);audio.mix?.effect("horn",.2,c,"world")||audio.horn();}
+      }else c.hornT=undefined;
       if(c.blast>0){c.blast-=dt;sp=0;} // colpita da un'esplosione: ferma e fumante
       c.s += c.dir * sp * dt;
       if(city&&c.s>c.road._total&&c.road.oneway)window.GttMobility.continueRoad(c,M.roads);
@@ -1542,16 +1570,17 @@
       c.lift = Terrain.roadLift(c.road, c.x, c.y);
       const dx = c.x - p.x, dy = c.y - p.y;
       const distP = Math.hypot(dx, dy);
-      if (distP > 2700) { G.traffic.splice(i, 1); continue; }
+      if (Math.hypot(c.x - me.x, c.y - me.y) > 2700) { G.traffic.splice(i, 1); continue; }
       // Un taxi parallelo può sfilare accanto a un'auto in sosta.
       const clearSide=city&&c.localCar&&distP<12&&Math.abs(Math.sin(c.angle-p.angle))<.2&&
         Math.abs(dy*Math.cos(c.angle)-dx*Math.sin(c.angle))>7.5;
-      if (G.state === "playing" && !G.onFoot && distP < 12 && !clearSide && Math.abs(c.lift - (p.lift || 0)) < 7) {
+      const clash=G.state==="playing"&&!G.onFoot?window.GttMobility.clash(G,c):null; // undefined: due auto normali
+      if (G.state === "playing" && !G.onFoot && (clash===undefined ? distP < 12 : clash) && !clearSide && Math.abs(c.lift - (p.lift || 0)) < 7) {
         // spinta: il taxi del giocatore viene respinto dal veicolo
-        const d = distP || 1, nx = -dx / d, ny = -dy / d;
-        const overlap = 12 - distP;
-        p.x += nx * overlap * 0.65; p.y += ny * overlap * 0.65;
-        if(!c.localCar)c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
+        const d = distP || 1, nx = clash ? clash.nx : -dx / d, ny = clash ? clash.ny : -dy / d;
+        const overlap = clash ? clash.push : 12 - distP, give = clash ? 1 : .65;
+        p.x += nx * overlap * give; p.y += ny * overlap * give;
+        if(!c.localCar&&!clash)c.lat = clamp(c.lat + 4, -c.road.w, c.road.w);
         c.yield = Math.max(c.yield, 1.3);
         const rel = Math.hypot(p.vx - Math.cos(c.angle) * sp, p.vy - Math.sin(c.angle) * sp);
         const vn = p.vx * nx + p.vy * ny;
@@ -1640,10 +1669,10 @@
 
   // ---------------- pedoni (decorativi) ----------------
   function updatePeds(dt) {
-    const p = G.player;
+    const p = G.player, me = eye();
     const city=window.GttArcade.cityEnabled();
     G.pedSpawnT -= dt;
-    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(p.x, p.y) ? 42 : G.nightTint ? 28 : window.TAXI_TOUCH ? 20 : 30)) {
+    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(me.x, me.y) ? 42 : G.nightTint ? 28 : window.TAXI_TOUCH ? 20 : 30)) {
       G.pedSpawnT = 0.35;
       const crossings=city&&window.GttMobility.walks.size?[...window.GttMobility.walks]:null;
       for (let tries = 0; tries < 14; tries++) {
@@ -1657,7 +1686,7 @@
         const side = Math.random() < 0.5 ? 1 : -1;
         const lat = window.GttPassanti.lane(r, side);
         const pos = pointAtRoad(r, s, dir, lat);
-        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        const d = Math.hypot(pos.x - me.x, pos.y - me.y);
         if (d < 150 || d > 900) continue;
         let close = false;
         for (const q of G.peds) if (Math.hypot(q.x - pos.x, q.y - pos.y) < 26) { close = true; break; }
@@ -1686,7 +1715,7 @@
       const pos = pointAtRoad(pd.road, pd.s, pd.dir, pd.lat);
       pd.ox = pd.ox || 0; pd.oy = pd.oy || 0;
       const dx = pos.x + pd.ox - p.x, dy = pos.y + pd.oy - p.y, dist = Math.hypot(dx, dy);
-      const driving = G.state === "playing" && !G.onFoot;
+      const driving = G.state === "playing" && !G.onFoot, big = window.GttMobility.heavy(G), mine = window.GttMobility.own(G);
       if (driving && !(pd.down > 0) && p.speed > 25 && dist < 48 && pd.dodge !== false) {
         const side = -Math.sin(p.angle) * dx + Math.cos(p.angle) * dy >= 0 ? 1 : -1;
         pd.ox += -Math.sin(p.angle) * side * 42 * dt; pd.oy += Math.cos(p.angle) * side * 42 * dt;
@@ -1697,7 +1726,7 @@
       window.GttPassanti.face(pd,dt);
       // Anche a bassa velocità (e in prova libera) il pedone è solido: il taxi non gli passa attraverso.
       if (driving && !(pd.down > 0) && !(p.speed > 45 && G.run)) {
-        for (const off of [5.5, 0, -5.5]) {
+        for (const off of big ? window.GttMobility.spine(G) : [5.5, 0, -5.5]) {
           const cx = p.x + Math.cos(p.angle) * off, cy = p.y + Math.sin(p.angle) * off;
           const ddx = cx - pd.x, ddy = cy - pd.y, dd = Math.hypot(ddx, ddy);
           if (dd < 5.4 && dd > 0.01) {
@@ -1712,7 +1741,7 @@
       }
       if (driving && !(pd.down > 0) && p.speed > 45 && G.run) {
         const ax = pd.x - p.x, ay = pd.y - p.y, c = Math.cos(p.angle), s = Math.sin(p.angle);
-        if (Math.abs(ax * c + ay * s) < 10.5 && Math.abs(ay * c - ax * s) < 5.2) {
+        if (Math.abs(ax * c + ay * s) < (big ? mine[0] + .6 : 10.5) && Math.abs(ay * c - ax * s) < (big ? mine[1] + .9 : 5.2)) {
         // Più il taxi è veloce, più il passante viene sbalzato lontano; poi si rialza.
         const throwK = Math.min(0.75, 0.35 + p.speed / 500);
         pd.down = 3 + Math.min(3, p.speed / 60); pd.kx = p.vx * throwK; pd.ky = p.vy * throwK; pd.chat = null; pd.pause = 0;
@@ -1727,7 +1756,7 @@
         }
         }
       }
-      if (Math.hypot(pd.x - p.x, pd.y - p.y) > 1350) G.peds.splice(i, 1);
+      if (Math.hypot(pd.x - me.x, pd.y - me.y) > 1350) G.peds.splice(i, 1);
     }
   }
 
@@ -1735,8 +1764,8 @@
   // Pedalano sul bordo della strada, nel senso di marcia. Il taxi le tiene d'occhio: toccarle costa caro.
   const BIKE_R = 5.6;
   function updateBikes(dt) {
-    const p = G.player, run = G.run;
-    const maxBikes = (G.nightTint ? 7 : 14) * (cityBusy(p.x, p.y) ? 1.4 : 1);
+    const p = G.player, run = G.run, me = eye();
+    const maxBikes = (G.nightTint ? 7 : 14) * (cityBusy(me.x, me.y) ? 1.4 : 1);
     G.bikeSpawnT -= dt;
     if (G.bikeSpawnT <= 0 && G.bikes.length < maxBikes) {
       G.bikeSpawnT = G.bikes.length < maxBikes * 0.5 ? 0.12 : 0.8;
@@ -1746,7 +1775,7 @@
         const dir = r.oneway ? 1 : (Math.random() < 0.5 ? 1 : -1);
         const sPos = rand(10, r._total - 10), lat = r.w * 0.5 - 3.2;
         const pos = pointAtRoad(r, sPos, dir, lat);
-        const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+        const d = Math.hypot(pos.x - me.x, pos.y - me.y);
         if (d < 160 || d > 1000) continue;
         if (G.bikes.some((b) => Math.hypot(b.x - pos.x, b.y - pos.y) < 40)) continue;
         G.bikes.push({ road: r, s: sPos, dir, lat, x: pos.x, y: pos.y, angle: pos.angle, sp: rand(15, 21), down: 0, lift: 0, ox: 0, oy: 0, color: (Math.random() * 8) | 0, ph: Math.random() * 6 });
@@ -1759,7 +1788,7 @@
       if (b.kx || b.ky) { b.ox += b.kx * dt; b.oy += b.ky * dt; const k = Math.exp(-3.2 * dt); b.kx *= k; b.ky *= k; if (Math.hypot(b.kx, b.ky) < 1.5) b.kx = b.ky = 0; }
       if (b.down > 0) b.down -= dt;
       else {
-        const blocked = window.RailState && window.RailState.blocked(b.x, b.y, b.angle);
+        const blocked = window.RailState && window.RailState.blocked(b.x, b.y, b.angle) || window.Semafori.limit(b, 2, 20) < 4;
         if (b.halt > 0) b.halt -= dt;
         const go = blocked || b.halt > 0 ? 0 : 1;
         b.speed = b.sp * go;
@@ -1780,7 +1809,7 @@
       if (driving && b.down <= 0 && Math.abs(b.lift - (p.lift || 0)) < 7) {
         const ex = p.x - b.x, ey = p.y - b.y, dist = Math.hypot(ex, ey);
         let hit = false;
-        for (const off of [7, 0, -7]) {
+        for (const off of window.GttMobility.heavy(G) ? window.GttMobility.spine(G) : [7, 0, -7]) {
           const cx = p.x + Math.cos(p.angle) * off, cy = p.y + Math.sin(p.angle) * off;
           if (Math.hypot(cx - b.x, cy - b.y) < BIKE_R) { hit = true; break; }
         }
@@ -1808,7 +1837,7 @@
           }
         }
       }
-      if (Math.hypot(b.x - p.x, b.y - p.y) > 1400) G.bikes.splice(i, 1);
+      if (Math.hypot(b.x - me.x, b.y - me.y) > 1400) G.bikes.splice(i, 1);
     }
   }
 
@@ -1908,7 +1937,9 @@
       G.wallCd = Math.max(0, G.wallCd - dt); G.dmgCd = Math.max(0, (G.dmgCd || 0) - dt);
       updateStations(dt);
       if (run.timeLeft <= 0) { run.timeLeft = 0; updateHUD(); endShift(); return; }
+      const redX = p.x, redY = p.y;
       updatePlayer(dt);
+      checkRed(redX, redY);
       updateCall(dt);
       updateRivals(dt);
       updateTraffic(dt);
@@ -1926,7 +1957,7 @@
       cam.shake = Math.max(0, cam.shake - dt * 16);
       if (cam.shake < 0.05) cam.shake = 0;
       // audio
-      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * 1.25)), input.up, run.free?.ride!=="bike");
+      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * window.GttMobility.perf(G).max * 1.25)), input.up, run.free?.ride!=="bike");
       const driftAmt = p.drifting ? clamp((Math.abs(p.vs) + p.speed * 0.25) / 190, 0, 1) : 0;
       audio.screech(driftAmt);
       // percorso guidato
@@ -2095,7 +2126,7 @@
     u.rivalsInfo.classList.toggle("info", infoCls);
 
     // ---- velocità, via, varco ZTL ----
-    const kmh = String(Math.round(p.speed * 0.42));
+    const kmh = String(window.GttMobility.kmh(p.speed));
     if (u.speed.textContent !== kmh) u.speed.textContent = kmh;
     const foot=G.onFoot&&window.taxi3d?.bars?.foot;
     const street = (foot?M.nearestRoad(foot.x,foot.y)?.name:p.streetName) || "Udine";

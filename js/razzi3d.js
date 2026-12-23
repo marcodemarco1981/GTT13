@@ -332,14 +332,14 @@ export function razzi({THREE:T,scene,dom,G,game,bars,fx,parkedCars,blastParked,w
   const facing=new T.Vector3();
   function wreckWall(p,normal){
     const s=breaches[breachAt++%breaches.length];
-    s.life=60;s.m.visible=true;s.m.material.opacity=1;
+    s.life=600;G.scars?.(p.x,p.z);s.m.visible=true;s.m.material.opacity=1;
     s.m.position.copy(p).addScaledVector(normal,.36);s.m.lookAt(facing.copy(s.m.position).add(normal));
     s.m.rotateZ((Math.random()-.5)*.3);s.m.scale.setScalar(12+Math.random()*3);
     for(const w of windowsNear(p.x,p.y,p.z,21,mobile?4:9)){
       const out=facing.set(0,0,1).applyQuaternion(w.quaternion);
       const side=Math.sign(out.dot(normal));if(Math.abs(out.dot(normal))<.7)continue;
       const q=panes[paneAt++%panes.length];
-      q.life=60;q.m.visible=true;q.m.material.opacity=1;
+      q.life=600;q.m.visible=true;q.m.material.opacity=1;
       q.m.position.copy(w.position).addScaledVector(out,side*(w.scale.z*.5+.09));
       q.m.lookAt(tmp.copy(q.m.position).addScaledVector(out,side));q.m.scale.set(w.scale.x,w.scale.y,1);
       for(let i=0;i<(mobile?2:4);i++)fx.emitSparks(q.m.position.x,q.m.position.y,q.m.position.z,1,normal.x,normal.z,22);
@@ -348,7 +348,7 @@ export function razzi({THREE:T,scene,dom,G,game,bars,fx,parkedCars,blastParked,w
   let blastAt=0,scorchAt=0;
   function scorch(p,normal,size){
     const s=scorches[scorchAt++%scorches.length];
-    s.life=45;s.m.visible=true;s.m.material.opacity=1;
+    s.life=600;G.scars?.(p.x,p.z);s.m.visible=true;s.m.material.opacity=1;
     s.m.position.copy(p).addScaledVector(normal,.3);
     s.m.lookAt(tmp.copy(s.m.position).add(normal));
     s.m.rotateZ(Math.random()*6.28);s.m.scale.setScalar(size);
@@ -709,9 +709,11 @@ export function razzi({THREE:T,scene,dom,G,game,bars,fx,parkedCars,blastParked,w
     if(!direction)return hideMissile(actor);
     pose(actor,x,y,z,direction,dt);
   }
+  // Riparazione degli operai: i segni vicini svaniscono in pochi secondi.
+  function repair(x,z,r){for(const q of [...scorches,...breaches,...panes])if(q.life>4&&Math.hypot(q.m.position.x-x,q.m.position.z-z)<r)q.life=4;}
   // Scoppio chiesto da una missione, con forza a scelta; quake: scossa della camera.
   const boom=(x,y,z,power)=>explode(new T.Vector3(x,y,z),new T.Vector3(0,1,0),power);
   const quake=k=>{if(!reduced.matches&&document.getElementById("blast-shake")?.checked!==false)shake=Math.max(shake,k);};
-  return {boom,quake,frame,shot,held,shoot,toggle,clear,scripted,launch(){reload=RELOAD;kick=1;},get aiming(){return aiming;},get flying(){return missiles.filter(m=>m.on).length;},throws,model:weapon,
+  return {repair,boom,quake,frame,shot,held,shoot,toggle,clear,scripted,launch(){reload=RELOAD;kick=1;},get aiming(){return aiming;},get flying(){return missiles.filter(m=>m.on).length;},throws,model:weapon,
     get empty(){return reload>.42||!(free()?.[AMMO[free().equipped]]>0);}};
 }

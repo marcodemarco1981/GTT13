@@ -1,4 +1,5 @@
 // Vista sperimentale 3D: stessa simulazione e stessi salvataggi del gioco 2D.
+import { createWorks } from "./cantieri3d.js?v=1";
 import * as THREE from "./vendor/three/three.module.js";
 import { EffectComposer } from "./vendor/three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "./vendor/three/addons/postprocessing/RenderPass.js";
@@ -13,18 +14,18 @@ import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
-import { createCrash } from "./urti3d.js?v=2";
+import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=2";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=35";
+import { freePlay } from "./libera.js?v=38";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=85";
-import { createStreetLife } from "./vitaUltra.js?v=26";
-import { createDirector } from "./regiaUltra.js?v=10";
+import { initBars } from "./bars3d.js?v=89";
+import { createStreetLife } from "./vitaUltra.js?v=27";
+import { createDirector } from "./regiaUltra.js?v=11";
 import { createExtreme } from "./extreme.js?v=27";
 import {drawRoom} from "./interni.js?v=21";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
@@ -137,7 +138,7 @@ function setCamera(mode, remember) {
 }
 const savedView=Number(localStorage.getItem("taxiUdineCamera"));
 setCamera(Number.isInteger(savedView)&&savedView>=0&&savedView<CAMERA_NAMES.length?savedView:0);
-function toggleCamera() { setCamera((cameraMode + 1) % CAMERA_NAMES.length, true); }
+function toggleCamera() { if (window.taxi3d?.bars?.use?.view()) return; setCamera((cameraMode + 1) % CAMERA_NAMES.length, true); }
 addEventListener("keydown", e => {
   if (e.code === "KeyC" && !e.repeat && !/INPUT|TEXTAREA/.test(e.target.tagName)) toggleCamera();
 });
@@ -1480,7 +1481,7 @@ function parkingSlots(r,ri,i,covered,cx,cz){
   return out;
 }
 // ---------- arredo urbano alle posizioni reali ----------
-const benches=[],terraces=[],stores=[];
+const benches=[],terraces=[],stores=[],lights=[]; // lights: teste dei semafori in scena
 function clearTrees(x,z){
   return ((x-11243)/205)**2+((z-6065)/297)**2<1||Math.hypot(x-11219,z-5377)<53;
 }
@@ -1498,7 +1499,24 @@ function attachProp(o,u,lx,ly,lz,sx,sy,sz,turn=0){
 const benchMat = mat("#8a5f3c", { roughness: 0.8 }), binMat = mat("#38604a", { roughness: 0.7 }),
   waterMat = mat("#6fb6cf", { roughness: 0.15, metalness: 0.3 }), bronzeMat = mat("#5d6b58", { metalness: 0.6, roughness: 0.5 }),
   busMat = mat("#e8862f", { roughness: 0.6 });
-const signalMats = ["#ff3b30", "#ffb02e", "#35c46a"].map(c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+const signalMats = ["#4a1512", "#4a3510", "#123a20"].map(c => mat(c, { roughness: .35 })); // lampade spente: quella accesa è in signalGlow
+const signalHead = mat("#1b2023", { roughness: .6 });
+const signalGlow = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, 1.5, 1.5), new THREE.MeshBasicMaterial({ toneMapped: false }), 160);
+signalGlow.name = "Semafori accesi"; signalGlow.frustumCulled = false; signalGlow.count = 0; scene.add(signalGlow);
+const LAMP = { r: [0, new THREE.Color(2.6, .28, .2)], y: [1, new THREE.Color(2.6, 1.5, .2)], g: [2, new THREE.Color(.3, 2.3, .8)] };
+let glowT = 0; const glowM = new THREE.Matrix4(), glowQ = new THREE.Quaternion(), glowUp = new THREE.Vector3(0, 1, 0);
+function updateSignals(dt) {
+  if ((glowT -= dt) > 0) return; glowT = .2;
+  let n = 0; const on = window.Semafori.active(), blink = performance.now() % 1000 < 500;
+  for (const l of lights) {
+    if (l.unit.state || n >= 160 || !on && !blink) continue;
+    const [row, color] = LAMP[on ? window.Semafori.state(l.way) : "y"];
+    glowQ.setFromAxisAngle(glowUp, l.yaw);
+    glowM.makeRotationFromQuaternion(glowQ).setPosition(l.x - Math.cos(l.yaw) * 1.3, 21.4 - row * 1.9, l.z + Math.sin(l.yaw) * 1.3);
+    signalGlow.setMatrixAt(n, glowM); signalGlow.setColorAt(n++, color);
+  }
+  signalGlow.count = n; signalGlow.instanceMatrix.needsUpdate = true; if (signalGlow.instanceColor) signalGlow.instanceColor.needsUpdate = true;
+}
 const shelterGlass=mat("#98c2ca",{transparent:true,opacity:.27,depthWrite:false,roughness:.18});
 const busStopSign=mat("#ffffff",{map:proceduralTexture(128,(ctx,s)=>{
   ctx.fillStyle="#ef8c20";ctx.fillRect(0,0,s,s);
@@ -1529,26 +1547,9 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
     return { x: fx, z: fz, yaw: -Math.atan2(uz, ux),road:r,
       s:r._cum?.[best.i-1]+Math.min(len,Math.max(0,along)),side:off<0?-1:1,offset:Math.max(edge,Math.abs(off)) };
   };
-  // Semaforo: OpenStreetMap lo segna sul nodo, quindi in mezzo all'incrocio. Si prova attorno, dal punto più vicino,
-  // finché si trova un angolo libero fuori da tutte le carreggiate; uno solo per angolo.
-  const corners = [];
-  const corner = (fx, fz) => {
-    const home = beside(fx, fz);
-    for (let R = 0; R <= 64; R += 4) for (let k = 0; k < (R ? 16 : 1); k++) {
-      const q = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 8 - home.yaw + Math.PI / 4, X = fx + Math.cos(q) * R, Z = fz + Math.sin(q) * R;
-      if (covered(X, Z, null, 2.6) || M.collideBuildings(X, Z, 2) || M.waterAt(X, Z, 1)) continue;
-      if (corners.some(c => Math.hypot(c[0] - X, c[1] - Z) < 26)) return null;
-      const p = beside(X, Z), road = p.road; if (!road) return null;
-      corners.push([X, Z]);
-      // il palo guarda la strada più vicina
-      const n = M.nearestRoad(X, Z); if (!n || n.dist > n.w / 2 + 14) return null;
-      return { ...p, x: X, z: Z };
-    }
-    return null;
-  };
-  const place = (kind, build) => {
-    for (const [ox, oz] of nearby(kind)) {
-      const p = kind === "signal" ? corner(ox, oz) : beside(ox, oz);
+  const place = (kind, build, ready) => {
+    for (const at of ready || nearby(kind)) {
+      const p = ready ? at : beside(at[0], at[1]);
       if (!p) continue;
       if (kind === "memorial" && Math.hypot(p.x - 8613, p.z - 8073) < 3) continue; // finirebbe davanti alla vetrina di Al Marinaio
       if (M.collideBuildings(p.x, p.z, 1.5) || covered(p.x, p.z, null, kind === "bus" ? -1 : .8) || M.waterAt(p.x, p.z, 1)?.deep) continue; // niente arredi sospesi sul Ledra
@@ -1569,7 +1570,7 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
         const m = box(city, material, p.x + lx * cos + lz * sin, y, p.z - lx * sin + lz * cos, w, h, d);
         if(movable)attachProp(m,movable,lx,y,lz,w,h,d);
         m.rotation.y = p.yaw; if (!shadow) m.castShadow = false;
-      }, p);
+      }, p, movable);
     }
   };
   const solid = (geometry, material, px, y, pz) => {
@@ -1600,10 +1601,23 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
   place("tap", part => { part(stoneMat, 0, 2, 0, 1.6, 4, 1.6); part(metalMat, 0, 3.6, 1.1, 0.4, 0.4, 0.9, false); part(waterMat, 0, 0.5, 2, 2.6, 0.6, 2.2, false); });
   place("bollard", part => part(metalMat, 0, 1.8, 0, 0.9, 3.6, 0.9, false));
   place("bikes", part => { for (let i = -2; i <= 2; i++) { part(metalMat, i * 2.2, 2.4, 0, 0.35, 0.35, 3, false); part(metalMat, i * 2.2, 1.2, 1.4, 0.35, 2.4, 0.35, false); part(metalMat, i * 2.2, 1.2, -1.4, 0.35, 2.4, 0.35, false); } });
-  place("signal", part => {
-    part(metalMat, 0, 9, 0, 0.7, 18, 0.7); part(metalMat, 0, 19.5, 0, 1.8, 5, 1.8);
-    signalMats.forEach((m, i) => { part(m, 0.95, 21 - i * 1.5, 0, 0.2, 1, 1, false); part(m, -0.95, 21 - i * 1.5, 0, 0.2, 1, 1, false); });
-  });
+  // Un palo per ogni strada che entra nell'incrocio, a destra della linea di arresto e rivolto a chi arriva (js/semafori.js).
+  const posts = [];
+  for (const way of window.Semafori.list) {
+    if (Math.abs(way.x - cx) > localRadius || Math.abs(way.y - cz) > localRadius) continue;
+    const yaw = -Math.atan2(way.dy, way.dx);
+    for (const lat of [way.w / 2 + 3, way.w / 2 + 5.5, way.w / 2 + 8, -way.w / 2 - 3, -way.w / 2 - 5.5]) {
+      const x = way.x - way.dy * lat, z = way.y + way.dx * lat;
+      if (covered(x, z, null, .9) || M.collideBuildings(x, z, 1.5) || M.waterAt(x, z, 1)) continue;
+      if (posts.some(q => Math.hypot(q.x - x, q.z - z) < 5 && Math.cos(q.yaw - yaw) > .7)) break;
+      posts.push({ x, z, yaw, way }); break;
+    }
+  }
+  place("signal", (part, p, unit) => {
+    part(metalMat, 0, 9, 0, 0.7, 18, 0.7); part(signalHead, 0, 19.5, 0, 2, 6.4, 2.3);
+    signalMats.forEach((m, i) => part(m, -1.05, 21.4 - i * 1.9, 0, 0.2, 1.4, 1.4, false));
+    p.way.unit = unit; lights.push({ x: p.x, z: p.z, yaw: p.yaw, way: p.way, unit });
+  }, posts);
   place("fountain", (part, p) => {
     solid(new THREE.CylinderGeometry(9, 9.6, 2.4, 20), stoneMat, p.x, 1.2, p.z);
     solid(new THREE.CylinderGeometry(8, 8, 0.4, 20), waterMat, p.x, 2.55, p.z);
@@ -1704,7 +1718,7 @@ function* citySteps(x, z) {
   arcades.clear();
   arcades.set(...liberta.arcade);arcades.set(loggiato.id,loggiato.arcade);
   for(const [id,a] of edifici.porticoes)arcades.set(id,a);
-  benches.length=stores.length=0;
+  benches.length=stores.length=lights.length=0;
   lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0; 
   for(const s of edifici.shops)if(Math.abs(s.x-x)<localRadius&&Math.abs(s.z-z)<localRadius){const a=arcades.get(s.b);stores.push({...s,side:outward(s.x,s.z,s.yaw,a?a.wall:M.buildings.find(b=>b.i===s.b).flat)});}
   occluders.length=0;
@@ -2219,7 +2233,7 @@ function* citySteps(x, z) {
 // visibile (con i suoi elenchi di auto, lampioni, portici ecc.) e viene sostituita in un colpo solo alla fine.
 const CITY_SLICE_MS = 5;
 let cityJob = null;
-function cityLists() { return [lampPools, parkedCars, neonPools, noReflectMeshes, roadDetails, occluders, benches, stores, props]; }
+function cityLists() { return [lampPools, parkedCars, neonPools, noReflectMeshes, roadDetails, occluders, benches, stores, props, lights]; }
 function cityMaps() { const m = window.GttMobility; return [arcades, m.stops, m.bays, m.walks]; }
 // Scambia il contenuto di elenchi e mappe fra quelli "vivi" e quelli del lavoro in corso.
 function swapCity(job) {
@@ -2495,7 +2509,7 @@ function updateTrafficCars() {
       const roll=Math.random();
       const wide=c.road.w>=21;
       const service=c.routeBus;
-      const type=service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
+      const type=c.kind?c.kind:service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
       const color=type==="van"&&roll<0.7?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
       const key=type+color;
       entry={key,type,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
@@ -2505,7 +2519,7 @@ function updateTrafficCars() {
     setBurnt(entry.mesh,!!c.burnt);
     entry.mesh.userData.parked=!!(c.parked||c.abandoned);
     entry.mesh.userData.indicator=c.signal||0;
-    entry.mesh.visible=true; entry.mesh.position.set(c.x,0.5+(c.lift||0),c.y); entry.mesh.rotation.y=-c.angle;
+    entry.mesh.visible=!c.hide; entry.mesh.position.set(c.x,0.5+(c.lift||0),c.y); entry.mesh.rotation.y=-c.angle;
     if(!entry.mesh.userData.parked)addBeam(c.x,c.y,c.angle,c.lift);
   }
 }
@@ -3247,6 +3261,7 @@ const bars3d = initBars({
   aiming: () => !!window.taxi3d?.weapon?.aiming,
   rigid,
   footSolid: (x,z,r)=>crash.solid(x,z,r,true),
+  fx,
 });
 // Locali reali (js/venues.js): quando il negozio 3D viene costruito diventa anche un locale in cui entrare.
 shopfronts.onBuilt = (venue, group, W) => { const old=[...group.children]; bars3d.addVenue(venue, group, W); edifici.front(venue.name, group, W, old); };
@@ -3261,6 +3276,9 @@ const free=freePlay({THREE,scene,G,T,bars:bars3d,taxi,fx,parkedCars,cyclists,rig
   active:()=>!director?.photo,reset:()=>{cameraReady=false;setCamera(0);},
   refresh:()=>{parkedDirty=true;updateGroundProps();},
   dom:renderer.domElement,occluders,blastParked,windowsNear,heatParked,flammable:crash.flammable,char:crash.char,crush:crash.ash});
+// Danni che restano e operai che riparano (js/cantieri3d.js).
+const works=createWorks({THREE,scene,G,game:T,crash,weapon:free.weapon,vehicle:car,person:spawnPedFigure,fx,personK:PERSON_K});
+G.scars=works.note;
 // Esplosione vicino alle auto in sosta: spinta, danni e fumo.
 // Finestre vicine al punto colpito, per i vetri rotti (js/razzi3d.js).
 function windowsNear(x,y,z,radius,max){
@@ -4843,7 +4861,8 @@ renderer.setAnimationLoop(stamp=>{
   updateTrafficCars();
   const cycling=G.run?.free?.ride==="bike";
   taxiBeam.visible=!onFoot&&!cycling;
-  taxiShadow.scale.set(cycling?.37:1,cycling?.19:1,1);
+  const hull=window.GttMobility.own(G),far=cycling?0:Math.max(0,hull[0]-12); // mezzi lunghi: ombra e camera più ampie
+  taxiShadow.scale.set(cycling?.37:hull[0]/10.4,cycling?.19:hull[1]/4.4,1);
   if(taxiBeam.visible) addBeam(p.x,p.y,p.angle,p.lift);
   updatePoliceCar();
   // I rivali hanno la stessa livrea blu del 2D, con insegna e scacchi da taxi.
@@ -4864,12 +4883,12 @@ renderer.setAnimationLoop(stamp=>{
       // Gesti di chi parla: a turno, con pause, e un saluto a chi si ferma con il giocatore.
       if(pd.hello>0)pd.hello-=dt;
       const say=pd.chat&&pd.pause>0?Math.max(0,Math.sin(performance.now()*.0011+pd.chat.t0+(pd.chat.first?0:Math.PI))):pd.talkTo&&pd.pause>0?.8:0;
-      u.greet=pd.calling>0?1:pd.hello>0?1.25+.35*Math.sin(performance.now()*.016):say>.15?.2+.34*say*Math.abs(Math.sin(performance.now()*.0047+i)):0;
+      u.greet=pd.calling>0||pd.film>0?0:pd.hello>0?1.25+.35*Math.sin(performance.now()*.016):say>.15?.2+.34*say*Math.abs(Math.sin(performance.now()*.0047+i)):0;
       u.chatting=!!(pd.chat||pd.talkTo)&&pd.pause>0;
       if(!life?.root.visible){
         u.look=pd.crossing&&!pd.crossing.walking?.92*Math.sin(pd.crossing.wait*6):0;
         u.react=pd.react>0?1:0;
-        u.activity=!u.umbrella&&!u.chatting&&!(pd.down>0)&&pd.pause>1&&i%3!==0?["","read","call","smoke"][i%4]:"";
+        u.activity=pd.film>0?"read":pd.calling>0?"call":!u.umbrella&&!u.chatting&&!(pd.down>0)&&pd.pause>1&&i%3!==0?["","read","call","smoke"][i%4]:"";
       }
     }
   });
@@ -4889,15 +4908,15 @@ renderer.setAnimationLoop(stamp=>{
       const arc=cameraYaw+Math.sin((G.run?.elapsed||0)*.32)*.92;
       cameraGoal.set(p.x-36*Math.cos(arc),bl+10+4*Math.cos(arc),p.y-36*Math.sin(arc));
     }else if(cameraMode===1) {
-      cameraGoal.set(p.x,9+bl+Math.min(p.speed/120,1.5),p.y).addScaledVector(forward,-16-Math.min(p.speed*0.02,3));
+      cameraGoal.set(p.x,9+bl+far*.75+Math.min(p.speed/120,1.5),p.y).addScaledVector(forward,-16-far*1.7-Math.min(p.speed*0.02,3));
     } else if(chase) {
-      cameraGoal.set(p.x,15+bl+Math.min(p.speed/60,3),p.y).addScaledVector(forward,-30-Math.min(p.speed*0.025,5));
+      cameraGoal.set(p.x,15+bl+far*.7+Math.min(p.speed/60,3),p.y).addScaledVector(forward,-30-far*1.7-Math.min(p.speed*0.025,5));
     } else cameraGoal.set(p.x+170,260+bl,p.y-210);
     // Sotto un sovrappasso la camera resta sotto la soletta.
     if(cameraMode!==2 && levels.tunnelAt(p.x,p.y)) cameraGoal.y=Math.min(cameraGoal.y,13.5+bl);
     // Anti-muro: la camera si avvicina subito al taxi quando una facciata sta per coprirlo e si riallontana piano.
     if(chase) {
-      const origin=camOrigin.set(p.x,8+bl,p.y), toGoal=camDir.copy(cameraGoal).sub(origin), wanted=toGoal.length();
+      const origin=camOrigin.set(p.x,8+bl+far*.6,p.y), toGoal=camDir.copy(cameraGoal).sub(origin), wanted=toGoal.length();
       toGoal.divideScalar(wanted||1);
       camArmTimer-=dt;
       if(camArmTimer<=0 || snap) {
@@ -4957,6 +4976,7 @@ renderer.setAnimationLoop(stamp=>{
   updatePigeons(dt,performance.now()*0.001);
   cyclists.update(G.bikes||[],dt,quality==="ultra");
   updateParkedLOD();
+  updateSignals(dt);works.frame(dt);bars3d.events.frame(G.state==="playing"?dt:0);
   renderFleet(scene,camera,dt,parkedModels.values());
   shops.update();
   places.update();
@@ -5044,7 +5064,7 @@ G.render3d=true;
 // Il cambio vista non dipende dal CSS in cache: il canvas 2D continua a
 // supportare minimappa/stradario ma non deve coprire il mondo WebGL.
 document.getElementById("game").style.display = "none";
-window.taxi3d={edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={report:free.report,works,edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
