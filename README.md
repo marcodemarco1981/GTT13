@@ -1286,6 +1286,6 @@ python3 tools/osm/bake_map.py
 
 ## Auto di Marco
 
-- `assets/models/mezzi/auto_marco.glb` e versione leggera `_l` per il telefono (sorgente `GTT-Prova-Blender/mezzi/auto_marco.py`), modellata sulle foto del proprietario, senza targa e senza marchi.
+- `assets/models/mezzi/auto_marco.glb` e versione leggera `_l` per il telefono: modello fornito dal proprietario (`GTT-Prova-Blender/mezzi/x1/originale.glb`), alleggerito da `x1/prepara.py`. Senza targa. Porta lo stemma del marchio: per toglierlo si elimina il materiale `blu`.
 - È un'auto in sosta come le altre (`MARCO_CAR` in `js/view3d.js`, id `marco`), sempre nello stallo davanti a Casa di Marco: si ruba con G, si guida, si danneggia e resta dove la si lascia. Prestazioni in `PERF.marco` (`js/mobilita.js`).
 - In `PARKED_MODELS` sta per ultima e `PARKED_COMMON` la esclude dal sorteggio delle altre auto in sosta: lasciarla in fondo.
