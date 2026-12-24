@@ -4843,7 +4843,7 @@ renderer.setAnimationLoop(stamp=>{
   const moving=!onFoot && (G.state==="playing" || G.state==="menu");
   if(moving) taxi.userData.roll+=(p.vf||0)*dt/(taxi.userData.wheelRadius||2.2);
   taxi.userData.wheels.forEach(({pivot,wheel,front})=>{
-    pivot.rotation.y=front?-p.steer*0.42:0;
+    pivot.rotation.y=front?-(p.fis?p.fis.d||0:p.steer*0.42):0;
     wheel.rotation.z=-taxi.userData.roll;
   });
   const taxiBody=taxi.userData.body;
@@ -4864,7 +4864,8 @@ renderer.setAnimationLoop(stamp=>{
     const k=1-Math.exp(-6*Math.max(dt,0));
     susp.pitch*=1-k; susp.roll*=1-k; susp.pv=susp.rv=0; susp.aLong=susp.omega=0; susp.lastAngle=null;
   }
-  taxiBody.rotation.z=susp.pitch; taxiBody.rotation.x=susp.roll;
+  if(p.fis&&!onFoot){susp.pitch=p.fis.be;susp.roll=p.fis.ro;} // guida realistica: assetto vero, dalle quattro molle
+  taxiBody.rotation.z=susp.pitch; taxiBody.rotation.x=susp.roll; taxiBody.position.y=p.fis?p.fis.z*2.4:0;
   if(p.plunge){const s=p.plunge.t;taxiBody.rotation.z-=.16*Math.exp(-s*.9)*Math.min(1,s*6)+.05;taxiBody.rotation.x+=Math.sin(s*2.3)*.05;} // muso in acqua
   // Danni: carrozzeria accartocciata e storta, fumo dal cofano, ogni tanto qualche scintilla.
   taxiBody.scale.x=1-0.06*dmgT; taxiBody.rotation.y=(p.pull||0)*dmgT*0.045;
@@ -4940,7 +4941,7 @@ renderer.setAnimationLoop(stamp=>{
     const snap=!cameraReady || camera.position.distanceTo(taxi.position)>900;
     const yawDelta=Math.atan2(Math.sin(p.angle-cameraYaw),Math.cos(p.angle-cameraYaw));
     const lookIn=p.steer*0.2*Math.min(1,p.speed/70);
-    cameraYaw=snap?p.angle:cameraYaw+Math.atan2(Math.sin(yawDelta+lookIn),Math.cos(yawDelta+lookIn))*(1-Math.exp(-4.2*dt));
+    cameraYaw=snap?p.angle:cameraYaw+Math.atan2(Math.sin(yawDelta+lookIn),Math.cos(yawDelta+lookIn))*(1-Math.exp(-(p.fis?3.1:4.2)*dt));
     const forward=new THREE.Vector3(Math.cos(cameraYaw),0,Math.sin(cameraYaw));
     const focusGoal=new THREE.Vector3(p.x,5+bl,p.y).addScaledVector(forward,cameraMode===0?13:cameraMode===1?10:0);
     if(snap) cameraFocus.copy(focusGoal);
@@ -5005,7 +5006,7 @@ renderer.setAnimationLoop(stamp=>{
     const keys=T._debug.input,reverse=moving && keys.down && keys.reverse && !keys.up;
     updateCarLights(taxi.userData.roll*(taxi.userData.wheelRadius||2.2)/(1.71*CAR_SCALE),
       night,rainAmt,moving && (keys.handbrake || (keys.down && !reverse)),reverse,
-      {...shot,steer:p.steer,damage:dmgT,open,tint:taxi.userData.tint,G,dt:G.state==="playing"?dt:0,fx,roadMap:M});
+      {...shot,steer:p.fis?(p.fis.d||0)/.36:p.steer,damage:dmgT,open,tint:taxi.userData.tint,G,dt:G.state==="playing"?dt:0,fx,roadMap:M});
     const bounce=(p.fxDust && p.speed>5 ? .045 : 0)*Math.sin(p.x*.68+p.y*.46);
     taxiBody.position.y=THREE.MathUtils.damp(taxiBody.position.y,bounce,19,dt);
   }

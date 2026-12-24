@@ -1274,3 +1274,12 @@ python3 tools/osm/bake_map.py
 - `simpleOutfit` dà anche al telefono e a Bassa vestiti, capelli e carnagioni diversi; le normali sono smussate ovunque.
 - I dati dei vertici sono in formati compatti (`Uint8`/`Uint16` normalizzati): scrivere con `setXYZ`, non direttamente nell'array.
 - Ombrelli, foglie e gocce della fontana (`js/cittaUltra.js`) ci sono in ogni qualità.
+
+## Guida realistica (`js/fisica.js`)
+
+- Modello ricavato dall'auto della versione Unreal: coppia motore, cinque marce, trazione posteriore, aderenza limitata delle gomme, trasferimento di carico su quattro molle, cordoli. I numeri comuni alle due versioni stanno in `AUTO`.
+- `game.js` la usa quando `guida === 2` (predefinita). Il pulsante GUIDA nella pausa passa ad Arcade+ e Arcade classica, che usano le formule vecchie (`PHYS`). La bici rubata usa sempre quelle vecchie.
+- `realistic()` in `game.js` traduce comandi, mezzo (`PERF`), meteo, fuori strada, danni e officina. Lo stato è in `p.fis`: `be` beccheggio, `ro` rollio, `z` altezza, `d` angolo ruote, `giri`, `marcia`, `slitta`, `ruota` (pattinamento). Con le altre guide `p.fis` è `null`.
+- Vista (`view3d.js`), ruote e suono del motore (`motore.js`) leggono `p.fis`.
+- Dentro si usano metri e newton (3 unità = 1 m) e passi fissi da 1/240 s, quindi la guida non dipende dai fotogrammi.
+- `calma()` in `game.js` dà il 25% di tempo in più (turno, scadenze, mance) con la guida realistica; i rivali sono più lenti del 13%. Valori scelti a stima, da regolare giocando.

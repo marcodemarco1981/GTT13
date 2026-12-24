@@ -171,10 +171,10 @@
 
     // ---------- loop di gioco ----------
     // speedFrac: 0..1 su una scala che arriva a 1,25 volte la velocità massima.
-    engineUpdate(speedFrac, throttle, playing) {
+    engineUpdate(speedFrac, throttle, playing, fis) {
       if (!this.ready) return;
       if (playing) this.mix.motor(speedFrac, throttle);
-      this.engine.update(speedFrac * 1.25, !!throttle, !!playing, { kind: this.mix.drivenEngine || "taxi", damage: this.mix.damage || 0 });
+      this.engine.update(speedFrac * 1.25, !!throttle, !!playing, { kind: this.mix.drivenEngine || "taxi", damage: this.mix.damage || 0, fis });
     }
 
     // Campanello dei passaggi a livello: due rintocchi.

@@ -50,16 +50,18 @@
       setTimeout(next,0);
     }
     // v: velocità 0..1 rispetto alla massima. kind: taxi, city, diesel, sport.
-    update(v,throttle,on,{kind="taxi",damage=0}={}){
+    update(v,throttle,on,{kind="taxi",damage=0,fis=null}={}){
       const c=this.c,t=c.currentTime,dt=clamp(t-this.last,0,.1);this.last=t;if(!(dt>0))return;
       // Tre rapporti lunghi: l'auto del gioco accelera in fretta e cinque cambiate al secondo suonavano finte.
       const TOP=[.36,.72,1.5],at=g=>5200*v/TOP[g];
       this.held+=dt;this.cut=Math.max(0,this.cut-dt);
-      if(this.held>.45){
+      if(fis){this.gear=fis.marcia-1;this.cut=fis.cambio>0?.05:0;} // guida realistica: marce e giri veri
+      else if(this.gear>2)this.gear=2;
+      if(!fis&&this.held>.45){
         if(this.gear<2&&at(this.gear)>(throttle?4700:3000)){this.gear++;this.held=0;this.cut=.16;}
         else if(this.gear>0&&at(this.gear-1)<(throttle?3300:2100)){this.gear--;this.held=0;}
       }
-      const slip=throttle?IDLE+950*(1-clamp(v/.2)):IDLE,goal=clamp(Math.max(at(this.gear),slip),IDLE,5600);
+      const slip=throttle?IDLE+950*(1-clamp(v/.2)):IDLE,goal=clamp(fis?fis.giri*.78+180:Math.max(at(this.gear),slip),IDLE,5600);
       this.rpm+=(goal-this.rpm)*(1-Math.exp(-dt*(goal>this.rpm?8:6)));
       this.load+=((throttle&&!this.cut?1:0)-this.load)*(1-Math.exp(-dt*(throttle?12:7)));
       const wobble=1+.006*Math.sin(t*5.3)+.004*Math.sin(t*12.7),tune=kind==="diesel"?.78:kind==="sport"?1.2:kind==="city"?1.12:1,rpm=this.rpm*wobble*tune;

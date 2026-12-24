@@ -668,7 +668,7 @@
     hooks.story?.clear();
     G.wallCd = 0; G.hintT = 0; G.trafficSpawnT = 0; G.pedSpawnT = 0; G.routeT = 0; G.lastGateMsgAt = -10;
     G.run = {
-      shift, idx, timeLeft: shift.time, elapsed: 0, income: 0, fines: 0, fares: 0, lost: 0,
+      shift, idx, timeLeft: Math.round(shift.time * calma()), elapsed: 0, income: 0, fines: 0, fares: 0, lost: 0,
       collisions: 0, ztlFines: 0, wrongStops: 0, nextCallAt: 1.1, nextPickup: null, stopT: 0,
       collideCd: 0, wrongCd: 0, targetHit: false, finished: false,
     };
@@ -839,7 +839,7 @@
     if (!pick || !(pick.dyn || M.locs.includes(pick))) pick = choosePickupLoc(null, false);
     let dest = story ? story.dest : chooseDestLoc(pick);
     if (!pick || !dest) { run.nextCallAt = run.elapsed + 1.2; return; }
-    const tipTime = s.tipTime * 1.35 + 6 * (save.upgrades.radar || 0);
+    const tipTime = s.tipTime * 1.35 * calma() + 6 * (save.upgrades.radar || 0);
     G.call = {
       phase: "calling", t: 0, pickup: pick, dest, base: BASE_FARE, meter: 0, travel: 0,
       tipTime, tipMax: s.tipMax, elapsed: 0, total: 0, tip: 0,
@@ -861,7 +861,7 @@
       call.tipTime += 35;
     }
     const route = M.routeTo(pick.x, pick.y, dest.node);
-    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 75 + (type === "express" ? 9 : 16));
+    call.deadline = Math.max(25, (route ? route.dist : Math.hypot(dest.x-pick.x,dest.y-pick.y)) / 75 + (type === "express" ? 9 : 16)) * calma();
     if (type === "long") call.tipTime += 45;
     const a = M.routeTo(p.x, p.y, pick.node);
     const straight = Math.hypot(pick.x - p.x, pick.y - p.y);
@@ -920,7 +920,7 @@
       G.rivals.push({
         id: k, x: sx, y: sy, angle: Math.atan2(poly[1].y - sy, poly[1].x - sx), routePoly: poly, idx: 1,
         state: "wait", wait: shift.rivalReact + k * 0.22 + Math.random() * 0.25,
-        speed: PHYS.maxSpeed * shift.rivalSpeed * (0.96 + Math.random() * 0.07),
+        speed: PHYS.maxSpeed * shift.rivalSpeed / (guida === 2 ? 1.15 : 1) * (0.96 + Math.random() * 0.07),
         hidden: false, giveT: 0, stun: 0,
       });
     }
@@ -1186,13 +1186,38 @@
       if (s.t > .7) { w.x += Math.cos(w.angle) * 3 * dt; w.y += Math.sin(w.angle) * 3 * dt; }
     } else { const v = clamp(s.spd, 44, 80) * Math.exp(-s.t * 2.2); p.x += Math.cos(s.angle) * v * dt; p.y += Math.sin(s.angle) * v * dt; }
     p.sink = (p.sink || 0) + (2.5 - w.level + Math.min(1.1, s.t * .3) + Math.sin(s.t * 3) * .22 - (p.sink || 0)) * (1 - Math.exp(-dt * 8));
-    p.vx = p.vy = p.vf = p.vs = p.speed = 0; p.steer *= 1 - k; p.slideAmt = 0; p.drifting = p.fxDust = p.fxDrift = p.fxBrake = false; p.skidPrev = null;
+    window.GttFisica.ferma(p); p.vx = p.vy = p.vf = p.vs = p.speed = 0; p.steer *= 1 - k; p.slideAmt = 0; p.drifting = p.fxDust = p.fxDrift = p.fxBrake = false; p.skidPrev = null;
     if ((s.bubble -= dt) <= 0) { s.bubble = .55; splash(p.x + Math.cos(p.angle) * 6, p.y + Math.sin(p.angle) * 6, w, .06, true); }
     if (s.t < PLUNGE_T) return;
     let r = p.dry && Math.hypot(p.dry.x - p.x, p.dry.y - p.y) < 500 ? p.dry : null;
     if (!r) { const n = M.nearestRoad(p.x, p.y); r = n ? { x: n.x, y: n.y, angle: n.angle } : { x: p.x, y: p.y, angle: p.angle }; }
     p.x = r.x; p.y = r.y; p.angle = r.angle; p.sink = 0; p.plunge = null; p.inWater = null; G.routeT = 0;
     toast(G.run?.practice ? "Ripescato! Il taxi è di nuovo in strada." : "Ripescato! Il taxi è in strada, ma ha preso acqua: passa da un benzinaio.", "info", 4200);
+  }
+  // L'auto realistica accelera e gira più piano: un quarto di tempo in più per turni, scadenze e mance.
+  const calma = () => guida === 2 ? 1.25 : 1;
+  // Guida realistica: prepara comandi, mezzo, fondo e pendenza per js/fisica.js.
+  const suolo = [0, 0, 0, 0];
+  function realistic(p, vf, vs, dt, { perf, up, dm, maxSpeed, feel, offroad, nr, roadW, thr, brk, hb }) {
+    const F = window.GttFisica, half = window.GttMobility.own(G)[0], big = half > 16, k = half / 10.4;
+    const c = Math.cos(p.angle), s = Math.sin(p.angle), T = window.Terrain, gr = T ? T.slopeOf(p) : null;
+    // Cordolo: la ruota che esce dalla carreggiata sale di dieci centimetri e la sospensione lo sente.
+    const edge = nr && !p.onBridge && Math.abs(nr.dist - roadW / 2) < 6, nx = nr ? -Math.sin(nr.angle) : 0, ny = nr ? Math.cos(nr.angle) : 0;
+    for (let i = 0; i < 4; i++) {
+      const a = i < 2 ? 4 * k : -4 * k, b = i % 2 ? 2.7 : -2.7, x = p.x + c * a - s * b, y = p.y + s * a + c * b;
+      suolo[i] = edge ? Math.abs((x - nr.x) * nx + (y - nr.y) * ny) > roadW / 2 ? .1 : 0 : offroad ? .03 * Math.sin(x * .55 + i) * Math.cos(y * .48) : 0;
+    }
+    const tipsy = Math.min(1, G.tipsy || 0), rear = !!(brk && input.reverse && !thr);
+    return F.guida(p, vf, vs, {
+      gas: thr || rear ? 1 : 0, freno: brk && !rear ? 1 : 0, retro: rear || (vf < -3 && !thr), mano: hb ? 1 : 0,
+      volante: (input.left ? -1 : 0) + (input.right ? 1 : 0), volanteMeteo: feel.turn, frenata: feel.brake,
+      aderenza: feel.lateral * (offroad ? .68 : 1) * (1 - .3 * tipsy), fango: offroad, aiuto: assist, suolo,
+      gx: gr ? -(gr.x * c + gr.y * s) * 14 : 0, gy: gr ? (gr.x * s - gr.y * c) * 5 : 0,
+      mezzo: { massa: big ? 5 : perf.hurt < .8 ? 1.35 : 1, passo: big ? k * .95 : 1, alto: big ? 1.7 : perf.hurt < .8 ? 1.3 : 1,
+        motore: perf.acc * feel.accel * (1 + .10 * (up.turbo || 0)) * (1 - .25 * dm) * (big ? 3.4 : perf.hurt < .8 ? 1.3 : 1),
+        freno: perf.brake * (1 + .15 * (up.freni || 0)), sterzo: big ? 1.15 : .7 + .3 * perf.turn,
+        tenuta: perf.grip * (1 + .10 * (up.gomme || 0)), massima: maxSpeed / F.U * 1.08 },
+    }, dt);
   }
   function updatePlayer(dt) {
     if (G.player.plunge) { updatePlunge(dt); return; }
@@ -1208,6 +1233,8 @@
     let vf = p.vx * fx + p.vy * fy;
     let vs = -p.vx * fy + p.vy * fx;
     const thr = input.up, brk = input.down, hb = input.handbrake;
+    const vera = guida === 2 && !cycling; // guida realistica: js/fisica.js
+    if (!vera) p.fis = null;
     const feel=G.roadState;
     if(arcadePlus)window.GttArcade.handling(G,dt,thr,brk&&!input.reverse,vf);
     if(hb&&!p.brakeSound&&!audio.mix?.effect("skid",.21))audio.mix?.sample("brake",.19);
@@ -1218,11 +1245,13 @@
     p.streetName = nr && nr.name ? nr.name : (offroad ? "Fuori strada" : "");
     // Un po' di assistenza in curva evita di entrare negli incroci a piena velocità.
     // Derapata "facile": una sterzata decisa a velocità sostenuta (o un colpetto di freno in curva) fa scivolare il taxi in modo controllabile.
-    const softDrift = !hb && !offroad && vf > 85 && G.tipsy <= 0.02 && (Math.abs(p.steer) > 0.82 || (brk && Math.abs(p.steer) > 0.45 && vf > 75));
+    const softDrift = vera ? (p.fis?.slitta || 0) > .06 && Math.abs(vs) > 6 : !hb && !offroad && vf > 85 && G.tipsy <= 0.02 && (Math.abs(p.steer) > 0.82 || (brk && Math.abs(p.steer) > 0.45 && vf > 75));
     p.slideAmt = (p.slideAmt || 0) + ((softDrift ? 1 : 0) - (p.slideAmt || 0)) * (1 - Math.exp(-dt * (softDrift ? 9 : 5)));
     const maxS = maxSpeed * (offroad ? PHYS.offMax : 1) * (hb ? 1 : 1 - (0.25 - 0.13 * p.slideAmt) * Math.abs(p.steer));
-    if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * feel.accel * dt;
-    if (brk) {
+    if (vera) [vf, vs] = realistic(p, vf, vs, dt, { perf, up, dm, maxSpeed, feel, offroad, nr, roadW, thr, brk, hb });
+    else if (thr) vf += accel * (offroad ? PHYS.offAccel : 1) * feel.accel * dt;
+    if (vera) p.brakeP = p.fis.freno;
+    else if (brk) {
       if (input.reverse && !thr) vf -= PHYS.reverseAccel * dt;
       else {
         // Frenata progressiva: la pressione sul pedale sale in un attimo, la forza è costante
@@ -1235,10 +1264,11 @@
     // Salite e discese (colle del Castello): la gravità frena in salita e spinge in discesa.
     // Da fermo, senza gas né freno, il taxi resta dov'è (freno di stazionamento).
     if (window.Terrain) Terrain.track(p, dt);
-    if (window.Terrain && (thr || brk || Math.abs(vf) > 14)) { const gr = Terrain.slopeOf(p); vf -= (gr.x * fx + gr.y * fy) * PHYS.slope * dt; }
-    if (!thr && !brk) vf *= Math.exp(-(offroad ? PHYS.dragOff : PHYS.dragOn) * dt);
-    if (hb) vf *= Math.exp(-1.5 * dt);
-    if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
+    if (!vera && window.Terrain && (thr || brk || Math.abs(vf) > 14)) { const gr = Terrain.slopeOf(p); vf -= (gr.x * fx + gr.y * fy) * PHYS.slope * dt; }
+    if (!vera && !thr && !brk) vf *= Math.exp(-(offroad ? PHYS.dragOff : PHYS.dragOn) * dt);
+    if (hb && !vera) vf *= Math.exp(-1.5 * dt);
+    if (vera) { if (vf > maxSpeed) vf = Math.max(maxSpeed, vf - 60 * dt); }
+    else if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
     vf=Math.max(vf,cycling?-6:-PHYS.maxReverse);
     // Assistenza alle fermate: rallenta dolcemente soltanto rilasciando l'acceleratore.
     const call = G.call;
@@ -1248,16 +1278,16 @@
       vs *= Math.exp(-4.5 * dt);
     }
     // sterzo
-    const angle0 = p.angle;
+    const angle0 = p.angle; // con la guida realistica la fisica ha già girato il muso
     const steerTarget = (input.left ? -1 : 0) + (input.right ? 1 : 0);
     // Un tocco corregge poco, tenendo premuto lo sterzo arriva in fondo; il rilascio è rapido.
-    p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (!steerTarget ? 16 : steerTarget * p.steer < 0 ? 10 : 4.2)));
+    if (!vera) p.steer += (steerTarget - p.steer) * (1 - Math.exp(-dt * (!steerTarget ? 16 : steerTarget * p.steer < 0 ? 10 : 4.2)));
 
     const sf = clamp(Math.abs(vf) / 55, 0, 1) * (1 - PHYS.turnFall * clamp(Math.abs(vf) / maxSpeed, 0, 1));
     const dir = vf >= 0 ? 1 : -1;
     // Sterzo progressivo (piccoli aggiustamenti precisi sul dritto) e meno nervoso a velocità alta.
     const steerEff = Math.sign(p.steer) * Math.pow(Math.abs(p.steer), 1.25) * (1 - 0.22 * clamp((Math.abs(vf) - 55) / 80, 0, 1));
-    if (Math.abs(vf) > 4) p.angle += steerEff * PHYS.turnRate * turnMul * (hb ? 1.3 : 1 + 0.14 * p.slideAmt) * sf * dir * feel.turn * dt;
+    if (!vera && Math.abs(vf) > 4) p.angle += steerEff * PHYS.turnRate * turnMul * (hb ? 1.3 : 1 + 0.14 * p.slideAmt) * sf * dir * feel.turn * dt;
     if (dm > 0.15 && Math.abs(vf) > 30) p.angle += (p.pull || 0) * (dm - 0.1) * 0.35 * clamp(vf / 90, -1, 1) * dt;
     // Dopo un bicchiere al bar il taxi ondeggia e perde aderenza: guidare
     // "brilli" non conviene, meglio fare due passi e smaltire.
@@ -1274,12 +1304,12 @@
       if (Math.abs(off) < 0.4) p.angle += off * Math.min(1, dt * 2.2);
     }
     // Recupero dal testacoda: se il muso si gira troppo rispetto alla direzione di marcia, si raddrizza dolcemente.
-    if (assist && !hb && vf > 25) {
+    if (assist && !vera && !hb && vf > 25) {
       const beta = Math.atan2(vs, vf), ab = Math.abs(beta);
       if (ab > 0.7) p.angle += beta * (1 - Math.exp(-dt * (2 + 4 * clamp((ab - 0.7) / 0.7, 0, 1)))) * 0.9;
     }
     // Inerzia laterale: quando il muso ruota e le gomme perdono aderenza, la traiettoria non lo segue subito (è questo che produce la scivolata).
-    if (vf > 30) {
+    if (!vera && vf > 30) {
       const kSlip = hb ? 0.55 : p.slideAmt + (1-p.slideAmt)*feel.inertia;
       if (kSlip > 0.02) { const dTh = Math.atan2(Math.sin(p.angle - angle0), Math.cos(p.angle - angle0)); vs -= vf * Math.sin(dTh) * kSlip; }
     }
@@ -1288,7 +1318,8 @@
     if (!hb) grip *= 1 - 0.82 * p.slideAmt;
     grip *= gripMul*(hb ? 1 : feel.lateral);
     if (G.tipsy > 0.02) grip *= 1 - 0.3 * Math.min(1, G.tipsy);
-    vs *= Math.exp(-grip * dt);
+    if (!vera) vs *= Math.exp(-grip * dt);
+    else { const da = p.angle - angle0, c = Math.cos(da), s = Math.sin(da); [vf, vs] = [vf * c + vs * s, vs * c - vf * s]; } // gli aiuti girano il muso, non la traiettoria
     const nfx = Math.cos(p.angle), nfy = Math.sin(p.angle);
     p.vx = nfx * vf - nfy * vs;
     p.vy = nfy * vf + nfx * vs;
@@ -1322,6 +1353,7 @@
           if(off!==undefined)taxiImpact(p.x+nfx*off-hit.nx*bodyRadius,p.y+nfy*off-hit.ny*bodyRadius,impact);
         }
         p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
+        if (vera && off) window.GttFisica.colpo(p, off * (nfx * hit.ny - nfy * hit.nx), impact); // urto di spigolo: l'auto ruota
         if (impact > 75 && G.wallCd <= 0 && hit.k == null) {
           G.wallCd = 0.3;
           audio.thud(Math.min(1, 0.5 + impact / 260)); G.camera.shake = Math.max(G.camera.shake, Math.min(6, impact / 42));
@@ -1362,10 +1394,10 @@
     else if (p.driftT) {
       // Uscita di curva scattante: più la derapata è stata lunga e pulita, più spinta e più stile.
       if (p.driftT > 0.45 && !p.crashCd && G.state === "playing") {
-        const boost = Math.min(16, 5 + p.driftT * 5);
+        const boost = vera ? 0 : Math.min(16, 5 + p.driftT * 5);
         vf = Math.min(vf + boost, maxSpeed * 1.06);
         p.vx = Math.cos(p.angle) * vf - Math.sin(p.angle) * vs; p.vy = Math.sin(p.angle) * vf + Math.cos(p.angle) * vs;
-        p.boostT = 0.6; audio.pickupBlip?.();
+        p.boostT = vera ? 0 : 0.6; audio.pickupBlip?.();
         addPop(p.x, p.y - 22, "DERAPATA!", "#ffd447", 11, 1.0);
         if (call && call.phase === "carrying") call.driftStyle = (call.driftStyle || 0) + Math.min(1.5, p.driftT);
       }
@@ -1374,7 +1406,7 @@
     p.boostT = Math.max(0, (p.boostT || 0) - dt);
     const drifting = (hb && spd > 75) || Math.abs(vs) > 90 || (p.ctlDrift && Math.abs(vs) > 14);
     p.fxDrift = drifting && spd > 50; p.fxBrake = brk && vf > 60 && (p.brakeP || 0) > 0.8; p.fxDust = offroad && spd > 28;
-    const marking = drifting || (brk && vf > 55 && (p.brakeP || 0) > 0.9) || (Math.abs(p.steer) > 0.93 && spd > 98);
+    const marking = drifting || (vera && (p.fis.ruota > .25 || p.fis.slitta > .12)) || (brk && vf > 55 && (p.brakeP || 0) > 0.9) || (Math.abs(p.steer) > 0.93 && spd > 98);
     if (marking && spd > 40) {
       const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
       const nrr = { x: p.x - nfx * 6 + nfy * 4, y: p.y - nfy * 6 - nfx * 4 };
@@ -1421,20 +1453,22 @@
   };
   assistLabel();
   document.querySelector("#screen-pause .menu-buttons")?.append(assistButton);
-  let arcadePlus=true;
-  try{arcadePlus=localStorage.getItem("gttArcadePlus")!=="0";}catch{}
+  // Stile di guida: 2 realistica (js/fisica.js, come nella versione Unreal), 1 arcade+, 0 arcade classica.
+  let guida=2;
+  try{guida=Number(localStorage.getItem("gttGuida")??2);}catch{}
+  if(![0,1,2].includes(guida))guida=2;
+  let arcadePlus=guida>0;
   const modeButton=document.createElement("button");
   modeButton.id="arcade-mode";modeButton.type="button";modeButton.className="btn";
   function labelMode(){
-    modeButton.textContent=arcadePlus?"GUIDA: ARCADE+":"GUIDA: ARCADE CLASSICA";
-    modeButton.setAttribute("aria-pressed",String(arcadePlus));
-    modeButton.title="Arcade+ aggiunge inerzia, aderenza variabile e traffico più prudente.";
+    modeButton.textContent="GUIDA: "+["ARCADE CLASSICA","ARCADE+","REALISTICA"][guida];
+    modeButton.title="Realistica: motore, marce, gomme e sospensioni vere. Arcade+ e classica: auto più scattante, che gira quasi sul posto.";
   }
   modeButton.onclick=()=>{
-    arcadePlus=!arcadePlus;
+    guida=(guida+2)%3;arcadePlus=guida>0;
     G.roadState=window.GttArcade.reset();
     labelMode();
-    try{localStorage.setItem("gttArcadePlus",arcadePlus?"1":"0");}catch{}
+    try{localStorage.setItem("gttGuida",guida);}catch{}
   };
   labelMode();assistButton.after(modeButton);
   const lightsButton=document.createElement("button");
@@ -1999,7 +2033,7 @@
       cam.shake = Math.max(0, cam.shake - dt * 16);
       if (cam.shake < 0.05) cam.shake = 0;
       // audio
-      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * window.GttMobility.perf(G).max * 1.25)), input.up, run.free?.ride!=="bike");
+      audio.engineUpdate(Math.min(1, p.speed / (PHYS.maxSpeed * window.GttMobility.perf(G).max * 1.25)), input.up, run.free?.ride!=="bike", guida === 2 && run.free?.ride !== "bike" ? p.fis : null);
       const driftAmt = p.drifting ? clamp((Math.abs(p.vs) + p.speed * 0.25) / 190, 0, 1) : 0;
       audio.screech(driftAmt);
       // percorso guidato

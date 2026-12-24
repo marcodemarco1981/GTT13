@@ -12,7 +12,7 @@
     // due fotogrammi per far disegnare la schermata prima del blocco (con riserva se la scheda è nascosta)
     const painted = () => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 250); });
     const closeBoot = () => { performance.mark("boot-closed"); boot.style.opacity = "0"; boot.style.pointerEvents = "none"; setTimeout(() => boot.remove(), 400); };
-    painted().then(() => import("./view3d.js?v=242")).then(painted).then(painted).then(closeBoot).catch(error => {
+    painted().then(() => import("./view3d.js?v=243")).then(painted).then(painted).then(closeBoot).catch(error => {
       console.error("Avvio 3D:", error);
       // Senza 3D non si gioca: si spiega il motivo e si offre di riprovare, anche con la grafica più leggera.
       let gl = null; try { gl = document.createElement("canvas").getContext("webgl2"); } catch { /* non disponibile */ }
