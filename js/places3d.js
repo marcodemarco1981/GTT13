@@ -3,7 +3,8 @@
 // e la casa di Marco, amico del tassista, in Via Lauzacco 11.
 // Si appoggiano sulla facciata dell'edificio più vicino (nessun edificio viene tolto).
 // ============================================================
-export function initPlaces({ THREE, scene, M, G, camera }) {
+export function initPlaces({ THREE, scene, M, G, camera, singleCar }) {
+  let marcoCar = null;
   const world = (lat, lon) => {
     const mlon = 111320 * Math.cos(46.068 * Math.PI / 180);
     return { x: Math.round((lon - 13.196) * mlon * 3), y: Math.round((46.084 - lat) * 110540 * 3) };
@@ -135,6 +136,15 @@ export function initPlaces({ THREE, scene, M, G, camera }) {
       // un vaso con le piante sulla soglia
       put(g, cylGeo, std("#a8553a"), -6.8, 1.6, 4.5, 1.1, 1.8, 1.1); put(g, sphGeo, std("#4f8f3d"), -6.8, 3.6, 4.5, 1.6, 1.6, 1.6);
       scene.add(g); entries.push(g);
+      // L'auto di Marco (GTT-Prova-Blender/mezzi/auto_marco.py), nel primo posto libero accanto al cancelletto, fuori dalla carreggiata.
+      const ry = g.rotation.y, cs = Math.cos(ry), sn = Math.sin(ry), at = (u, v) => [g.position.x + u * cs + v * sn, g.position.z - u * sn + v * cs];
+      search: for (const turn of [Math.PI / 2, 0]) for (const v of [9.5, 13, 17, 21]) for (const u of [27, -27, 31, -31, 36, -36, 42, -42]) {
+        const [x, z] = at(u, v), a = ry + turn, dx = Math.sin(a), dz = Math.cos(a);
+        if ([-7, 0, 7].some(k => { const X = x + dx * k, Z = z + dz * k, r = M.nearestRoad(X, Z); return M.collideBuildings(X, Z, 5) || r && r.dist < r.w / 2 + 5; })) continue;
+        marcoCar = { x, z, yaw: a };
+        singleCar?.("marco").then(m => { if (!m) return; const c = new THREE.Group(); c.name = "Auto di Marco"; c.position.set(x, 0, z); c.rotation.y = a; c.add(m); scene.add(c); entries.push(c); });
+        break search;
+      }
     }
   }
 
@@ -233,5 +243,5 @@ export function initPlaces({ THREE, scene, M, G, camera }) {
     const night = !!G.nightTint;
     if (night !== lastNight) { lastNight = night; for (const m of nightMats) m.emissiveIntensity = night ? 1.1 : 0.25; }
   }
-  return { update, entries };
+  return { update, entries, marcoCar };
 }

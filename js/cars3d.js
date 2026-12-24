@@ -323,6 +323,13 @@ export function dressCar(group, kind, color, hide, variant = 0) {
   }
 }
 // Geometria leggera per le auto in sosta, rivolta verso +x.
+// Un'auto singola, ferma, da mettere in scena dove serve.
+export async function singleCar(kind) {
+  await carsReady;
+  if (!extras.has(kind)) return null;
+  const m = new THREE.Mesh(extraGeometry(kind), carMaterial); m.castShadow = m.receiveShadow = true;
+  return m;
+}
 export function parkedGeometry(name) {
   const [kind, color] = name.split("#");
   if (color) return extras.has(kind) ? extraGeometry(kind, "#" + color, true).clone().rotateY(Math.PI / 2) : null;
@@ -401,6 +408,7 @@ const EXTRA = {
   truck: { file: "furgonato", len: 34, paint: true }, truck2: { file: "ribaltabile", len: 33, paint: true }, truck3: { file: "cisterna", len: 41, paint: true },
   sports: { file: "coupe", len: 20.5, paint: true }, sports2: { file: "gt", len: 21, paint: true },
   suv: { file: "suv", len: 21, paint: true }, hatch: { file: "utilitaria", len: 18.5, paint: true }, pickup: { file: "pickup", len: 23.5, paint: true },
+  marco: { file: "auto_marco", len: 21.3 }, // l'auto davanti a Casa di Marco (js/places3d.js)
 };
 const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["sports", "sports2"] };
 const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };

@@ -1283,3 +1283,8 @@ python3 tools/osm/bake_map.py
 - Vista (`view3d.js`), ruote e suono del motore (`motore.js`) leggono `p.fis`.
 - Dentro si usano metri e newton (3 unità = 1 m) e passi fissi da 1/240 s, quindi la guida non dipende dai fotogrammi.
 - `calma()` in `game.js` dà il 25% di tempo in più (turno, scadenze, mance) con la guida realistica; i rivali sono più lenti del 13%. Valori scelti a stima, da regolare giocando.
+
+## Auto di Marco
+
+- `assets/models/mezzi/auto_marco.glb` e versione leggera `_l` per il telefono (sorgente `GTT-Prova-Blender/mezzi/auto_marco.py`), modellata sulle foto del proprietario, senza targa e senza marchi.
+- `js/places3d.js` la mette nel primo posto libero accanto a Casa di Marco; `singleCar()` in `js/cars3d.js` crea la mesh; in `js/view3d.js` è registrata come ostacolo fisso. Non si può rubare.
