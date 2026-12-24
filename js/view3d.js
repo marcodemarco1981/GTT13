@@ -18,32 +18,32 @@ import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=4";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=43";
+import { freePlay } from "./libera.js?v=44";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=98";
-import { createStreetLife } from "./vitaUltra.js?v=34";
+import { initBars } from "./bars3d.js?v=99";
+import { createStreetLife } from "./vitaUltra.js?v=35";
 import { createDirector } from "./regiaUltra.js?v=11";
 import { createFittings } from "./infissi3d.js?v=3";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
-import { createExtreme } from "./extreme.js?v=36";
-import {drawRoom} from "./interni.js?v=26";
+import { createExtreme } from "./extreme.js?v=37";
+import {drawRoom} from "./interni.js?v=27";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
 import { createExtras } from "./extras3d.js?v=2";
-import { initPlaces } from "./places3d.js?v=6";
+import { initPlaces } from "./places3d.js?v=7";
 import { initShopfronts } from "./shopfronts3d.js?v=25";
 import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=49";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=50";
 import { createCityDetails } from "./cittaUltra.js?v=9";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, singleCar } from "./cars3d.js?v=24";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON } from "./cars3d.js?v=25";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -1747,6 +1747,7 @@ function suburbHouse(b,seed,area){
   }
   return true;
 }
+const MARCO_CAR={id:"marco",x:13901.9,z:13725.8,yaw:.345,model:PARKED_COMMON,color:10};
 const ZONE = 520; // lato delle zone in cui si dividono i gruppi pesanti
 function* citySteps(x, z) {
   const shared=new Set(SHARED_GEOMETRIES());
@@ -1918,11 +1919,13 @@ function* citySteps(x, z) {
           flat(paint,r.w/2+.1,.45,.24,25.4);
           if(busy||h%100>=52||G.run?.free?.taken.has(h))continue;
           const [X,Z]=at(mid-.2);
-          parkedCars.push({id:h,x:X,z:Z,yaw:yaw+(side>0?0:Math.PI),model:(h>>>12)%PARKED_MODELS.length,color:(h>>>3)%PARKED_COLORS.length,s:(0.92+((h>>>11)%16)/100)*CAR_SCALE});
+          parkedCars.push({id:h,x:X,z:Z,yaw:yaw+(side>0?0:Math.PI),model:(h>>>12)%PARKED_COMMON,color:(h>>>3)%PARKED_COLORS.length,s:(0.92+((h>>>11)%16)/100)*CAR_SCALE});
         }
       }
     }
   }
+  // L'auto di Marco, nello stallo davanti a Casa di Marco: si può rubare come le altre.
+  if(Math.abs(MARCO_CAR.x-x)<localRadius&&Math.abs(MARCO_CAR.z-z)<localRadius&&!G.run?.free?.taken.has("marco"))parkedCars.push({...MARCO_CAR,s:CAR_SCALE});
   // Stesso limite per rendering e collisioni: privilegia i mezzi vicini.
   if(parkedCars.length>PARKED_MAX){
     const distance2=a=>(a.x-x)**2+(a.z-z)**2;
@@ -3284,7 +3287,7 @@ const fx = initFx({ THREE, scene });
 const waterFx = createWater({ T: THREE, scene, M, mobile: MOBILE, time: roadUniforms.uTime, puff: (...a) => fx.emitSmoke(...a), bank: canalBankMat, gravel: mat("#b9ab90", { roughness: 1 }) });
 T.hooks.onSplash = (x, y, where, power, vx, vy) => waterFx.splash(x, y, where, power, vx, vy);
 const shops = initShops({ THREE, scene, M, G, T, camera });
-const places = initPlaces({ THREE, scene, M, G, camera, singleCar });
+const places = initPlaces({ THREE, scene, M, G, camera });
 initPedZones({ THREE, scene, terraces });
 initStations({ THREE, scene,slab:stationSlab });
 const shopfronts = initShopfronts({ THREE, scene, M, G, camera, avoid: () => places.entries });
@@ -3396,7 +3399,6 @@ function parkedSolid(x, y, r) {
 }
 { const bars = T.hooks.collideExtra; T.hooks.collideExtra = (x, y, r) => bars(x, y, r) || rail.solid(x, y, r) || parkedSolid(x, y, r) || crash.solid(x, y, r); }
 let looseSeen=-1;
-if(places.marcoCar){const c=places.marcoCar;crash.fixed(c.x,c.z,c.yaw,4.4,10.4);}
 for(const s of window.TaxiStations||[]){
   const a=s.ang*Math.PI/180,k=s.scale||1,c=Math.cos(a),n=Math.sin(a),at=(u,v,hx,hz)=>crash.fixed(s.x+(u*c-v*n)*k,s.y+(u*n+v*c)*k,-a,hx*k,hz*k);
   for(const u of [-28,28])for(const v of [-11,11])at(u,v,1.1,1.1);

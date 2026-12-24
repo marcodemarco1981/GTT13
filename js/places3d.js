@@ -3,8 +3,7 @@
 // e la casa di Marco, amico del tassista, in Via Lauzacco 11.
 // Si appoggiano sulla facciata dell'edificio più vicino (nessun edificio viene tolto).
 // ============================================================
-export function initPlaces({ THREE, scene, M, G, camera, singleCar }) {
-  let marcoCar = null;
+export function initPlaces({ THREE, scene, M, G, camera }) {
   const world = (lat, lon) => {
     const mlon = 111320 * Math.cos(46.068 * Math.PI / 180);
     return { x: Math.round((lon - 13.196) * mlon * 3), y: Math.round((46.084 - lat) * 110540 * 3) };
@@ -136,9 +135,6 @@ export function initPlaces({ THREE, scene, M, G, camera, singleCar }) {
       // un vaso con le piante sulla soglia
       put(g, cylGeo, std("#a8553a"), -6.8, 1.6, 4.5, 1.1, 1.8, 1.1); put(g, sphGeo, std("#4f8f3d"), -6.8, 3.6, 4.5, 1.6, 1.6, 1.6);
       scene.add(g); entries.push(g);
-      // L'auto di Marco (GTT-Prova-Blender/mezzi/auto_marco.py), nello stallo libero davanti a casa, nel senso di marcia.
-      marcoCar = { x: 13901.9, z: 13725.8, yaw: 1.916 };
-      singleCar?.("marco").then(m => { if (!m) return; const c = new THREE.Group(); c.name = "Auto di Marco"; c.position.set(marcoCar.x, .22, marcoCar.z); c.rotation.y = marcoCar.yaw; c.add(m); scene.add(c); entries.push(c); });
     }
   }
 
@@ -237,5 +233,5 @@ export function initPlaces({ THREE, scene, M, G, camera, singleCar }) {
     const night = !!G.nightTint;
     if (night !== lastNight) { lastNight = night; for (const m of nightMats) m.emissiveIntensity = night ? 1.1 : 0.25; }
   }
-  return { update, entries, marcoCar };
+  return { update, entries };
 }

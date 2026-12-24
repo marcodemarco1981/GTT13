@@ -16,6 +16,7 @@
     hatch:{max:.94,acc:1.02,turn:1.1,brake:1.04,grip:1.04,hurt:1.1,name:"Utilitaria",note:"agile e pronta"},
     suv:{max:1,acc:.9,turn:.9,brake:.92,grip:.95,hurt:.75,name:"SUV",note:"robusto, meno agile"},
     sports:{max:1.34,acc:1.5,turn:1.1,brake:1.4,grip:1.15,hurt:1.25,name:"Sportiva",note:"velocissima, ma delicata"},
+    marco:{max:1.08,acc:1.08,turn:.98,brake:1.05,grip:1.05,hurt:.85,name:"L’auto di Marco",note:"comoda e veloce: riportagliela intera"},
     pickup:{max:.95,acc:.86,turn:.86,brake:.88,grip:.88,hurt:.65,name:"Pickup",note:"robusto, tende a scivolare"},
     van:{max:.84,acc:.72,turn:.82,brake:.84,grip:.9,hurt:.8,name:"Furgone",note:"lento a ripartire"},
     ambulance:{max:1.06,acc:.86,turn:.82,brake:.95,grip:.92,hurt:.75,name:"Ambulanza",note:"veloce ma alta e pesante"},

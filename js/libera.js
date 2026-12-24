@@ -1,4 +1,4 @@
-import {driveCar,PARKED_MODELS} from "./cars3d.js?v=24";
+import {driveCar,PARKED_MODELS} from "./cars3d.js?v=25";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
 import {interventi} from "./interventi.js?v=17";

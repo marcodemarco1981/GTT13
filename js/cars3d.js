@@ -18,7 +18,9 @@ const KINDS = {
 const HERO = "beige-sedan-car";
 const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 21, "compact-cargo-van": 23 };
 export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car",
-  "sports#b01f28", "sports2#2b3138", "hatch#d9d2c2", "suv#3f5e4e"];   // tipo#colore: modelli di assets/models/mezzi
+  "sports#b01f28", "sports2#2b3138", "hatch#d9d2c2", "suv#3f5e4e",
+  "marco#566171"]; // l'ultima è l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
+export const PARKED_COMMON = PARKED_MODELS.length - 1;   // tipo#colore: modelli di assets/models/mezzi
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
 export const carPaints = [carMaterial];
 let ultra = false, finish = false, details = null, makeDetails = null;
@@ -323,13 +325,6 @@ export function dressCar(group, kind, color, hide, variant = 0) {
   }
 }
 // Geometria leggera per le auto in sosta, rivolta verso +x.
-// Un'auto singola, ferma, da mettere in scena dove serve.
-export async function singleCar(kind) {
-  await carsReady;
-  if (!extras.has(kind)) return null;
-  const m = new THREE.Mesh(extraGeometry(kind), carMaterial); m.castShadow = m.receiveShadow = true;
-  return m;
-}
 export function parkedGeometry(name) {
   const [kind, color] = name.split("#");
   if (color) return extras.has(kind) ? extraGeometry(kind, "#" + color, true).clone().rotateY(Math.PI / 2) : null;
@@ -408,7 +403,7 @@ const EXTRA = {
   truck: { file: "furgonato", len: 34, paint: true }, truck2: { file: "ribaltabile", len: 33, paint: true }, truck3: { file: "cisterna", len: 41, paint: true },
   sports: { file: "coupe", len: 20.5, paint: true }, sports2: { file: "gt", len: 21, paint: true },
   suv: { file: "suv", len: 21, paint: true }, hatch: { file: "utilitaria", len: 18.5, paint: true }, pickup: { file: "pickup", len: 23.5, paint: true },
-  marco: { file: "auto_marco", len: 21.3 }, // l'auto davanti a Casa di Marco (js/places3d.js)
+  marco: { file: "auto_marco", len: 21.3 }, // l'auto di Marco, colori già nel modello
 };
 const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["sports", "sports2"] };
 const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
