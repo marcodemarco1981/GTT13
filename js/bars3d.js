@@ -8,16 +8,17 @@ import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
 import { createUse } from "./usa3d.js?v=2";
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=24";
-import { dressPerson, PERSON_K, strike } from "./models3d.js?v=47";
-import { createDecor } from "./arredi3d.js?v=2";
+import { entrances,room } from "./interni.js?v=25";
+import { dressPerson, PERSON_K, strike } from "./models3d.js?v=48";
+import { createDecor } from "./arredi3d.js?v=3";
 import { initCrowd } from "./crowd3d.js?v=63";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=2";
 import { initGrigliata } from "./grigliata3d.js?v=2";
 import { initPadel3d } from "./padel3d.js?v=1";
-import { createRooms, STANZE } from "./stanze3d.js?v=1";
-import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=3";
+import { createRooms, STANZE } from "./stanze3d.js?v=2";
+import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=4";
+import { cluster, storefront, tableSet } from "./pezzi3d.js?v=1";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;
@@ -321,125 +322,49 @@ export function initBars(ctx) {
     scene.add(g); return g;
   }
 
+  // Fronte a campate (js/pezzi3d.js) in un gruppo appoggiato alla facciata.
+  function modelFront(g, z, W, o, extra) {
+    const at = new THREE.Group(); at.position.z = z; g.add(at);
+    const f = storefront(W, { glass: BM.glow, back: BM.dark, ...o }); for (const m of f.meshes) at.add(m);
+    if (extra.length) at.add(cluster(extra));
+    return at;
+  }
   // ---- Osteria Senza Nome · Via Trento ----
-  // Insegna in legno scuro addossata alla facciata esistente, con vetrine calde.
   function buildOsteria(bar) {
-    const g = barGroup(bar);
-    box(g, BM.stone, 0, 1.4, 0, 41, 2.8, 9.5);
-    box(g, BM.wood, 0, 12.2, 0, 38, 21.6, 7.6);
-    box(g, BM.woodDark, 0, 23.4, 0.3, 41, 1.8, 9.2);
-    box(g, BM.woodDark, 0, 5.2, 3.9, 38, 2.2, 0.6);
-    for (const sx of [-1, 1]) {
-      box(g, BM.woodDark, sx * 18.4, 12.2, 3.9, 1.4, 21.6, 0.5);
-      const wx = sx * 10.6;
-      const win = box(g, BM.glow, wx, 12.8, 3.95, 10.4, 10.2, 0.3); win.castShadow = false;
-      box(g, BM.woodDark, wx, 12.8, 4.12, 0.55, 10.4, 0.22);
-      box(g, BM.woodDark, wx, 12.8, 4.12, 10.4, 0.55, 0.22);
-      for (const ox of [-5.5, 5.5]) box(g, BM.woodDark, wx + ox, 12.8, 4.1, 0.8, 11.4, 0.4);
-      for (const oy of [7.2, 18.4]) box(g, BM.woodDark, wx, oy, 4.1, 11.8, 0.8, 0.4);
-      box(g, BM.woodDark, wx, 6.3, 5.0, 12.6, 0.55, 1.8);
-      box(g, BM.gold, wx - 2.6, 8.6, 4.28, 0.9, 2.6, 0.7);
-      box(g, mat("#7a2c2c"), wx + 1.2, 8.3, 4.28, 0.85, 2.1, 0.7);
-      box(g, mat("#3c5a3a"), wx + 3.3, 8.6, 4.28, 0.9, 2.6, 0.7);
-    }
-    // Porta a due ante con vetro caldo e maniglie in ottone.
-    box(g, BM.woodDark, 0, 9.6, 3.86, 9.2, 19.2, 0.7);
-    const g1 = box(g, BM.glowSoft, -2.1, 13.4, 4.26, 3.0, 10.2, 0.22); g1.castShadow = false;
-    const g2 = box(g, BM.glowSoft, 2.1, 13.4, 4.26, 3.0, 10.2, 0.22); g2.castShadow = false;
-    box(g, BM.wood, 0, 4.5, 4.3, 8.2, 9.0, 0.3);
-    box(g, BM.woodDark, 0, 4.5, 4.48, 0.35, 9.0, 0.2);
-    for (const sx of [-1, 1]) box(g, BM.gold, sx * 1.1, 8.3, 4.55, 0.35, 2.4, 0.35);
-    // Tenda a righe.
-    const awn = box(g, BM.red, 0, 22.0, 7.3, 36, 0.55, 7.0); awn.rotation.x = 0.3;
-    for (let i = -3; i <= 3; i++) { const st = box(g, BM.cloth, i * 5.15, 22.1, 7.35, 1.9, 0.62, 7.05); st.rotation.x = 0.3; }
-    // Insegna principale e sottotitolo.
-    addSign(g, bar.sign || "OSTERIA SENZA NOME", 31, 5.2, 0, 27.6, 3.98, { bg: "#2c1b12", color: "#f6e3b4", border: "#c79a4e", w: 1024, h: 172, font: "Georgia, serif", scale: 0.92 });
-    addSign(g, bar.subSign || "VINI · TAGLIERI · CUCINA FRIULANA", 24, 1.9, 0, 24.7, 3.98, { transparent: true, color: "#e8cc8d", w: 1024, h: 72, weight: "700", scale: 0.9 });
-    // Lanterne calde.
-    for (const sx of [-1, 1]) {
-      box(g, BM.metal, sx * 14.5, 20.6, 5.4, 0.4, 3.2, 0.4);
-      const l = box(g, BM.glow, sx * 14.5, 18.2, 5.4, 2.2, 2.6, 2.2); l.castShadow = false;
-      box(g, BM.metal, sx * 14.5, 19.8, 5.4, 2.9, 0.5, 2.9);
-    }
-    // Botte sul marciapiede, cassa di vino e lavagnetta del giorno.
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 7.2, 14), BM.wood);
-    barrel.position.set(15.6, 3.9, 6.6); barrel.castShadow = true; g.add(barrel);
-    for (const yy of [1.7, 6.1]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.26, 6, 16), BM.metal); hoop.rotation.x = Math.PI / 2; hoop.position.set(15.6, yy, 6.6); g.add(hoop); }
-    box(g, BM.wood, 11.2, 2.2, 7.0, 5.2, 4.4, 4.0);
-    for (const ox of [-1.4, 0, 1.4]) { const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 2.4, 8), mat("#2f5a33")); neck.position.set(11.2 + ox, 5.8, 7.0); g.add(neck); }
-    const board = box(g, BM.woodDark, -14.8, 5.0, 6.9, 6.4, 8.8, 0.55); board.rotation.x = -0.14;
-    addSign(g, ["OGGI", "VINO", "E TAGLIERI"], 5.4, 7.6, -14.8, 5.1, 7.26, { transparent: true, color: "#f2e2c2", w: 192, h: 256, scale: 0.82, font: "Georgia, serif" });
-    for (const sx of [-1, 1]) { const leg = box(g, BM.woodDark, -14.8 + sx * 2.6, 0.9, 7.4, 0.5, 1.8, 0.5); leg.castShadow = false; }
-    // Luce calda che si riversa su Via Trento.
-    const pl = new THREE.PointLight("#ffb45e", 320, 130, 1.7); pl.position.set(0, 17, 11); streetLamp(g, pl);
+    const g = barGroup(bar), W = 38, wood = "#4a2c1c";
+    box(g, BM.woodDark, 0, 6.9, -.6, W, 13.8, 7.2);
+    const at = modelFront(g, 3, W, { style: "osteria", paint: wood, fascia: "#2c1b12", awning: "#7d2a22", awningWidth: .94, lanterns: true }, [
+      ["botte", "#ffffff", 15.6, 0, 3.2], ["botte", "#ffffff", 12.4, 0, 3.6, 1.2], ["bosso", "#ffffff", -3.6, 0, 2.6], ["bosso", "#ffffff", 3.6, 0, 2.6], ["olivo", "#ffffff", -17.4, 0, 3],
+      ["fioriera_lunga", wood, -10, 0, 2.4, 0, [.9, .8, .8]], ["fioriera_lunga", wood, 9, 0, 2.4, 0, [.7, .8, .8]], ["lavagna", "#ffffff", -14.4, 0, 5.4, .25]]);
+    addSign(at, bar.sign || "OSTERIA SENZA NOME", 26, 2.3, 0, 12.1, 1.02, { transparent: true, color: "#f6e3b4", w: 1024, h: 96, font: "Georgia, serif", scale: 0.95 });
+    const board = addSign(at, ["OGGI", "VINO", "E TAGLIERI"], 2.2, 3, -14.4 + .13, 3, 5.9, { transparent: true, color: "#f2e2c2", w: 192, h: 256, scale: 0.82, font: "Georgia, serif" });
+    if (board?.rotation) board.rotation.set(-.17, .25, 0);
+    // Luce calda che si riversa sulla via.
+    const pl = new THREE.PointLight("#ffb45e", 300, 130, 1.7); pl.position.set(0, 13, 13); streetLamp(g, pl);
     return g;
   }
 
   // ---- Bar Torriani · Via dei Torriani ----
   function buildTorriani(bar) {
-    const g = barGroup(bar);
-    box(g, BM.stone, 0, 1.2, 0, 45, 2.4, 27);
-    box(g, BM.cream, 0, 12.6, 0, 43, 21.6, 25.4);
-    // Fascia in legno, cornice e tetto a padiglione.
-    box(g, BM.wood, 0, 3.2, 12.72, 42.1, 3.4, 0.4);
-    box(g, BM.woodDark, 0, 4.4, 12.78, 43, 1.5, 0.5);
-    box(g, BM.cream, 0, 24.2, 0, 45.6, 1.6, 28);
-    const roofMat = mat("#a9553f", { map: plasterTex, roughness: 0.82 });
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 6.4, 4), roofMat);
-    roof.rotation.y = Math.PI / 4; roof.scale.set(22.9, 1, 14.3); roof.position.set(0, 29.9, 0); roof.castShadow = true; g.add(roof);
-    box(g, BM.metal, 0, 34.2, 0, 1.4, 3.6, 1.4);
-    // Porta e vetrine calde con infissi.
-    box(g, BM.woodDark, -2, 9.2, 12.8, 8.6, 17.4, 0.7);
-    const dg = box(g, BM.glowSoft, -2, 11.8, 13.2, 5.2, 8.6, 0.22); dg.castShadow = false;
-    box(g, BM.wood, -2, 4.4, 13.16, 7.4, 8.2, 0.3);
-    box(g, BM.gold, -0.6, 8.2, 13.3, 0.35, 2.4, 0.35);
-    for (const [wx, ww] of [[-14.6, 10.6], [11.2, 15.2]]) {
-      const wg = box(g, BM.glow, wx, 9.4, 12.78, ww, 9.6, 0.3); wg.castShadow = false;
-      box(g, BM.woodDark, wx, 9.4, 12.95, 0.5, 9.6, 0.22);
-      box(g, BM.woodDark, wx, 9.4, 12.95, ww, 0.5, 0.22);
-      for (const ox of [-ww / 2, ww / 2]) box(g, BM.woodDark, wx + ox, 9.4, 12.95, 0.8, 10.6, 0.4);
-      for (const oy of [4.6, 14.2]) box(g, BM.woodDark, wx, oy, 12.95, ww + 1.2, 0.8, 0.4);
-      box(g, BM.woodDark, wx, 3.9, 13.6, ww + 1.6, 0.5, 1.6);
-      // Piccole bottiglie e bicchieri in vetrina.
-      for (let k = -1; k <= 1; k++) box(g, k ? mat("#6e2424") : BM.gold, wx + k * ww * 0.22, 5.6, 13.1, 0.9, 2.4, 0.6);
-    }
-    // Insegna e motto.
-    addSign(g, "BAR TORRIANI", 30, 5.0, -2, 20.0, 12.98, { bg: "#7d2a22", color: "#f6e2b8", border: "#e3b465", w: 1024, h: 164, font: "Georgia, serif", scale: 0.96 });
-    addSign(g, "CAFFÈ · APERITIVI · BIRRE ARTIGIANALI", 25, 1.5, -2, 16.9, 12.98, { transparent: true, color: "#5a3a26", w: 1024, h: 64, weight: "800", scale: 0.86 });
-    // Tenda a righe.
-    const awn = box(g, BM.awning, 0, 15.2, 15.6, 42.4, 0.5, 6.4); awn.rotation.x = 0.3;
-    for (let i = -5; i <= 5; i++) { const st = box(g, BM.cloth, i * 3.9, 15.28, 15.63, 1.65, 0.56, 6.44); st.rotation.x = 0.3; }
-    // Ghirlanda di lampadine.
-    for (let i = -5; i <= 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), BM.glow); b.position.set(i * 3.9, 14.4 - Math.abs(i) * 0.12, 18.6); g.add(b); }
-    // Tavolini all'aperto con sedie e ombrellone.
-    function table(tx, tz, umbrella) {
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 0.55, 20), BM.white); top.position.set(tx, 8.0, tz); top.castShadow = true; g.add(top);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.3, 8, 10), BM.metal); ped.position.set(tx, 4, tz); g.add(ped);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.5, 14), BM.metal); base.position.set(tx, 0.25, tz); g.add(base);
-      for (const sx of [-5.2, 5.2]) {
-        box(g, BM.wood, tx + sx, 4.4, tz, 3.1, 0.5, 3.1);
-        box(g, BM.wood, tx + sx + Math.sign(sx) * 1.4, 7.2, tz, 0.5, 5.4, 3.1);
-        box(g, BM.metal, tx + sx, 2.1, tz, 0.6, 4.2, 0.6);
-      }
-      const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.4, 1.5, 8), BM.gold); gl.position.set(tx + 1.6, 9.0, tz + 1.2); g.add(gl);
-      const gl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.4, 1.5, 8), mat("#e07a3a", { roughness: 0.2 })); gl2.position.set(tx - 1.4, 9.0, tz - 1.3); g.add(gl2);
-      if (umbrella) {
-        box(g, BM.metal, tx, 16, tz, 0.55, 24, 0.55);
-        const can = new THREE.Mesh(new THREE.ConeGeometry(12.5, 4.6, 12), BM.cloth); can.position.set(tx, 29.4, tz); can.castShadow = true; g.add(can);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.4, 12), BM.awning); cap.position.set(tx, 32.6, tz); g.add(cap);
-      }
-    }
-    table(-13.5, 17.6, true);
-    table(11.5, 18.4, true);
-    table(21.0, 16.4, false);
-    // Luce calda del locale.
-    const pl = new THREE.PointLight("#ffbe78", 380, 140, 1.7); pl.position.set(0, 15, 20); streetLamp(g, pl);
+    const g = barGroup(bar), W = 41;
+    box(g, BM.stone, 0, .5, 0, 45, 1, 27);
+    box(g, BM.cream, 0, 12.6, 0, 43, 23, 25.4);
+    box(g, BM.cream, 0, 24.2, 0, 45.6, 1.2, 28);
+    const windows = [];
+    for (const x of [-14.5, -5, 5, 14.5]) { const p = box(g, BM.glowSoft, x, 19, 12.72, 3.2, 4, .3); p.castShadow = false; windows.push(["finestra", "#ffffff", x, 19, 0], ["persiana", "#7d2a22", x - 2.55, 19, 0], ["persiana", "#7d2a22", x + 2.55, 19, 0], ["fioriera", "#d8323f", x, 16.85, 0]); }
+    const at = modelFront(g, 12.7, W, { paint: "#5a2a20", fascia: "#7d2a22", awning: "#a8322c", awningWidth: 1 }, [...windows,
+      ...tableSet(-13.5, 10, 3, .4, "#f3ecdc"), ...tableSet(12, 10.4, 3, 1.4, "#f3ecdc"), ...tableSet(21.5, 8.6, 2, 2.2), ["olivo", "#ffffff", -4.6, 0, 2.6], ["olivo", "#ffffff", 4.6, 0, 2.6]]);
+    addSign(at, "BAR TORRIANI", 24, 2.4, 0, 12.1, 1.02, { transparent: true, color: "#f6e2b8", w: 1024, h: 110, font: "Georgia, serif", scale: 0.98 });
+    // Ghirlanda di lampadine sul bordo della tenda.
+    for (let i = -5; i <= 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), BM.glow); b.position.set(i * 3.9, 7.9 - Math.abs(i % 2) * 0.2, 16.9); g.add(b); }
+    const pl = new THREE.PointLight("#ffbe78", 340, 140, 1.7); pl.position.set(0, 12, 22); streetLamp(g, pl);
     return g;
   }
 
   // ---- Dai Croati · Piazza Primo Maggio ----
   function buildLove(bar) {
     const g = barGroup(bar), red = mat("#b3262e", { roughness: 0.62 }), blue = mat("#1f3f7a");
+    g.scale.setScalar(.76); // un chiosco, non una casa: il banco arriva al petto
     box(g, blue, 0, 1.1, 0, 25, 2.2, 17);
     box(g, red, 0, 8.8, 0, 23.4, 13.2, 15.4);
     box(g, BM.cream, 0, 15.5, 0, 25.6, 1.4, 17.6);
@@ -466,16 +391,8 @@ export function initBars(ctx) {
     // Menù su lavagnetta e sgabelli alti.
     box(g, BM.woodDark, -8.4, 9.2, 11.6, 3.4, 4.2, 0.4);
     addSign(g, ["CEVAPCICI", "JELEN", "SLIVOVICA"], 3.0, 3.8, -8.4, 9.2, 11.84, { transparent: true, color: "#f7ecd2", w: 192, h: 244, scale: 0.72, font: "Arial, sans-serif" });
-    for (const sx of [-4.6, 4.4]) {
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.7, 14), BM.wood); seat.position.set(sx, 6.3, 11.4); seat.castShadow = true; g.add(seat);
-      box(g, BM.metal, sx, 3.1, 11.4, 0.55, 6.2, 0.55);
-      box(g, BM.metal, sx, 0.3, 11.4, 3.2, 0.4, 3.2);
-    }
-    // Fioriere ai lati.
-    for (const sx of [-1, 1]) {
-      box(g, BM.woodDark, sx * 11.8, 2.6, 11.4, 3.0, 3.6, 3.8);
-      for (let k = 0; k < 3; k++) { const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7 - k * 0.15, 0), mat(k % 2 ? "#4f8a4f" : "#3f7946")); bush.position.set(sx * 11.8 + (k - 1) * 0.8, 5.4 + k * 1.0, 11.4 + (k - 1) * 0.5); g.add(bush); }
-    }
+    const k = 1 / .76;
+    g.add(cluster([["sgabello", "#b3262e", -4.6, 0, 12, 0, k], ["sgabello", "#1f3f7a", 0, 0, 12.4, 0, k], ["sgabello", "#b3262e", 4.6, 0, 12, 0, k], ["olivo", "#ffffff", -13.4, 0, 11.4, 0, k], ["olivo", "#ffffff", 13.4, 0, 11.4, 2, k], ["grill", "#ffffff", -4.4, 6.9, 8.3, 0, .5], ["cestino", "#ffffff", 15, 0, 7, 0, k]]));
     // Ghirlanda di lampadine sotto la pensilina.
     for (let i = -4; i <= 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), BM.glow); b.position.set(i * 2.7, 13.0, 13.5); g.add(b); }
     const pl = new THREE.PointLight("#ffd08a", 300, 120, 1.7); pl.position.set(0, 11.5, 13.5); streetLamp(g, pl);
@@ -603,6 +520,7 @@ export function initBars(ctx) {
     for (const [ox, oz, col] of [[-1.4, 0.6, "#ff8a2a"], [1.2, -0.8, "#e9e2cf"], [1.2, 0.9, "#ff8a2a"]]) {
       const gl = decor.glass(col); gl.scale.setScalar(0.72); gl.position.set(6.4 + ox, 9.13, 4.4 + oz); gl.userData.stay = true; g.add(gl);
     }
+    const shellEnd = g.children.length; // fin qui è la sala: dopo vengono persone e decorazioni del locale
     const friendDefs = [
       { x: 2.4, z: 5.6, jacket: "#3f6f8f", hair: "#4a3120", skin: "#e2b595", glass: "#c98a3a" },
       { x: 10.2, z: 6.0, jacket: "#8f4b3a", hair: "#1f1a16", skin: "#c98f6b", glass: "#d7a14a" },
@@ -665,7 +583,7 @@ export function initBars(ctx) {
 
     const vdeco = bar.venue ? decorateVenue(g, bar, { THREE, box, mat, addSign, proceduralTexture, BM }) : null;
     // Con una sala modellata restano solo persone, bicchieri, insegna del locale e bottiglie: il resto si nasconde quando è pronta.
-    const modelled=STANZE[bar.name],shell=modelled?g.children.filter(o=>!o.userData.arms&&!o.userData.stay):[];
+    const modelled=STANZE[bar.name],shell=modelled?g.children.filter((o,i)=>!o.userData.arms&&!o.userData.stay&&(modelled.intera||i<shellEnd||o.userData.floor)):[];
     shelves.build(g);
     const furniture = decor.furnish(g, bar, vdeco ? vdeco.seats || [] : []);
     // ---- luci dell'interno: calde ma non arancioni, così legni e colori si distinguono ----
@@ -688,6 +606,12 @@ export function initBars(ctx) {
       interiorCache.set(BARS[0].id, inter); barScene.remove(inter); scene.add(playerFig); playerFig.visible = was;
       camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld(true);
     }
+  }
+  // A piedi vicino a un locale la sala si scarica prima di entrare.
+  let nearT = 0;
+  function prefetchRoom(dt) {
+    if ((nearT -= dt) > 0) return; nearT = 1;
+    for (const b of BARS) if (Math.hypot(b.x - foot.x, b.y - foot.y) < 260) (roomModels ??= createRooms(THREE)).ready(b.name);
   }
   function getInterior(bar) {
     if (!interiorCache.has(bar.id)) interiorCache.set(bar.id, buildInterior(bar));
@@ -724,9 +648,9 @@ export function initBars(ctx) {
     if(type==="garage")return T.LIVERIES.map(l=>({
       label:l.name+(T.save.livery===l.id?" ✓":T.save.liveries.includes(l.id)?"":" · "+l.cost+" cr"),
       use:()=>T.selectLivery(l.id)?"Livrea applicata: "+l.name:"Crediti insufficienti"
-    })).concat({label:"Ripara · 5 cr",use(){
+    })).concat({label:"Ripara · 5 "+(G.run?.free?"€":"cr"),use(){
       if((G.run.cond??100)>=100&&!G.player.dmg)return "Taxi già in ordine";
-      if(!T.spendCredits(5))return "Crediti insufficienti";
+      if(!T.payFoot(5))return G.run?.free?"Servono 5 €":"Crediti insufficienti";
       G.run.cond=100;Object.assign(G.player,{dmg:0,pull:0,crashCd:0,brokenMirrors:0,impact:null});
       G.run.repairPaid=0;G.run.repairT=0;return "Taxi riparato";
     }});
@@ -758,7 +682,7 @@ export function initBars(ctx) {
     const {name,id}=foot.inside;
     const choices=options(id.slice(5));
     roomHint.textContent=name+" · WASD cammina · F schermo · E esci"+
-      (choices?`  |  ${T.save.credits} cr · ${choices}`:"");
+      (choices?`  |  ${G.run?.free&&id!=="room:garage"?G.run.free.cash+" €":T.save.credits+" cr"} · ${choices}`:"");
   }
   let exploring=false,ix=0,iz=17,heading=0;
   function exploreBar(enabled){
@@ -866,7 +790,7 @@ export function initBars(ctx) {
       btn.querySelector(".bar-item-label").textContent = item.label;
       btn.querySelector(".bar-item-desc").textContent = item.desc;
       btn.querySelector(".bar-item-price").textContent = "€ " + item.price.toFixed(2).replace(".", ",");
-      btn.querySelector(".bar-item-alc").textContent = item.alc > 0 ? "alcolico" : "analcolico";
+      btn.querySelector(".bar-item-alc").textContent = item.alc > 0 ? "alcolico" : DRINKS[item.id] ? "analcolico" : "da mangiare";
       btn.addEventListener("click", () => orderItem(bar, item));
       barUiEls.menu.append(btn);
     }
@@ -899,15 +823,17 @@ export function initBars(ctx) {
       row.querySelector(".bar-coll-mark").textContent = ok ? "✓" + (barSave.orders[b.id] ? " ×" + barSave.orders[b.id] : "") : "—";
       barUiEls.collection.append(row);
     }
-    barUiEls.collFoot.textContent = visited + "/" + BARS.length + " locali scoperti · " + barSave.sips + " ordinazioni · crediti " + Math.floor(T.save.credits);
+    barUiEls.collFoot.textContent = visited + "/" + BARS.length + " locali scoperti · " + barSave.sips + " ordinazioni · " + (G.run?.free ? "contanti " + eur2(G.run.free.cash) : "crediti " + Math.floor(T.save.credits));
   }
 
+  const DRINKS = { caffe: 1, bibita: 1, acqua: 1 };
+  const eur2 = v => "€ " + v.toFixed(2).replace(".", ",");
   function orderItem(bar, item) {
     if (!foot.inside || foot.inside.id !== bar.id) return;
-    // Si paga con i crediti dell'officina; a tasche vuote gli amici offrono una volta per visita.
-    const paid = T.spendCredits(item.price);
+    // In guida libera si paga in contanti, nel turno con i crediti dell'officina; a tasche vuote gli amici offrono una volta per visita.
+    const free = G.run?.free, paid = T.payFoot(item.price);
     if (!paid && foot.treated) {
-      barUiEls.msg.textContent = "Non hai abbastanza crediti (" + Math.floor(T.save.credits) + "). Chiudi un turno e torna.";
+      barUiEls.msg.textContent = free ? "Non hai abbastanza contanti (" + eur2(free.cash) + "). Fai una consegna e torna." : "Non hai abbastanza crediti (" + Math.floor(T.save.credits) + "). Chiudi un turno e torna.";
       return;
     }
     if (!paid) foot.treated = true;
@@ -921,7 +847,7 @@ export function initBars(ctx) {
     barSave.orders[bar.id] = (barSave.orders[bar.id] || 0) + 1;
     barSave.sips++; writeBarSave();
     barUiEls.quote.textContent = item.alc > 0 ? bar.cheers : bar.sober;
-    barUiEls.msg.textContent = (paid ? "Pagato € " + Math.ceil(item.price) : "Offerto dagli amici") + " · " + item.label + (item.alc > 0 ? " · +" + Math.round(item.alc * 100) + "% brillo" : " · analcolico, resta sobrio");
+    barUiEls.msg.textContent = (paid ? free ? "Pagato " + eur2(item.price) : "Pagato " + Math.ceil(item.price) + (item.price > 1 ? " crediti" : " credito") : "Offerto dagli amici") + " · " + item.label + (item.alc > 0 ? " · +" + Math.round(item.alc * 100) + "% brillo" : (DRINKS[item.id] ? " · analcolico, resta sobrio" : " · buon appetito"));
     const inter = interiorCache.get(bar.id);
     if (inter) {
       inter.userData.toast = 2.8;
@@ -1482,6 +1408,7 @@ export function initBars(ctx) {
       return;
     }
     const playing = G.state === "playing";
+    if (!foot.inside) prefetchRoom(dt);
     if(foot.inside?.room){
       if(playing&&!window.GttArcade.cityEnabled()){exitBar();return;}
       if(playing)foot.inside.room.walk(keys,dt);
@@ -1686,8 +1613,7 @@ export function initBars(ctx) {
   }
   function buyCigs() {
     const s=G.run?.free;
-    const paid = s?s.cash>=5.5:T.spendCredits(5.5);
-    if(s&&paid)s.cash-=5.5;
+    const paid = T.payFoot(5.5);
     cigs++;
     dlg("Bar Tabaccheria Manhattan", (paid ? "Paghi € 5,50 e " : "Il banconista segna sul conto e ") + "prendi le sigarette. Un tizio alle tue spalle borbotta: «Cosa cazzo guardi, tassista?»", []);
     T.audio.say?.("Un pacchetto di bionde, grazie.");

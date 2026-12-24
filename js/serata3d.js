@@ -127,7 +127,7 @@ export function initSerata({ THREE, scene, M, G, T, foot }) {
       title.textContent = "Pizzeria Quadrifoglio";
       text.textContent = job.friend + " si siede con te. Che pizza prendete?";
       for (const [name, price] of PIZZAS) option(name + " € " + price, () => {
-        const mine = T.spendCredits(price);
+        const mine = T.payFoot(price);
         G.tipsy = 0; foot.booze *= 0.35;
         finish("Buon appetito!", name + ": la pizza assorbe quasi tutto." + (mine ? "" : " Offre " + job.friend + "."), 6, 4);
       });

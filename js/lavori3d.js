@@ -1,6 +1,6 @@
 // Lavori di Nongio dopo la baracca (guida libera): "Passaggio scottante" (seminare i vigili e portarlo in stazione)
 // e "Un'auto per Nongio" (rubarne una e consegnarla in Via dei Prati). Nessun file: solo regole e testi.
-import {PARK} from "./nongio3d.js?v=10";
+import {PARK} from "./nongio3d.js?v=11";
 export function createJobs({G,game,bars,nongio,report,done,start,giveCar,only=()=>null}){
   const M=window.GameMap,foot=bars.foot,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mobile=!!window.TAXI_TOUCH;
   const station=M.locs.find(l=>/^Stazione/.test(l.name))||M.locs[0],yard=(()=>{const n=M.nearestRoad(15446,15070);return {x:n.x,y:n.y};})();

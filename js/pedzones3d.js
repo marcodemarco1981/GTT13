@@ -4,6 +4,8 @@
 // Il rialzo è reso dai gradini lungo il bordo: l'interno resta a quota
 // del suolo, così pedoni e folla non cambiano quota.
 // ============================================================
+import { ARREDO } from "./verde3d.js?v=2";
+import { piece, pieceMat } from "./pezzi3d.js?v=1";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 export function initPedZones({ THREE, scene, terraces=[] }) {
   const group = new THREE.Group(); group.name = "Piazze pedonali rialzate"; scene.add(group);
@@ -39,19 +41,14 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
   const water = new THREE.MeshStandardMaterial({ color: "#6fa8b8", roughness: 0.15, metalness: 0.1 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const lathe = (prof, mat, x, y, z) => add(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 20), mat, x, y, z);
-  function lamp(x, y) {
-    add(new THREE.CylinderGeometry(0.55, 0.8, 1.6, 10), iron, x, 0.8, y);
-    add(new THREE.CylinderGeometry(0.28, 0.4, 14.2, 10), iron, x, 8.5, y);
-    for (const s of [-1, 1]) { add(new THREE.BoxGeometry(3.4, 0.22, 0.22), iron, x + s * 1.7, 15.3, y); add(new THREE.SphereGeometry(1.0, 10, 8), globeMat, x + s * 3.3, 14.6, y); }
-  }
-  function bollard(x, y) { add(new THREE.CylinderGeometry(0.75, 0.85, 3.1, 10), white, x, 1.55, y); add(new THREE.CylinderGeometry(0.78, 0.78, 0.7, 10), orange, x, 1.7, y); }
-  function stoneBollard(x, y) { add(new THREE.CylinderGeometry(0.75, 0.85, 2.0, 8), marble, x, 1.0, y); add(new THREE.SphereGeometry(0.76, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), marble, x, 2.0, y); }
+  const lamps = [];
+  const lamp = (x, y) => lamps.push([x, y]);
+  // Pezzi in Blender ripetuti: un solo disegno per tipo.
+  const sets = new Map(), many = (name, x, y, yaw = 0, tint = "#ffffff") => { const k = name + "|" + tint; if (!sets.has(k)) sets.set(k, []); sets.get(k).push([x, y, yaw]); };
+  const bollard = (x, y) => many("dissuasore_arancio", x, y), stoneBollard = (x, y) => many("pilastrino", x, y);
   function fountain(x, y) {
-    lathe([[0, 0], [5.4, 0], [5.4, 1.0], [5.0, 1.0], [5.0, 2.0], [4.4, 2.0], [4.4, 2.5], [0, 2.5]], stone, x, 0, y);
-    add(new THREE.CylinderGeometry(4.2, 4.2, 0.15, 20), water, x, 2.45, y);
-    lathe([[0, 2.5], [1.1, 2.5], [0.7, 5.0], [0.55, 7.0], [1.6, 7.6], [3.2, 8.4], [3.4, 9.2], [3.0, 9.2], [2.9, 8.7], [0, 8.4]], marble, x, 0, y);
-    add(new THREE.CylinderGeometry(2.8, 2.8, 0.12, 16), water, x, 9.1, y);
-    lathe([[0, 8.4], [0.5, 8.4], [0.4, 11.0], [0.9, 11.6], [0.2, 12.4], [0, 12.6]], marble, x, 0, y);
+    many("fontana_piazza", x, y);
+    add(new THREE.CylinderGeometry(4.35, 4.35, 0.15, 20), water, x, 2.55, y); add(new THREE.CylinderGeometry(2.9, 2.9, 0.12, 16), water, x, 8.85, y);
   }
   function column(x, y) {
     add(new THREE.BoxGeometry(11, 0.9, 11), stone, x, 0.45, y); add(new THREE.BoxGeometry(9, 0.9, 9), stone, x, 1.35, y);
@@ -80,32 +77,13 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
       for (const q of offset(pts, 8)) { bollard(q[0] - 2.2, q[1]); bollard(q[0] + 2.2, q[1]); }
     }
   }
-  // Sedia da caffè: seduta e schienale intrecciati, telaio in tubo. Guarda verso -x (il tavolo).
-  const chairs = [], cups = [];
-  const block = (w, h, d, x, y, z, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z).toNonIndexed();
-  const rod = (r, h, x, y, z, rz = 0, rx = 0) => new THREE.CylinderGeometry(r, r, h, 6).rotateZ(rz).rotateX(rx).translate(x, y, z).toNonIndexed();
-  const weave = mergeGeometries([
-    ...[-0.6, -0.36, -0.12, 0.12, 0.36, 0.6].map((x) => block(0.2, 0.1, 1.44, x, 2.12, 0)),
-    ...[2.6, 2.86, 3.12, 3.38, 3.64].map((y) => block(0.1, 0.18, 1.4, 0.78 + (y - 2.1) * 0.16, y, 0, -0.16)),
-  ]);
-  const frame = mergeGeometries([
-    ...[-0.7, 0.7].flatMap((z) => [rod(0.07, 2.1, -0.66, 1.05, z), rod(0.07, 3.9, 0.93, 1.94, z, -0.14), rod(0.06, 1.5, 0.05, 2.02, z, Math.PI / 2),
-      rod(0.06, 1.35, 0.12, 2.78, z, Math.PI / 2), rod(0.06, 0.8, -0.56, 2.42, z)]),
-    rod(0.07, 1.4, 1.02, 3.84, 0, 0, Math.PI / 2),
-  ]);
-  const cup = new THREE.LatheGeometry([[0, 0.05], [0.42, 0.05], [0.46, 0.09], [0.16, 0.1], [0.2, 0.36], [0.17, 0.36], [0.14, 0.14], [0, 0.14]].map(([r, h]) => new THREE.Vector2(r, h)), 14);
   // Dehors di Piazza Matteotti: ombrelloni bianchi con tavolini e sedie lungo i due lati delle case (foto).
   function dehor(x, y, yaw, k) {
-    const cloth = new THREE.MeshStandardMaterial({ color: "#f3f0e6", roughness: 0.85, side: THREE.DoubleSide });
-    add(new THREE.CylinderGeometry(0.2, 0.2, 9, 6), iron, x, 4.5, y);
-    const um = add(new THREE.ConeGeometry(6, 2.2, 8, 1, true), cloth, x, 9.6, y); um.rotation.y = k;
-    add(new THREE.CylinderGeometry(2.1, 2.1, 0.2, 14), white, x + 0.01, 3.3, y);       // piano del tavolino
-    add(new THREE.CylinderGeometry(0.2, 0.2, 3.2, 6), iron, x + 0.01, 1.6, y);
+    many("ombrellone", x + 1.6, y - 1.2, k, "#f3f0e6"); many("tavolino", x, y, k);
     for (let i = 0; i < 3; i++) {
       const a = yaw + i * 2.1 + k, cx = x + Math.cos(a) * 3.2, cz = y + Math.sin(a) * 3.2;
       if(i===0 || (i===1 && k>2))terraces.push({x:cx,z:cz,y:2.25,yaw:Math.PI-a});
-      chairs.push([cx, cz, -a]);
-      if (i < 2) cups.push([x + Math.cos(a + 0.35) * 1.25, y + Math.sin(a + 0.35) * 1.25]);
+      many("sedia", cx, cz, -a);
     }
   }
   const M0 = (window.TaxiPedZones || []).find((z) => z.name === "Piazza Matteotti");
@@ -126,18 +104,6 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
       }
     });
   }
-  if (chairs.length) {
-    const rattan = new THREE.MeshStandardMaterial({ color: "#a9794a", roughness: 0.78 }), porcelain = new THREE.MeshStandardMaterial({ color: "#f6f3ea", roughness: 0.25 });
-    const o = new THREE.Object3D();
-    const many = (geometry, material, list, place) => {
-      const m = new THREE.InstancedMesh(geometry, material, list.length); m.castShadow = m.receiveShadow = true;
-      list.forEach((q, i) => { place(q); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-      m.computeBoundingSphere(); group.add(m);
-    };
-    const seat = ([x, z, yaw]) => { o.position.set(x, 0, z); o.rotation.set(0, yaw, 0); };
-    many(weave, rattan, chairs, seat); many(frame, iron, chairs, seat);
-    many(cup, porcelain, cups, ([x, z]) => { o.position.set(x, 3.38, z); o.rotation.set(0, 0, 0); });
-  }
   const F = window.TaxiPedFurniture;
   if (F) {
     fountain(F.fountain.x, F.fountain.y);
@@ -149,6 +115,15 @@ export function initPedZones({ THREE, scene, terraces=[] }) {
     post.forEach((q) => stoneBollard(q[0], q[1]));
     const chainPts = []; for (let i = 0; i < post.length - 1; i++) for (let s = 0; s <= 6; s++) { const t = s / 6, sag = Math.sin(t * Math.PI) * 0.9; chainPts.push(new THREE.Vector3(post[i][0] + (post[i + 1][0] - post[i][0]) * t, 2.0 - sag, post[i][1] + (post[i + 1][1] - post[i][1]) * t)); }
     const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts), chainPts.length * 2, 0.12, 5, false), iron); group.add(tube);
+  }
+  for (const [k, list] of sets) {
+    const m = new THREE.InstancedMesh(piece(...k.split("|")), pieceMat, list.length), o = new THREE.Object3D(); m.castShadow = m.receiveShadow = true;
+    list.forEach(([x, y, yaw], i) => { o.position.set(x, 0, y); o.rotation.y = yaw; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); group.add(m);
+  }
+  const spot = new THREE.Matrix4(), globes = mergeGeometries([-3.3, 3.3].map((x) => new THREE.SphereGeometry(1, 16, 12).translate(x, 14.6, 0)));
+  for (const [name, material] of [["lampione_piazza", pieceMat], ["globi", globeMat]]) if (lamps.length) {
+    const m = new THREE.InstancedMesh(ARREDO[name] || globes, material, lamps.length); m.castShadow = material !== globeMat; m.receiveShadow = true;
+    lamps.forEach(([x, y], i) => m.setMatrixAt(i, spot.makeTranslation(x, 0, y))); m.computeBoundingSphere(); group.add(m);
   }
   return { group };
 }

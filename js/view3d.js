@@ -15,31 +15,34 @@ import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=5";
-import { createSuburbs, SMALL } from "./periferia3d.js?v=3";
+import { createSuburbs, SMALL } from "./periferia3d.js?v=4";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=41";
+import { freePlay } from "./libera.js?v=42";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=3";
-import { initSerata } from "./serata3d.js?v=5";
-import { initBars } from "./bars3d.js?v=93";
-import { createStreetLife } from "./vitaUltra.js?v=30";
+import { initSerata } from "./serata3d.js?v=6";
+import { initBars } from "./bars3d.js?v=97";
+import { createStreetLife } from "./vitaUltra.js?v=33";
 import { createDirector } from "./regiaUltra.js?v=11";
-import { createExtreme } from "./extreme.js?v=30";
-import {drawRoom} from "./interni.js?v=24";
+import { createFittings } from "./infissi3d.js?v=3";
+import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
+import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
+import { createExtreme } from "./extreme.js?v=35";
+import {drawRoom} from "./interni.js?v=25";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=4";
-import { initShopfronts } from "./shopfronts3d.js?v=24";
-import { initPedZones } from "./pedzones3d.js?v=5";
+import { initShopfronts } from "./shopfronts3d.js?v=25";
+import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=47";
-import { createCityDetails } from "./cittaUltra.js?v=6";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=48";
+import { createCityDetails } from "./cittaUltra.js?v=9";
 import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet } from "./cars3d.js?v=23";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
@@ -82,6 +85,7 @@ const unsupported=heavy(qualityParam)&&!ultraAvailable;
 const manualStart=Object.hasOwn(QUALITY_SETTINGS,qualityParam)&&!unsupported;
 let profile = manualStart ? qualityParam : autoQuality;
 let extreme=profile==="extreme",quality=extreme?"ultra":profile;
+let infissi=null;
 let detailsX;
 const clouds=cloudVolume();
 let irradiance,adaptation=1,baseExposure=1;
@@ -609,16 +613,6 @@ hillGrass(porfidoMat);
 const polyAreaOf=flat=>{let a=0;for(let i=0;i<flat.length;i+=2){const j=(i+2)%flat.length;a+=flat[i]*flat[j+1]-flat[j]*flat[i+1];}return Math.abs(a)/2;};
 const suburbs=createSuburbs({T:THREE,M,mobile:MOBILE,areaOf:polyAreaOf});
 hillGrass(groundMat,suburbs.uniforms);
-const hedgeTex=proceduralTexture(64,(ctx,s)=>{
-  let seed=11;const r=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  ctx.fillStyle="#6f7f5c";ctx.fillRect(0,0,s,s);
-  for(let i=0;i<900;i++){const v=70+r()*170|0;ctx.fillStyle=`rgb(${v*.86|0},${v},${v*.62|0})`;ctx.fillRect(r()*s,r()*s,1+r()*3,1+r()*2);}
-},1,1);
-const gardenMats={
-  hedge:["#5f7f45","#4c6b3b","#6f8a4a","#577a50"].map(c=>mat(c,{map:hedgeTex,roughness:.95})),
-  wall:["#d9cfbc","#c9b79c","#e4ded0","#b9aea0"].map(c=>mat(c,{roughness:.92})),
-  iron:["#2b3034","#3c5a48","#5a4632","#4a4f55"].map(c=>mat(c,{roughness:.5,metalness:.45})),
-  wood:mat("#8a6240",{roughness:.88}),trim:mat("#cfc6b6",{roughness:.85}),mail:mat("#a83229",{roughness:.45,metalness:.3})};
 // Famiglie di materiali dei palazzi (js/facciate3d.js): foto in Alta, Ultra ed Extreme, invecchiamento ovunque.
 const facades = createFacades({ T: THREE, renderer, mobile: MOBILE });
 const roofMats = ["#b05a42", "#c07455", "#a9654a", "#8d5a4d"].map(c => facades.roof(mat(c, { map: roofTex, bumpMap: roofBump, bumpScale: 0.55 })));
@@ -671,7 +665,8 @@ const shutterMats = ["#3f6a4d", "#6e4a32", "#56707f", "#7a2f2a", "#2f4a3a", "#8a
 const rubber = mat("#24272b", { roughness: 0.95 });
 const chrome = mat("#dae1df", { metalness: 0.9, roughness: 0.2, envMapIntensity: 1.3 });
 const grassMat = mat("#7a9b5e", { map: plasterTex, bumpMap: plasterBump, bumpScale: 0.4 });
-const trunkMat = mat("#77604a"), leafMat = mat("#4d7447", { flatShading: true }), leafMat2 = mat("#5f8a50", { flatShading: true });
+const LEAFY = { map: FOGLIE, vertexColors: true, roughness: 1 };
+const trunkMat = mat("#6c5e50"), leafMat = mat("#4d7447", LEAFY), leafMat2 = mat("#5f8a50", LEAFY);
 const winDim = mat("#2f4a5c", { metalness: 0.5, roughness: 0.08, envMapIntensity: 1.4, emissive: "#ffb066", emissiveIntensity: 0 });
 const winOff = mat("#26384a", { metalness: 0.5, roughness: 0.1, envMapIntensity: 1.4 });
 // Di sera una parte delle finestre è accesa, una parte soffusa, il resto spento.
@@ -883,18 +878,6 @@ function rebuildEnv(night) {
   scene.environment = envRT.texture;
   if (old) old.dispose();
 }
-const crownGeometry=new THREE.IcosahedronGeometry(9,1);
-// Chioma irregolare: ogni vertice si sposta in modo deterministico (niente palle lisce).
-{
-  const pos=crownGeometry.getAttribute("position"),v=new THREE.Vector3();
-  for(let i=0;i<pos.count;i++){
-    v.fromBufferAttribute(pos,i);
-    const n=Math.sin(Math.round(v.x*10)*0.131+Math.round(v.y*10)*0.377+Math.round(v.z*10)*0.719)*43758.5453;
-    v.multiplyScalar(0.8+(n-Math.floor(n))*0.42);pos.setXYZ(i,v.x,v.y,v.z);
-  }
-  crownGeometry.computeVertexNormals();
-}
-const cypressGeometry=new THREE.ConeGeometry(5,30,9);
 // Tronco in dimensioni unitarie come il cubo che sostituisce: rastremato, svasato alla base.
 const trunkGeometry=new THREE.LatheGeometry([[.62,-.5],[.5,-.46],[.42,-.36],[.36,0],[.29,.5]].map(([r,y])=>new THREE.Vector2(r,y)),MOBILE?7:10);
 // Arco dei portici in coordinate unitarie (larghezza 1, altezza 1).
@@ -905,9 +888,13 @@ const archGeometry=(()=>{
   const g=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false,curveSegments:5});
   g.translate(0,0,-0.5);return g;
 })();
-const leafMat3=mat("#6f8f43",{flatShading:true}),cypressMat=mat("#35573c",{flatShading:true});
-const leafMat4=mat("#86a042",{flatShading:true}),leafMat5=mat("#3d6a47",{flatShading:true}),leafMat6=mat("#9a8a3c",{flatShading:true});
+const leafMat3=mat("#6f8f43", LEAFY),cypressMat=mat("#35573c", LEAFY);
+const leafMat4=mat("#86a042", LEAFY),leafMat5=mat("#3d6a47", LEAFY),leafMat6=mat("#9a8a3c", LEAFY);
 const LEAVES=[leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6];
+// Siepi: stessa trama delle chiome ma sempre piene, senza ritagli.
+const HEDGES=["#5f8a45","#4c7440","#7f9a48","#577f4c"].map(c=>{const m=mat(c,LEAFY);m.color.multiplyScalar(1.9);snowCover(m);return m;});
+snowCover(grassMat); // anche i prati dei parchi si imbiancano
+for(const m of [...LEAVES,cypressMat])m.color.multiplyScalar(2); // l'immagine delle foglie è grigia a metà tono
 // Le chiome ondeggiano piano nel vento (più forte con la pioggia); solo vertici in alto.
 const swayU={uSwayT:{value:0},uSwayK:{value:1}};
 for(const m of [leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6,cypressMat]){
@@ -1079,7 +1066,7 @@ for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLAT
 })();
 const levels = initLevels({ THREE, scene });
 const rail = initRail({ THREE, scene, M });
-const SHARED_GEOMETRIES = () => [casing,sharedBox, crownGeometry, cypressGeometry, archGeometry, trunkGeometry, ...suburbs.panels];
+const SHARED_GEOMETRIES = () => [casing,sharedBox,facadeBox, ...Object.values(ARREDO), ...Object.values(ALBERI), archGeometry, trunkGeometry, ...suburbs.panels];
 // Dati degli elementi di densità urbana ricostruiti insieme alla città.
 const lampPools = [], parkedCars = [];
 // Chiazze di luce colorata delle insegne neon sui marciapiedi: [x, z, colore].
@@ -1169,6 +1156,13 @@ const plazaStart={x:9172,y:6834};
 let plazaRoads=null;
 let rebuildFrame = 0;
 const sharedBox = new THREE.BoxGeometry(1, 1, 1);
+// Porte, finestre e persiane: il disegno sta solo davanti e dietro; fianchi, cielo e soglia prendono il colore del telaio.
+const facadeBox = (() => {
+  const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv, n = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) if (Math.abs(n.getZ(i)) < .5) uv.setXY(i, .012, .5);
+  return g;
+})();
+const framed = m => m === doorMat || m === winGlass || m === winDim || m === winOff;
 let cityBoxes=null;
 // Cornice di finestra: un anello largo 1×1, da scalare come i box. Il vetro resta incassato.
 const casing=(()=>{
@@ -1178,7 +1172,7 @@ const casing=(()=>{
 })();
 function box(parent, material, x, y, z, w, h, d) {
   if(cityBoxes&&parent===city){
-    const part={geometry:sharedBox,material,position:new THREE.Vector3(x,y,z),scale:new THREE.Vector3(w,h,d),
+    const part={geometry:framed(material)?facadeBox:sharedBox,material,position:new THREE.Vector3(x,y,z),scale:new THREE.Vector3(w,h,d),
       rotation:new THREE.Euler(),castShadow:true,userData:{}};
     cityBoxes.push(part);
     return part;
@@ -1404,6 +1398,10 @@ function addRoof(b, pts, h, material) {
   return rise;
 }
 // Da che parte guarda una vetrina: il lato in cui non c'è la casa (vale anche per edifici curvi).
+// Pezzi in Blender da montare vicino a chi gioca (js/infissi3d.js): k tipo, yaw verso l'esterno, c tinta.
+const fit=(k,x,y,z,yaw,c="#ffffff",sx=1,sy=1)=>fittings.push({k,x,y,z,yaw,c,sx,sy,level:undefined});
+const SHUTTER_HEX=["#3f6a4d","#6e4a32","#56707f","#7a2f2a","#2f4a3a","#8a7a52"],DOOR_HEX=["#5a3a26","#3c291d","#2c4638","#66291f","#434a52","#74502f"],
+  FRAME_HEX=["#3a4046","#e4e2dc","#6b5140"],SHOP_HEX=["#26382e","#4c1f1d","#223244","#5c3e27","#3b3d40","#6a5a3a"],AWNING_HEX=["#8c2f2c","#2f5c42","#2e4d70","#b9772c"],BLOOM_HEX=["#d8323f","#e8659c","#f4efe6","#e0522e"];
 const outward=(x,z,yaw,flat)=>M.pointInPoly(x+Math.sin(yaw)*2,z+Math.cos(yaw)*2,flat)?-1:1;
 // Portico: colonne, architrave ad archi e vetrine sulla parete arretrata.
 const arcades=new Map();
@@ -1431,7 +1429,7 @@ function addPortico(pts, inner, wallMat,id,b=null,seed=0,shops=false) {
       for(let k=0;k<slots;k++){
         const t=(k+.5)/slots,sx=p[0]+ix*t,sz=p[1]+iz*t,sw=Math.min(8.4,il/slots*.68);
         const shop=box(city,winGlass,sx,4.2,sz,sw,6.4,.8);shop.rotation.y=syaw;shop.castShadow=false;
-        if(shops&&b)stores.push({x:sx,z:sz,yaw:syaw,sw,seed:seed*7+i*31+k*13,h:0,side:outward(sx,sz,syaw,inner.flat())});
+        if(shops&&b)stores.push({x:sx,z:sz,yaw:syaw,sw,seed:seed*7+i*31+k*13,h:0,side:outward(sx,sz,syaw,inner.flat()),portico:true});
       }
     }
   });
@@ -1520,7 +1518,7 @@ function parkingSlots(r,ri,i,covered,cx,cz){
   return out;
 }
 // ---------- arredo urbano alle posizioni reali ----------
-const benches=[],terraces=[],stores=[],lights=[]; // lights: teste dei semafori in scena
+const benches=[],terraces=[],stores=[],fittings=[],lights=[]; // lights: teste dei semafori in scena
 function clearTrees(x,z){
   return ((x-11243)/205)**2+((z-6065)/297)**2<1||Math.hypot(x-11219,z-5377)<53;
 }
@@ -1538,9 +1536,16 @@ function attachProp(o,u,lx,ly,lz,sx,sy,sz,turn=0){
 const benchMat = mat("#8a5f3c", { roughness: 0.8 }), binMat = mat("#38604a", { roughness: 0.7 }),
   waterMat = mat("#6fb6cf", { roughness: 0.15, metalness: 0.3 }), bronzeMat = mat("#5d6b58", { metalness: 0.6, roughness: 0.5 }),
   busMat = mat("#e8862f", { roughness: 0.6 });
+// Albero intero: tronco e chioma di una specie di ALBERI; k scala, sy altezza relativa, unit se si può abbattere.
+function addTree(kind,x,z,k,leaf,turn,unit=null,sy=1){
+  for(const [part,material] of [["_tronco_b",trunkMat],["_chioma_b",leaf]]){
+    const o={geometry:ALBERI[kind+part],material,position:new THREE.Vector3(x,0,z),scale:new THREE.Vector3(k,k*sy,k),rotation:new THREE.Euler(0,turn,0),castShadow:true,userData:{}};
+    cityBoxes.push(unit?attachProp(o,unit,0,0,0,k,k*sy,k,turn-(unit.yaw||0)):o);
+  }
+}
 const signalMats = ["#4a1512", "#4a3510", "#123a20"].map(c => mat(c, { roughness: .35 })); // lampade spente: quella accesa è in signalGlow
 const signalHead = mat("#1b2023", { roughness: .6 });
-const signalGlow = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, 1.5, 1.5), new THREE.MeshBasicMaterial({ toneMapped: false }), 160);
+const signalGlow = new THREE.InstancedMesh(new THREE.CylinderGeometry(.76, .76, .3, 16).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false }), 160);
 signalGlow.name = "Semafori accesi"; signalGlow.frustumCulled = false; signalGlow.count = 0; scene.add(signalGlow);
 const LAMP = { r: [0, new THREE.Color(2.6, .28, .2)], y: [1, new THREE.Color(2.6, 1.5, .2)], g: [2, new THREE.Color(.3, 2.3, .8)] };
 let glowT = 0; const glowM = new THREE.Matrix4(), glowQ = new THREE.Quaternion(), glowUp = new THREE.Vector3(0, 1, 0);
@@ -1604,42 +1609,36 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
       const type={lamp:"lampione",bench:"panchina",bin:"cestino",bollard:"dissuasore",bikes:"rastrelliera",bus:"pensilina",signal:"semaforo",tap:"fontanella",
         memorial:"monumento",monument:"monumento",fountain:"monumento"}[kind];
       const movable=!!type&&crash.unit(type,p.x,p.z,p.yaw,{...(kind==="lamp"?{lamp:lampPools.length}:{}),...(kind==="monument"?{hx:5.5,hz:5.5}:kind==="fountain"?{hx:8.5,hz:8.5}:{})});
-      // part: coordinate locali (lungo la strada, altezza, di traverso).
+      const kit = (name, material = arredoMat, shadow = true) => {
+        const o = { geometry: ARREDO[name], material, position: new THREE.Vector3(p.x, 0, p.z), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Euler(0, p.yaw, 0), castShadow: shadow, userData: {} };
+        cityBoxes.push(movable ? attachProp(o, movable, 0, 0, 0, 1, 1, 1) : o);
+      };
+      // part: coordinate locali (lungo la strada, altezza, di traverso); kit: modello intero di ARREDO.
       build((material, lx, y, lz, w, h, d, shadow = true) => {
         const m = box(city, material, p.x + lx * cos + lz * sin, y, p.z - lx * sin + lz * cos, w, h, d);
         if(movable)attachProp(m,movable,lx,y,lz,w,h,d);
         m.rotation.y = p.yaw; if (!shadow) m.castShadow = false;
-      }, p, movable);
+      }, p, movable, kit);
     }
   };
   const solid = (geometry, material, px, y, pz) => {
     const m = new THREE.Mesh(geometry, material); m.position.set(px, y, pz); m.castShadow = true; city.add(m);
   };
-  place("bus", (part,p) => {
+  place("bus", (part,p,unit,kit) => {
     window.GttMobility.shelter(p.road,p.s,p.side,p.offset);
-    part(metalMat, -6, 8, 2, 0.5, 16, 0.5); part(busMat, -6, 15, 2, 3.4, 3.4, 0.6, false);
-    part(metalMat, -3.6, 5.5, -2, 0.5, 11, 0.5); part(metalMat, 5.6, 5.5, -2, 0.5, 11, 0.5);
-    part(extreme?shelterGlass:glass, 1, 6, -2.4, 9, 8, 0.3, false); part(busMat, 1, 11.2, -0.6, 11, 0.6, 5);
-    part(busStopSign,-6,15,2,3.27,3.27,.64,false);
-    part(metalMat,1,6,-2.36,9.3,.16,.41,false);
-    for(const x of [-1.6,3.6])part(metalMat,x,1.31,-1.4,.41,2.52,1.3,false);
-    part(benchMat, 1, 2.6, -1.4, 7, 0.5, 1.6, false);
+    kit("pensilina");
+    part(shelterGlass, 1, 6, -2.4, 9.6, 8.6, 0.12, false);
+    part(busStopSign,-6,15,2,3.27,3.27,.84,false);
   });
-  place("lamp", (part, p) => {
-    part(metalMat, 0, 11, 0, 0.6, 22, 0.6); part(metalMat, 0, 22.3, 0, 2.6, 0.5, 2.6);
-    part(lampMat, 0, 21.6, 0, 1.8, 0.8, 1.8, false);
+  place("lamp", (part, p, unit, kit) => {
+    const old = M.pointInZTL(p.x, p.z) ? "storico" : "moderno";
+    kit("lampione_" + old); kit("vetro_" + old, lampMat, false);
     lampPools.push(p.x, p.z);
   });
   findSlots(nearRoads, covered, cx, cz);
-  place("bench", (part,p) => {
-    benches.push({...p,y:2.55,yaw:p.yaw-Math.PI/2});
-    part(benchMat, 0, 2.3, 0, 7, 0.5, 2.2); part(benchMat, 0, 4, -1, 7, 1.8, 0.4);
-    for (const s of [-2.8, 2.8]) part(metalMat, s, 1.1, 0, 0.5, 2.2, 2, false);
-  });
-  place("bin", part => { part(binMat, 0, 2, 0, 1.8, 3.6, 1.8); part(metalMat, 0, 4, 0, 2.1, 0.4, 2.1, false); });
-  place("tap", part => { part(stoneMat, 0, 2, 0, 1.6, 4, 1.6); part(metalMat, 0, 3.6, 1.1, 0.4, 0.4, 0.9, false); part(waterMat, 0, 0.5, 2, 2.6, 0.6, 2.2, false); });
-  place("bollard", part => part(metalMat, 0, 1.8, 0, 0.9, 3.6, 0.9, false));
-  place("bikes", part => { for (let i = -2; i <= 2; i++) { part(metalMat, i * 2.2, 2.4, 0, 0.35, 0.35, 3, false); part(metalMat, i * 2.2, 1.2, 1.4, 0.35, 2.4, 0.35, false); part(metalMat, i * 2.2, 1.2, -1.4, 0.35, 2.4, 0.35, false); } });
+  place("bench", (part,p,unit,kit) => { benches.push({...p,y:2.55,yaw:p.yaw-Math.PI/2}); kit("panchina"); });
+  for (const [kind, name] of [["bin", "cestino"], ["bollard", "dissuasore"], ["bikes", "rastrelliera"]]) place(kind, (part, p, unit, kit) => kit(name));
+  place("tap", (part, p, unit, kit) => { kit("fontanella"); part(waterMat, 0, 0.62, 2, 2, 0.1, 2, false); });
   // Un palo per ogni strada che entra nell'incrocio, a destra della linea di arresto e rivolto a chi arriva (js/semafori.js).
   const posts = [];
   for (const way of window.Semafori.list) {
@@ -1652,41 +1651,35 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
       posts.push({ x, z, yaw, way }); break;
     }
   }
-  place("signal", (part, p, unit) => {
-    part(metalMat, 0, 9, 0, 0.7, 18, 0.7); part(signalHead, 0, 19.5, 0, 2, 6.4, 2.3);
-    signalMats.forEach((m, i) => part(m, -1.05, 21.4 - i * 1.9, 0, 0.2, 1.4, 1.4, false));
+  place("signal", (part, p, unit, kit) => {
+    kit("semaforo");
+    signalMats.forEach((m, i) => part(m, -1.05, 21.4 - i * 1.9, 0, 0.1, 1.3, 1.3, false));
     p.way.unit = unit; lights.push({ x: p.x, z: p.z, yaw: p.yaw, way: p.way, unit });
   }, posts);
-  place("fountain", (part, p) => {
-    solid(new THREE.CylinderGeometry(9, 9.6, 2.4, 20), stoneMat, p.x, 1.2, p.z);
-    solid(new THREE.CylinderGeometry(8, 8, 0.4, 20), waterMat, p.x, 2.55, p.z);
-    solid(new THREE.CylinderGeometry(1, 1.5, 7, 10), stoneMat, p.x, 5.5, p.z);
-    solid(new THREE.CylinderGeometry(3.4, 1.4, 1.2, 14), stoneMat, p.x, 9.2, p.z);
-    solid(new THREE.CylinderGeometry(0.3, 0.9, 3, 8), waterMat, p.x, 11, p.z);
+  place("fountain", (part, p, unit, kit) => {
+    kit("fontana");
+    solid(new THREE.CylinderGeometry(8.2, 8.2, 0.3, 24), waterMat, p.x, 2.2, p.z);
+    solid(new THREE.CylinderGeometry(3.2, 3.2, 0.12, 16), waterMat, p.x, 9.75, p.z);
+    solid(new THREE.CylinderGeometry(0.2, 0.7, 2.4, 8), waterMat, p.x, 12.4, p.z);
   });
-  place("memorial", part => { part(stoneMat, 0, 0.8, 0, 6, 1.6, 4); part(stoneMat, 0, 5, 0, 3.6, 7, 1.4); part(bronzeMat, 0, 5.8, 0.8, 2.4, 3.2, 0.2, false); });
-  place("monument", (part, p) => {
-    part(stoneMat, 0, 1.2, 0, 11, 2.4, 11); part(stoneMat, 0, 4.4, 0, 6.5, 4, 6.5);
-    solid(new THREE.CylinderGeometry(0.9, 2, 18, 4), stoneMat, p.x, 15.4, p.z);
-    solid(new THREE.SphereGeometry(1.6, 10, 8), bronzeMat, p.x, 25.6, p.z);
-  });
+  place("memorial", (part, p, unit, kit) => kit("stele"));
+  place("monument", (part, p, unit, kit) => kit("obelisco"));
 }
 let cityDetails = null;
 function updateCityDetails() {
   const lite=!MOBILE&&(quality==="high"||quality==="medium"); // Media e Alta: solo chiome e tronchi di Ultra
-  if(quality!=="ultra"&&!lite){cityDetails?.restore();return;}
   cityDetails ??= createCityDetails({scene,city,leaves:LEAVES,cypress:cypressMat,trunk:trunkMat,
     sway:swayU,blob:blobTex,personScale:PERSON_K,grassMat,lawn:styleCache.get("lawn")});
-  cityDetails.bind(lite);
+  cityDetails.bind(quality==="ultra"?false:lite||"none");
 }
 // ---- Case di periferia: intonaci colorati, coppi, persiane o tapparelle, balconi, garage ----
 const suburbWalls=["#f1ead9","#e9d2a2","#e8b98c","#d99a7c","#f0e2bd","#dfe3dc","#cfdccf","#f3efe6","#e3c1b4","#c9d5dd","#ecd9b4","#d8cbb8"].map(c=>mat(c,{map:plasterBlotch,bumpMap:plasterBump,bumpScale:.18,roughness:.92}));
 suburbWalls.forEach((m,i)=>facades.facade(m,i%4===3?"rovinato":"curato",[.22,9.2,3.3]));
 const suburbBase=["#b9ac98","#9c9488","#c7bba8"].map(c=>mat(c,{roughness:.95}));
-const blindMat=mat("#d8d4c8",{roughness:.7}),garageMats=["#7d5a3c","#8d9499","#3f5a49","#e2ded4"].map(c=>mat(c,{map:proceduralTexture(64,(ctx,s)=>{
-  ctx.fillStyle="#fff";ctx.fillRect(0,0,s,s);ctx.fillStyle="#9a9a9a";for(let y=0;y<s;y+=11)ctx.fillRect(0,y,s,2);
-},1,1),roughness:.65}));
+const blindMat=mat("#d8d4c8",{roughness:.7});
 const suburbDoor=["#6b4327","#3e2f24","#7a3a2a","#2f4a42"].map(c=>mat(c,{roughness:.6}));
+// Modello intero (geometria già tinta) come istanza della città.
+const model=(geometry,x,y,z,yaw,sx=1,sy=1,sz=1,shadow=true)=>{cityBoxes.push({geometry,material:arredoMat,position:new THREE.Vector3(x,y,z),scale:new THREE.Vector3(sx,sy,sz),rotation:new THREE.Euler(0,yaw,0),castShadow:shadow&&!MOBILE,userData:{}});};
 function suburbHouse(b,seed,area){
   if(M.pointInZTL(b.cx,b.cy))return false;
   const small=SMALL.has(b.kind)||area<330,h0=suburbs.home(b);
@@ -1704,11 +1697,13 @@ function suburbHouse(b,seed,area){
     // Rimesse e box: una sola porta, sul lato più lungo.
     let bi=0,bl=0;for(let i=0;i<b.flat.length;i+=2){const j=(i+2)%b.flat.length,l=Math.hypot(b.flat[j]-b.flat[i],b.flat[j+1]-b.flat[i+1]);if(l>bl){bl=l;bi=i;}}
     const j=(bi+2)%b.flat.length,mx=(b.flat[bi]+b.flat[j])/2,mz=(b.flat[bi+1]+b.flat[j+1])/2,yaw=-Math.atan2(b.flat[j+1]-b.flat[bi+1],b.flat[j]-b.flat[bi]);
-    place(garageMats[seed%4],mx,3,mz,Math.min(8,bl*.6),6,.7,yaw);
+    model(suburbs.tone("garage",seed),mx,0,mz,yaw+(outward(mx,mz,yaw,b.flat)<0?Math.PI:0),Math.min(1,bl*.6/7.6),Math.min(1,(h-1)/7.8),1,false);
     return true;
   }
   const q=h0.seed,shutterM=shutterMats[q%shutterMats.length],rolling=(q>>>6)%3===0,base=suburbBase[q%3],door=suburbDoor[(q>>>8)%4];
-  if(!MOBILE||q%2)place(stoneMat,b.cx+h0.tx*h0.ht*.3,h+4.5,b.cy+h0.tz*h0.ht*.3,2.2,5,2.2,0,true);
+  const turn=-Math.atan2(h0.tz,h0.tx);
+  model(suburbs.tone("comignolo",q),b.cx+h0.tx*h0.ht*.3,h+3.2,b.cy+h0.tz*h0.ht*.3,turn);
+  if(q%3===1)model(suburbs.tone("antenna",0),b.cx-h0.tx*h0.ht*.35,h+3,b.cy-h0.tz*h0.ht*.35,turn+(q%5),1,1,1,false);
   for(let i=0;i<b.flat.length;i+=2){
     const j=(i+2)%b.flat.length,ax=b.flat[i],az=b.flat[i+1],bx=b.flat[j],bz=b.flat[j+1],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
     if(len<5)continue;
@@ -1725,10 +1720,10 @@ function suburbHouse(b,seed,area){
       const s0=Math.max(3.4,Math.min(len-3.4,((h0.cx-ax)*ux+(h0.cz-az)*uz))),[px,pz]=at(s0);
       busy.push([s0,3.2]);
       place(trimMat,px,3.6,pz,4.3,7.2,.9,yaw);place(door,px+nx*.2,3.3,pz+nz*.2,3,6.4,.9,yaw);
-      place(trimMat,px+nx*1.7,7.7,pz+nz*1.7,5,.35,3.4,yaw,true);place(stoneMat,px+nx*1.4,.35,pz+nz*1.4,4.6,.7,2.6,yaw);
+      fit("porta_casa",px,0,pz,Math.atan2(nx,nz),DOOR_HEX[(q>>>8)%DOOR_HEX.length]);place(stoneMat,px+nx*1.4,.35,pz+nz*1.4,4.6,.7,2.6,yaw);
       if(h0.garage!==null&&len>17){
         const [gx,gz]=suburbs.at(h0,h0.garage,h0.hn),s1=Math.max(4.6,Math.min(len-4.6,(gx-ax)*ux+(gz-az)*uz));
-        if(Math.abs(s1-s0)>7){const [vx,vz]=at(s1);busy.push([s1,5.4]);place(trimMat,vx,3.6,vz,8.6,7.2,.8,yaw);place(garageMats[(q>>>10)%4],vx+nx*.15,3.3,vz+nz*.15,7.6,6.6,.9,yaw);}
+        if(Math.abs(s1-s0)>7){const [vx,vz]=at(s1);busy.push([s1,5.4]);model(suburbs.tone("garage",q>>>10),vx,0,vz,Math.atan2(nx,nz));}
       }
     }
     const count=Math.floor((len-3)/9.5);
@@ -1738,11 +1733,13 @@ function suburbHouse(b,seed,area){
         if(!floor&&busy.some(([c,w])=>Math.abs(c-s)<w+2.2))continue;
         const balcony=floor>0&&front&&count>2&&k===Math.floor(count/2),wt=balcony?6.2:4.2,wy=balcony?y-1:y;
         place(lightWindow(wx,wz,y),wx,wy,wz,3.1,wt,.7,yaw);
+        const face=Math.atan2(nx,nz);fit("finestra",wx,wy,wz,face,"#ffffff",.97,wt/4);
+        if(!rolling)for(const e of [-1,1])fit("persiana",wx+ux*e*2.6,wy,wz+uz*e*2.6,face,SHUTTER_HEX[q%SHUTTER_HEX.length],1.08,wt/4.2);
         if(rolling){place(blindMat,wx+nx*.12,wy+wt/2+.35,wz+nz*.12,3.7,.8,.8,yaw);if((q>>>(k+floor))%3===0)place(blindMat,wx+nx*.1,wy+wt*.25,wz+nz*.1,3.1,wt*.5,.72,yaw);}
         else for(const e of [-1,1])place(shutterM,wx+ux*e*2.35+nx*.3,wy,wz+uz*e*2.35+nz*.3,1.45,wt,.3,yaw);
         if(balcony){
           place(trimMat,wx+nx*2,y-4.3,wz+nz*2,9.5,.5,4.2,yaw,true);
-          const rail=(cx,cz,w,turn)=>{const o={geometry:suburbs.panels[1],material:metalMat,position:new THREE.Vector3(cx,y-5.9,cz),scale:new THREE.Vector3(w/6,1,1),rotation:new THREE.Euler(0,yaw+turn,0),castShadow:false,userData:{}};cityBoxes.push(o);};
+          const rail=(cx,cz,w,turn)=>model(suburbs.tone("ringhiera",0),cx,y-5.9,cz,yaw+turn,w/6,1,1,false);
           rail(wx+nx*3.9,wz+nz*3.9,9.4,0);for(const e of [-1,1])rail(wx+ux*e*4.6+nx*2,wz+uz*e*4.6+nz*2,3.8,Math.PI/2);
         }else place(trimMat,wx+nx*.2,wy-wt/2-.2,wz+nz*.2,3.9,.35,1.1,yaw);
       }
@@ -1750,6 +1747,7 @@ function suburbHouse(b,seed,area){
   }
   return true;
 }
+const ZONE = 520; // lato delle zone in cui si dividono i gruppi pesanti
 function* citySteps(x, z) {
   const shared=new Set(SHARED_GEOMETRIES());
   props.length=0;
@@ -1757,9 +1755,9 @@ function* citySteps(x, z) {
   arcades.clear();
   arcades.set(...liberta.arcade);arcades.set(loggiato.id,loggiato.arcade);
   for(const [id,a] of edifici.porticoes)arcades.set(id,a);
-  benches.length=stores.length=lights.length=0;
+  benches.length=stores.length=fittings.length=lights.length=0;
   lampPools.length = 0; parkedCars.length = 0; neonPools.length = 0; noReflectMeshes.length = 0; roadDetails.length = 0; 
-  for(const s of edifici.shops)if(Math.abs(s.x-x)<localRadius&&Math.abs(s.z-z)<localRadius){const a=arcades.get(s.b);stores.push({...s,side:outward(s.x,s.z,s.yaw,a?a.wall:M.buildings.find(b=>b.i===s.b).flat)});}
+  for(const s of edifici.shops)if(Math.abs(s.x-x)<localRadius&&Math.abs(s.z-z)<localRadius){const a=arcades.get(s.b);stores.push({...s,side:outward(s.x,s.z,s.yaw,a?a.wall:M.buildings.find(b=>b.i===s.b).flat),portico:true});}
   occluders.length=0;
   occluders.push(...liberta.group.children,...landmarks.group.children,...extras.group.children,...loggiato.group.children,...levels.occluders,...edifici.occluders);
   for(const [,flat] of M.parks) {
@@ -1877,10 +1875,8 @@ function* citySteps(x, z) {
           // Dove OpenStreetMap conosce i lampioni veri, non se ne inventano altri.
           if(realLamps.some(l=>Math.abs(l[0]-px)<110 && Math.abs(l[1]-pz)<110)) continue;
           const post=crash.unit("lampione",px,pz,yaw,{lamp:lampPools.length});
-          attachProp(box(city,metalMat,px,12,pz,0.7,24,0.7),post,0,12,0,.7,24,.7);
-          const arm=attachProp(box(city,metalMat,px-nx*2,24,pz-nz*2,0.6,0.6,5),post,0,24,-2,.6,.6,5);
-          arm.rotation.y=yaw;
-          attachProp(box(city,lampMat,px-nx*4,23.5,pz-nz*4,2,0.6,2),post,0,23.5,-4,2,.6,2);
+          for(const [name,material] of [["lampione_viale",arredoMat],["vetro_viale",lampMat]])
+            cityBoxes.push(attachProp({geometry:ARREDO[name],material,position:new THREE.Vector3(px,0,pz),scale:new THREE.Vector3(1,1,1),rotation:new THREE.Euler(0,yaw,0),castShadow:material===arredoMat,userData:{}},post,0,0,0,1,1,1));
           lampPools.push(px-nx*4, pz-nz*4);
         }
         if(i===1 && r.w>=22) {
@@ -1898,9 +1894,9 @@ function* citySteps(x, z) {
             const fx=a.x+dx*along/len+nx*(r.w/2+4.4)*side, fz=a.y+dz*along/len+nz*(r.w/2+4.4)*side;
             if(covered(fx,fz,null,3)||inBay(fx,fz,2.4)) continue;
             const pot=crash.unit("fioriera",fx,fz,0);
-            attachProp(box(city,stoneMat,fx,1.4,fz,4.4,2.8,4.4),pot,0,1.4,0,4.4,2.8,4.4);
-            const bush=attachProp(new THREE.Mesh(crownGeometry,side>0?leafMat2:leafMat),pot,0,6.6,0,.62,.44,.62);
-            bush.position.set(fx,6.6,fz);bush.scale.set(0.62,0.44,0.62);bush.castShadow=true;city.add(bush);
+            cityBoxes.push(attachProp({geometry:ARREDO.vaso,material:arredoMat,position:new THREE.Vector3(fx,0,fz),scale:new THREE.Vector3(1,1,1),rotation:new THREE.Euler(),castShadow:true,userData:{}},pot,0,0,0,1,1,1));
+            const bush=attachProp(new THREE.Mesh(ALBERI.cespuglio_b,side>0?leafMat2:leafMat),pot,0,5.6,0,.42,.46,.42);
+            bush.position.set(fx,5.6,fz);bush.scale.set(.42,.46,.42);bush.castShadow=true;city.add(bush);
           }
         }
         // Auto parcheggiate lungo i bordi delle strade larghe (deterministiche).
@@ -1939,6 +1935,7 @@ function* citySteps(x, z) {
     for(const o of [...city.children.slice(sloped.meshes),...cityBoxes.slice(sloped.boxes)]){
       if(shared.has(o.geometry))o.level=sloped.H;else levelMesh(o,sloped.H);
     }
+    for(let i=sloped.fits;i<fittings.length;i++)fittings[i].level=sloped.H;
     sloped=null;
   };
   for (const b of M.buildings) {
@@ -1947,7 +1944,7 @@ function* citySteps(x, z) {
     if (Math.abs(b.cx-x)>localRadius || Math.abs(b.cy-z)>localRadius) continue;
     if (++slice % 4 === 0) yield;
     const level=buildingLevel(b);
-    if(level!==null)sloped={H:level,meshes:city.children.length,boxes:cityBoxes.length};
+    if(level!==null)sloped={H:level,meshes:city.children.length,boxes:cityBoxes.length,fits:fittings.length};
     const seed = Math.abs(b.seed|0);
     const area = polyArea(b.flat);
     if(suburbHouse(b,seed,area))continue;
@@ -1995,11 +1992,8 @@ function* citySteps(x, z) {
       const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
       const yaw=-Math.atan2(dz,dx);
       const busy=[]; // tratti del piano terra già occupati da portone e vetrine
+      const outYaw=yaw+(outward((ax+bx)/2,(az+bz)/2,yaw,b.flat)<0?Math.PI:0);
       // Zoccolatura in pietra alla base di ogni facciata.
-      if(quality==="ultra"&&!sloped&&!inner&&!modern&&len>13&&len<=22&&M.pointInZTL(b.cx,b.cy)){
-        const x=(ax+bx)/2,z=(az+bz)/2;
-        stores.push({x,z,yaw,sw:4.2,seed,h,alley:true,side:Math.sign((x-b.cx)*Math.sin(yaw)+(z-b.cy)*Math.cos(yaw))||1});
-      }
       if(len>9 && !inner) {
         const high=!modern&&!shed&&seed%3===1; // zoccolo alto in pietra, a bugnato
         const plinth=box(city,stoneMat,(ax+bx)/2,high?4.4:1.8,(az+bz)/2,Math.max(2,len-0.8),high?8.8:3.6,1.5);
@@ -2015,7 +2009,10 @@ function* citySteps(x, z) {
         const band=box(city,trimMat,(ax+bx)/2,16,(az+bz)/2,len,1.2,1.6);
         band.rotation.y=yaw; band.castShadow=false;
       } else if(len>13) {
-        const door=box(city,doorMat,(ax+bx)/2,4,(az+bz)/2,4.2,8,1.9);busy.push([len/2,4.6]); // davanti allo zoccolo, senza finestre dietro
+        const arched=!modern&&seed%2===1,door=box(city,doorMat,(ax+bx)/2,arched?3.6:4,(az+bz)/2,4.2,arched?7.2:8,1.7);
+        fit(modern?"ingresso":arched?"portone":"portone_dritto",(ax+bx)/2,0,(az+bz)/2,outYaw,modern?FRAME_HEX[seed%3]:DOOR_HEX[(seed>>1)%DOOR_HEX.length]);
+        if(!modern&&len>18)fit("lanterna",(ax+bx)/2-dx/len*4,0,(az+bz)/2-dz/len*4,outYaw);
+        busy.push([len/2,4.6]); // davanti allo zoccolo, senza finestre dietro
         door.rotation.y=yaw;
         const cornice=box(city,trimMat,(ax+bx)/2,h-1,(az+bz)/2,len,1.2,1.9);
         cornice.rotation.y=yaw;
@@ -2043,11 +2040,9 @@ function* citySteps(x, z) {
         if(!shopping && seed%3!==0 && len>22) {
           const sw=Math.min(8,len*0.28);
           const sx=ax+dx*0.22,sz=az+dz*0.22;
-          stores.push({x:sx,z:sz,yaw,sw,seed,h,side:Math.sign((sx-b.cx)*Math.sin(yaw)+(sz-b.cy)*Math.cos(yaw))||1});
+          stores.push({x:sx,z:sz,yaw,sw,seed,h,side:outward(sx,sz,yaw,b.flat)});
           const shop=box(city,winGlass,sx,4,sz,sw,6,1);busy.push([len*.22,sw/2+3]);
           shop.rotation.y=yaw;
-          const awning=box(city,roofMats[(seed+1)%roofMats.length],sx,8,sz,sw+2,0.8,5);
-          awning.rotation.y=yaw;
           const signIdx=seed%signMats.length;
           const sign=box(city,signMats[signIdx],sx,9.2,sz,sw*0.84,1.5,0.8);
           sign.rotation.y=yaw; sign.castShadow=false;
@@ -2059,8 +2054,8 @@ function* citySteps(x, z) {
         if(seed%3===1 && len>44 && (b.kind==='apartments'||b.kind==='residential'||b.kind==='commercial'||b.kind==='retail')) {
           const sw2=Math.min(7,len*0.2);
           const sx2=ax+dx*0.75,sz2=az+dz*0.75;
+          stores.push({x:sx2,z:sz2,yaw,sw:sw2,seed:seed*3+7,h:0,side:outward(sx2,sz2,yaw,b.flat)});
           const shop2=box(city,winGlass,sx2,4,sz2,sw2,5.5,1); shop2.rotation.y=yaw;
-          const awn2=box(city,roofMats[(seed+2)%roofMats.length],sx2,7.4,sz2,sw2+1.6,0.7,4.2); awn2.rotation.y=yaw;
           const signIdx2=(seed+1)%signMats.length;
           const sign2=box(city,signMats[signIdx2],sx2,8.6,sz2,sw2*0.82,1.4,0.8); sign2.rotation.y=yaw; sign2.castShadow=false;
           {
@@ -2077,25 +2072,33 @@ function* citySteps(x, z) {
       }
       const balconyKind=(b.kind==='apartments'||b.kind==='residential'||b.kind==='commercial'||b.kind==='retail');
       for(let s=5,ci=0;s<len-4;s+=winStep,ci++) for(let y=inner?23:(modern?8:7),ri=0;y<h-3;y+=rowStep,ri++) {
+        if(y<10&&len>9&&!inner&&!modern&&!shed&&seed%3===1)continue; // dietro lo zoccolo alto: spuntavano solo i davanzali
         if(ri===0&&busy.some(([at,half])=>Math.abs(s-at)<half))continue;
         const wx=ax+dx*s/len,wz=az+dz*s/len;
         const win=box(city,lightWindow(wx,wz,y),wx,y,wz,ww,wh,0.6);
         win.rotation.y=yaw; win.castShadow=false;
-        if(relief&&!modern&&!shed&&(vrW===2||vrW===5)){const f=box(city,vrW===2?trimMat:trimWarm,wx,y,wz,ww+1.3,wh+1.3,1.15);f.geometry=casing;f.rotation.y=yaw;f.castShadow=false;}
-        if(!modern){const sill=box(city,trimMat,wx,y-2.2,wz,4,0.6,1.6);
+        if(relief&&!modern&&!shed&&(vrW===2||vrW===5)){const f=box(city,vrW===2?trimMat:trimWarm,wx,y,wz,ww+1.3,wh+1.3,.9);f.geometry=casing;f.rotation.y=yaw;f.castShadow=false;}
+        if(!modern){const sill=box(city,trimMat,wx,y-2.2,wz,4,0.6,1.1);
         sill.rotation.y=yaw;sill.castShadow=false;}
+        const balcony=(b.kind==='apartments'||b.kind==='residential'||b.kind==='commercial'||b.kind==='retail')&&!modern&&!shed&&ri>0&&(ci+ri+seed)%3===0&&len>16;
+        if(modern)fit("finestra_moderna",wx,y,wz,outYaw,FRAME_HEX[seed%3]);
+        else if(shed)fit("finestra",wx,y,wz,outYaw,"#ffffff",.75,.75);
+        else fit(vrW===0||vrW===3?"finestra_ricca":"finestra",wx,y,wz,outYaw);
+        if(balcony)fit("balcone",wx,y,wz,outYaw);
+        if(!modern&&!shed&&(balcony?(ci+seed)%2===0:vrW===2&&(ci+ri)%2===0&&len>14))fit("fioriera",wx+(balcony?Math.sin(outYaw)*1.15:0),y-2.15,wz+(balcony?Math.cos(outYaw)*1.15:0),outYaw,BLOOM_HEX[(ci+ri+seed)%4]);
         // Varianti per edificio: architravi, cornici a contrasto, fioriere, condizionatori.
         const vr=(seed>>2)%6;
         if(!modern && !shed) {
-          if(vr===0||vr===3){ const lin=box(city,vr===0?trimMat:trimWarm,wx,y+2.5,wz,4.6,0.8,1.3); lin.rotation.y=yaw; lin.castShadow=false; }
-          if(vr===1||vr===4){ for(const sd of [-1,1]){ const fr=box(city,trimDark,wx+dx/len*sd*1.95,y,wz+dz/len*sd*1.95,0.5,4.6,1.1); fr.rotation.y=yaw; fr.castShadow=false; } }
-          if(vr===2 && (ci+ri)%2===0 && len>14){ const fb=box(city,plantGreen,wx,y-2.7,wz,3.6,0.9,1.3); fb.rotation.y=yaw; fb.castShadow=false; const fl=box(city,flowerMats[(ci+ri+seed)%flowerMats.length],wx,y-2.2,wz,3.2,0.5,1.4); fl.rotation.y=yaw; fl.castShadow=false; }
+          if(vr===0||vr===3){ const lin=box(city,vr===0?trimMat:trimWarm,wx,y+2.5,wz,4.4,0.8,1); lin.rotation.y=yaw; lin.castShadow=false; }
+          if(vr===1||vr===4){ for(const sd of [-1,1]){ const fr=box(city,trimDark,wx+dx/len*sd*1.95,y,wz+dz/len*sd*1.95,0.5,4.6,.9); fr.rotation.y=yaw; fr.castShadow=false; } }
+          if(vr===2 && (ci+ri)%2===0 && len>14){ const fb=box(city,plantGreen,wx,y-2.7,wz,3.2,0.6,1); fb.rotation.y=yaw; fb.castShadow=false; const fl=box(city,flowerMats[(ci+ri+seed)%flowerMats.length],wx,y-2.2,wz,3,0.4,1.1); fl.rotation.y=yaw; fl.castShadow=false; }
         } else if(modern) {
           if((seed%3===0) && (ci*3+ri)%5===1){ const ac=box(city,whiteApp,wx+dx/len*3.6,y-1.4,wz+dz/len*3.6,1.8,1.2,1.3); ac.rotation.y=yaw; ac.castShadow=false; }
           if(seed%2===0){ const mu=box(city,metalMat,wx,y+3.2,wz,ww+0.6,0.4,1.0); mu.rotation.y=yaw; mu.castShadow=false; }
         }
         if((sty||seed%4!==0) && len>12 && !modern && !shed) for(const side of [-1,1]) {
-          const shutter=box(city,sty?styleShutter(sty.shutter):shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.9);
+          const shutter=box(city,sty?styleShutter(sty.shutter):shutterMats[seed%shutterMats.length],wx+dx/len*side*2.35,y,wz+dz/len*side*2.35,1.3,4.2,0.5);
+          fit("persiana",wx+dx/len*side*2.55,y,wz+dz/len*side*2.55,outYaw,sty?sty.shutter:SHUTTER_HEX[seed%SHUTTER_HEX.length]);
           shutter.rotation.y=yaw; shutter.castShadow=false;
         }
         if(balconyKind && !modern && !shed && ri>0 && (ci+ri+seed)%3===0 && len>16) {
@@ -2138,12 +2141,11 @@ function* citySteps(x, z) {
     cityBoxes.push(o);
   },(px,pz,k,bush)=>{
     const h=Math.abs(Math.round(px*13+pz*7)),u=crash.unit(bush?"cespuglio":"alberello",px,pz,0,bush?{hx:4*k,hz:4*k}:{h:26*k});
-    const part=(geometry,material,y,sx,sy,shadow=true)=>cityBoxes.push(attachProp({geometry,material,position:new THREE.Vector3(px,y,pz),scale:new THREE.Vector3(sx,sy,sx),
-      rotation:new THREE.Euler(0,h%31/5,0),castShadow:shadow,userData:{}},u,0,y,0,sx,sy,sx,h%31/5));
-    if(bush){part(crownGeometry,LEAVES[h%LEAVES.length],k*6.5,k,k*.9,false);return;}
-    if(h%7===0){part(sharedBox,trunkMat,3*k,1.8*k,6*k);part(cypressGeometry,cypressMat,20*k,k*.9,k);return;}
-    part(sharedBox,trunkMat,7*k,2.6*k,14*k);part(crownGeometry,LEAVES[(h>>3)%LEAVES.length],18*k,1.05*k,.95*k);part(crownGeometry,LEAVES[(h>>5)%LEAVES.length],24*k,.68*k,.62*k);
-  },gardenMats,crash.unit);
+    const turn=h%31/5;
+    if(bush){cityBoxes.push(attachProp({geometry:ALBERI.cespuglio_b,material:LEAVES[h%LEAVES.length],position:new THREE.Vector3(px,k*6.5,pz),scale:new THREE.Vector3(k,k*.9,k),rotation:new THREE.Euler(0,turn,0),castShadow:false,userData:{}},u,0,k*6.5,0,k,k*.9,k,turn));return;}
+    if(h%7===0)addTree("cipresso",px,pz,k,cypressMat,turn,u);
+    else addTree("giovane",px,pz,k*1.3,LEAVES[(h>>3)%LEAVES.length],turn,u);
+  },{piece:arredoMat,hedge:HEDGES},crash.unit);
   yield;
   const lawnMat = styleCache.get("lawn") || (styleCache.set("lawn", mat("#5e8a47", { roughness: 1 })), styleCache.get("lawn"));
   for(const t of TRIESTE) {
@@ -2159,15 +2161,7 @@ function* citySteps(x, z) {
     if (++slice % 60 === 0) yield;
     const hash=Math.abs((tx*13+tz*7)|0), s=hash%5, leaf=LEAVES[(hash>>3)%LEAVES.length], k=tk||1.3, w=tk?0.78:1;
     if(k>.6&&!covered(tx,tz,null,1))crash.unit("albero",tx,tz,0,{hx:.75*k,hz:.75*k});
-    box(city,trunkMat,tx,9*k,tz,3.2*k*w,18*k,3.2*k*w);
-    const part=(geometry,material,ox,py,oz,sx,sy,sz)=>{
-      const m=new THREE.Mesh(geometry,material);
-      m.position.set(tx+ox*k*w,py*k,tz+oz*k*w); m.scale.set(sx*k*w,sy*k,sz*k*w); m.rotation.y=(hash%31)/5; m.castShadow=true; city.add(m);
-    };
-    part(crownGeometry,leaf,0,21,0,1.2,0.95,1.2);
-    part(crownGeometry,leafMat3,6,18,2.5,0.78,0.66,0.78);
-    part(crownGeometry,leaf,-5.5,19,-3,0.76,0.7,0.76);
-    part(crownGeometry,leafMat2,0.5,28,1.5,0.72,0.62,0.72);
+    addTree(hash&1?"platano":"platano2",tx,tz,k*w,leaf,(hash%31)/5,null,1/w);
   }
   for(const [tx,tz,kind] of M.trees) {
     if(clearTrees(tx,tz))continue;
@@ -2179,29 +2173,24 @@ function* citySteps(x, z) {
     // Gli alberi giovani a bordo strada si abbattono; gli altri fermano il taxi.
     const young=k<1&&!covered(tx,tz,null,1)?crash.unit("alberello",tx,tz,0,{h:18}):null;
     if(!young&&!covered(tx,tz,null,1))crash.unit("albero",tx,tz,0);
-    const stem=(w,h)=>{const t=box(city,trunkMat,tx,h/2,tz,w,h,w);if(young)attachProp(t,young,0,h/2,0,w,h,w);};
-    const plant=(geometry,material,ox,y,oz,sx,sy,sz)=>{
-      const m=new THREE.Mesh(geometry,material);
-      m.position.set(tx+ox*k,y*k,tz+oz*k); m.scale.set(sx*k,sy*k,sz*k); m.rotation.y=(hash%31)/5; m.castShadow=true; city.add(m);
-      if(young)attachProp(m,young,ox*k,y*k,oz*k,sx*k,sy*k,sz*k,(hash%31)/5);
-    };
-    if(type===1||type===2) { // cipresso
-      stem(1.8*k,6*k);
-      plant(cypressGeometry,cypressMat,0,20,0,1,1+s*0.06,1);
-    } else if(type<6) { // platano: chioma larga a più volumi
-      stem(3*k,14*k);
-      const leaf=LEAVES[(hash>>3)%LEAVES.length];
-      plant(crownGeometry,leaf,0,19,0,1.15,0.9,1.15);
-      plant(crownGeometry,leafMat3,5.5,16,2,0.72,0.62,0.72);
-      plant(crownGeometry,leaf,-5,17,-3,0.7,0.66,0.7);
-      plant(crownGeometry,leafMat2,0,25,1.5,0.68,0.6,0.68);
-    } else { // tiglio
-      stem(2.4*k,12*k);
-      plant(crownGeometry,LEAVES[(hash>>4)%LEAVES.length],0,17,0,0.9,1.15+s*0.04,0.9);
-      plant(crownGeometry,leafMat2,0.8,25,0.6,0.55,0.62,0.55);
-    }
+    const turn=(hash%31)/5,leaf=LEAVES[(hash>>3)%LEAVES.length],tall=1+s*.04;
+    if(type===1||type===2)addTree("cipresso",tx,tz,k,cypressMat,turn,young,tall);
+    else if(k<1)addTree("giovane",tx,tz,.82+s*.03,leaf,turn,young,tall);
+    else addTree(type<6?(hash>>5)&1?"platano":"platano2":"tiglio",tx,tz,.92+s*.03,leaf,turn,young,tall);
   }
   yield;
+  // Vetrine in legno e tende: una per ogni negozio della zona.
+  for(const a of stores){
+    const seed=Math.abs(a.seed),out=a.yaw+(a.side<0?Math.PI:0),first=fittings.length;
+    fit("vetrina",a.x,0,a.z,out,SHOP_HEX[seed%SHOP_HEX.length],a.sw/8);
+    if(a.h>19&&seed%3!==0){ // portafinestra sopra il negozio (js/extreme.js), con balcone e persiane
+      const at=u=>[a.x+Math.cos(out)*u,a.z-Math.sin(out)*u];
+      fit("balcone",a.x,15.1,a.z,out,"#ffffff",Math.max(1.1,a.sw/6.4));
+      for(const e of [-1,1]){fit("persiana",...[at(e*2.9)].map(([X,Z])=>[X,15.38,Z])[0],out,seed%2?"#2f4a3e":"#6e4338",1.1,1.45);const [X,Z]=at(e*1.9);fit("fioriera",X+Math.sin(out)*1.15,12.95,Z+Math.cos(out)*1.15,out,e>0?"#d8323f":"#e8659c",.95);}
+    }
+    if(!a.portico&&seed%11!==1)fit("tenda",a.x,0,a.z,out,AWNING_HEX[(seed>>1)%4],(a.sw+.6)/9);
+    for(let i=first;i<fittings.length;i++)fittings[i].shop=a; // si toglie tutto insieme se lì c'è un locale vero
+  }
   // Finestre e segnaletica condividono geometria/materiali: un draw call per gruppo.
   const batches=new Map(), rest=[];
   for(const mesh of [...city.children,...cityBoxes]) {
@@ -2214,7 +2203,16 @@ function* citySteps(x, z) {
   city.children.length=0;
   for(const mesh of rest) city.children.push(mesh);
   const transform=new THREE.Matrix4(),rotation=new THREE.Quaternion();
-  for(const meshes of batches.values()) {
+  // Gruppi pesanti divisi in zone: quelle fuori dall'inquadratura (e dalle ombre) si saltano per intero.
+  const heavy=[];
+  for(const meshes of batches.values()){
+    const g=meshes[0].geometry,tris=(g.index?g.index.count:g.attributes.position.count)/3*meshes.length;
+    if(tris<(MOBILE?14000:24000)||meshes[0].material===curbMat){heavy.push(meshes);continue;}
+    const cells=new Map();
+    for(const m of meshes){const k=Math.floor((m.position.x-x)/ZONE+.5)*64+Math.floor((m.position.z-z)/ZONE+.5);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(m);}
+    heavy.push(...cells.values());
+  }
+  for(const meshes of heavy) {
     const first=meshes[0], batch=new THREE.InstancedMesh(first.material===trunkMat&&first.geometry===sharedBox?trunkGeometry:first.geometry,first.material,meshes.length);
     batch.castShadow=first.castShadow; batch.receiveShadow=true;
     if (first.material === curbMat && !batch.castShadow) batch.userData.sides = meshes.map(mesh => mesh.userData.side);
@@ -2272,7 +2270,7 @@ function* citySteps(x, z) {
 // visibile (con i suoi elenchi di auto, lampioni, portici ecc.) e viene sostituita in un colpo solo alla fine.
 const CITY_SLICE_MS = 5;
 let cityJob = null;
-function cityLists() { return [lampPools, parkedCars, neonPools, noReflectMeshes, roadDetails, occluders, benches, stores, props, lights]; }
+function cityLists() { return [lampPools, parkedCars, neonPools, noReflectMeshes, roadDetails, occluders, benches, stores, fittings, props, lights]; }
 function cityMaps() { const m = window.GttMobility; return [arcades, m.stops, m.bays, m.walks]; }
 // Scambia il contenuto di elenchi e mappe fra quelli "vivi" e quelli del lavoro in corso.
 function swapCity(job) {
@@ -2734,7 +2732,6 @@ let beamPower=null; // intensità dei fari messa da parte mentre si è a piedi
 const taxiBeam=new THREE.SpotLight("#fff1cc",0,320,0.6,0.7,0);
 taxiBeam.position.set(6,5,0); taxi.add(taxiBeam); const taxiBeamTarget=new THREE.Object3D(); taxiBeamTarget.position.set(70,0,0); taxi.add(taxiBeamTarget); taxiBeam.target=taxiBeamTarget;
 // Chiazze di luce dei fari di tutte le auto in vista (decalcomanie additive sull'asfalto).
-const beamTex=proceduralTexture(64,(ctx,s)=>{const g=ctx.createRadialGradient(s*0.18,s/2,2,s*0.5,s/2,s*0.5);g.addColorStop(0,"rgba(255,244,205,0.9)");g.addColorStop(0.5,"rgba(255,226,160,0.32)");g.addColorStop(1,"rgba(255,220,150,0)");ctx.fillStyle=g;ctx.fillRect(0,0,s,s);});
 const beamGeo=new THREE.PlaneGeometry(1,1); beamGeo.rotateX(-Math.PI/2);
 const twinBeam=proceduralTexture(128,(ctx,s)=>{
   for(let i=0;i<s;i++){
@@ -2750,12 +2747,12 @@ const twinBeam=proceduralTexture(128,(ctx,s)=>{
     }
   }
 });
-const beamMesh=new THREE.InstancedMesh(beamGeo,new THREE.MeshBasicMaterial({map:beamTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.8,toneMapped:false}),90);
+const beamMesh=new THREE.InstancedMesh(beamGeo,new THREE.MeshBasicMaterial({map:twinBeam,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.8,toneMapped:false}),90);
 beamMesh.count=0; beamMesh.frustumCulled=false; beamMesh.renderOrder=4; beamMesh.visible=false; scene.add(beamMesh);
 const beamDummy=new THREE.Object3D(); let beamN=0;
 function addBeam(x,z,angle,lift){
   if(!beamMesh.visible||beamN>=90) return;
-  const reach=extreme?28:20;
+  const reach=28;
   beamDummy.position.set(x+Math.cos(angle)*reach,0.9+(lift||0),z+Math.sin(angle)*reach); beamDummy.rotation.set(0,-angle,0); beamDummy.scale.set(40,1,19);
   beamDummy.updateMatrix(); beamMesh.setMatrixAt(beamN++,beamDummy.matrix);
 }
@@ -3813,6 +3810,8 @@ function initPost() {
       composer.addPass(aoPass);
     }
     bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.88);
+    // Rete di sicurezza: un solo punto non valido nella scena, sfocato dall'alone, annerirebbe tutto lo schermo.
+    { const m = bloomPass.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0. );"); m.needsUpdate = true; }
     // Il bagliore è già sfocato: calcolarlo a metà risoluzione non si nota e costa un quarto.
     const fullBloomSize = bloomPass.setSize.bind(bloomPass);
     bloomPass.setSize = (w, h) => fullBloomSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -4309,8 +4308,7 @@ function applyLook() {
   poolMat.opacity = night ? (extreme?.34:.62) * (1 + 0.18 * r) : 0;
   lampPoolMesh.visible = night;
   beamMesh.visible = night || (ultra && r > .25);
-  beamMesh.material.map=extreme?twinBeam:beamTex;
-  beamMesh.material.opacity = ultra ? (night ? (extreme?.41:.68) : .36*r) : .8;
+  beamMesh.material.opacity = ultra ? (night ? .41 : .36*r) : .5;
   beamPower=null;
   taxiBeam.intensity = ultra ? (night ? 4.6 : r * 1.4) : night ? 2.6 : 0;
   if(ultra && ["snow","fog"].includes(weatherMode))taxiBeam.intensity=night?4:2.1;
@@ -5068,7 +5066,9 @@ renderer.setAnimationLoop(stamp=>{
   updateModels(dt);
   cyclists.after();
   free.held();
-  if((quality==="ultra"||!MOBILE&&quality!=="low")&&!inside)cityDetails?.frame(dt,pedPool,camera,rainAmt,night);
+  if(!inside)cityDetails?.frame(dt,pedPool,camera,rainAmt,night);
+  infissi??=createFittings({scene,level:levelInstance,mobile:MOBILE,shadows:!MOBILE&&quality!=="low",bars:bars3d.BARS});
+  {const w=G.onFoot?bars3d.foot:p;infissi.frame(fittings,w.x,w.y,inside,night);}
   detailsX??=createExtreme(scene,stores,M,bars3d,roadDetails);
   if(quality==="ultra")cityDetails?.season(season);
   detailsX.frame(dt,G,season,rainAmt,inside,night,pedPool,shot?.cockpit);

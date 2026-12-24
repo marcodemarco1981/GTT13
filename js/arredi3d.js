@@ -1,5 +1,6 @@
 // Arredo degli interni dei locali: bottiglie, bicchieri, tavoli con clienti seduti, finestre sulla via, lavagna, macchina del caffè.
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
+import { cluster } from "./pezzi3d.js?v=1";
 export function createDecor({THREE:T,mat,box,createPersonFigure}){
   const mobile=!!window.TAXI_TOUCH,V=(x,y)=>new T.Vector2(x,y);
   const paint=(g,c)=>{g=g.index?g.toNonIndexed():g;for(const k of Object.keys(g.attributes))if(!["position","normal"].includes(k))g.deleteAttribute(k);
@@ -120,23 +121,16 @@ export function createDecor({THREE:T,mat,box,createPersonFigure}){
     for(let i=0;i<10;i++){const cup=new T.Mesh(cupGeo,cupMat);cup.position.set(x-2.5+i%5*1.25,y+4.48,z-.9+(i/5|0)*1.2);g.add(cup);}
   }
   const cupGeo=lathe([[0,0],[.26,0],[.42,.55],[.38,.55],[.22,.07],[0,.07]]),cupMat=mat("#f7f4ea",{roughness:.25});
-  const chairGeo=(()=>{
-    const p=[new T.BoxGeometry(2.6,.32,2.6).translate(0,3.1,0),new T.BoxGeometry(.28,.7,2.4).translate(1.25,6.2,0),new T.BoxGeometry(.24,.5,2.4).translate(1.2,4.9,0)];
-    for(const x of [-1.1,1.15])for(const z of [-1.1,1.1])p.push(new T.BoxGeometry(.28,x>0?6.6:3.1,.28).translate(x,x>0?3.3:1.55,z));
-    return mergeGeometries(p.map(q=>q.toNonIndexed()));
-  })();
   // Tavolo con sedie, clienti e qualcosa da bere.
   function table(g,x,z,seed,out,{furniture=true,cloth=null}={}){
-    const top=6.35;
+    const top=6.36;
     if(furniture){
-      const wood=mat(cloth||["#7a5230","#8a6238","#5f3f26"][seed%3],{roughness:.55});
-      const m=new T.Mesh(new T.CylinderGeometry(3,3,.38,24),wood);m.position.set(x,top,z);m.castShadow=true;g.add(m);
-      box(g,mat("#2b2522"),x,3.2,z,.55,6.3,.55);const b=new T.Mesh(new T.CylinderGeometry(1.5,1.7,.3,16),mat("#2b2522"));b.position.set(x,.2,z);g.add(b);
+      const wood=["#7a5230","#8a6238","#5f3f26"][seed%3];
+      g.add(cluster([["tavolo_legno",cloth||wood,x,0,z],...[0,Math.PI,Math.PI/2].map(a=>["sedia_legno",wood,x+Math.cos(a)*4.1,0,z+Math.sin(a)*4.1,-a])]));
     }
     const seats=[[0,1],[Math.PI,1],[Math.PI/2,0]],people=[];
     seats.forEach(([a,must],i)=>{
       const cx=x+Math.cos(a)*4.1,cz=z+Math.sin(a)*4.1;
-      if(furniture){const c=new T.Mesh(chairGeo,chairMat);c.position.set(cx,0,cz);c.rotation.y=-a;c.castShadow=true;g.add(c);}
       if(!must)return;
       const fig=createPersonFigure({model:(seed*5+i*3+1)%14,canSit:true});
       fig.position.set(cx,.1,cz);fig.rotation.y=-a+Math.PI;fig.userData.sit=1;fig.userData.rider=true;g.add(fig);
@@ -147,13 +141,7 @@ export function createDecor({THREE:T,mat,box,createPersonFigure}){
       for(let i=0;i<4;i++){const s=new T.Mesh(new T.SphereGeometry(.24,8,6),mat(["#6b7a2c","#c9a25a","#a8382c"][i%3]));s.position.set(x+Math.cos(i*1.6)*.45,top+.45,z+Math.sin(i*1.6)*.45);g.add(s);}}
     out.push(...people);
   }
-  const chairMat=mat("#6a4427",{roughness:.65});
-  function plant(g,x,z){
-    const pot=new T.Mesh(new T.CylinderGeometry(1.7,1.25,3,14),mat("#a8573a",{roughness:.85}));pot.position.set(x,1.5,z);g.add(pot);
-    const leaf=mat("#3f7040",{roughness:.8,side:T.DoubleSide});
-    for(let i=0;i<13;i++){const m=new T.Mesh(leafGeo,leaf);m.position.set(x,2.9,z);m.rotation.set(0,i*2.4,.35+(i%4)*.24,"YXZ");m.scale.setScalar(.8+(i%3)*.22);g.add(m);}
-  }
-  const leafGeo=(()=>{const s=new T.Shape();s.moveTo(0,0);s.quadraticCurveTo(1,2.6,0,6);s.quadraticCurveTo(-1,2.6,0,0);const g=new T.ShapeGeometry(s,5),p=g.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i);p.setZ(i,-y*y*.035);}g.computeVertexNormals();return g;})();
+  const plant=(g,x,z)=>g.add(cluster([["olivo","#ffffff",x,0,z,x,1.9]]));
   function furnish(g,bar,seats){
     const seed=[...bar.id].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7),people=[],views=[];
     const free=!seats.length;

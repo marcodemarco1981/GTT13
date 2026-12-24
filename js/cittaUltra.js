@@ -1,4 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
+import { RICCHI, FOGLIE } from "./verde3d.js?v=2";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 // Le variazioni grafiche non consumano i numeri casuali delle missioni.
@@ -14,67 +15,12 @@ function texture(size, draw) {
   return map;
 }
 
-// Rametti ritagliati sul bordo della chioma, con foglie più chiare sulle punte.
-function foliage(c,rnd) {
-  for(let i=0;i<52;i++){
-    const a=i*2.4, r=55+rnd()*178;
-    c.save(); c.translate(256,256); c.rotate(a);
-    c.strokeStyle="#604c32"; c.lineWidth=3;
-    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(r*.45,22,r,0); c.stroke();
-    for(let j=0;j<46;j++){
-      const t=rnd(), x=t*r, y=Math.sin(t*Math.PI)*(rnd()-.4)*99;
-      const b=95+Math.floor(85*t+rnd()*72);
-      c.fillStyle=`rgb(${b},${b+6},${b*.82})`;
-      c.beginPath(); c.ellipse(x,y,6+rnd()*12,3+rnd()*6,rnd()*3,0,Math.PI*2); c.fill();
-    }
-    c.restore();
-  }
-}
-
-function canopy(needle) {
-  const rnd=random(71), planes=[], up=new T.Vector3(0,0,1);
-  for(let i=0;i<44;i++){
-    const y=1-2*(i+.5)/44, a=i*2.4, r=Math.sqrt(1-y*y);
-    const n=new T.Vector3(Math.cos(a)*r,y,Math.sin(a)*r);
-    const center=n.clone().multiplyScalar(5.1+rnd()*4.1);
-    const w=7+rnd()*4;
-    if(needle) center.set(n.x*(2.45-y*1.65),y*13,n.z*(2.45-y*1.65));
-    const g=new T.PlaneGeometry(needle?w*(.54-y*.28):w,needle?7:w);
-    g.rotateZ(rnd()*6.28);
-    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up,n));
-    g.translate(center.x,center.y,center.z);
-    const pos=g.attributes.position, col=[];
-    for(let j=0;j<4;j++){
-      const v=new T.Vector3().fromBufferAttribute(pos,j).normalize();
-      g.attributes.normal.setXYZ(j,v.x,v.y,v.z);
-      const light=.94+.54*v.y+rnd()*.4;
-      col.push(light,light,light);
-    }
-    g.setAttribute("color",new T.Float32BufferAttribute(col,3));
-    planes.push(g);
-  }
-  return mergeGeometries(planes);
-}
-
-function treeTrunk(){
-  // Le istanze originali hanno altezza unitaria; la scala verticale vale ~5 volte la larghezza.
-  const parts=[new T.CylinderGeometry(.165,.36,1.04,9)];
-  for(let i=0;i<6;i++){
-    const limb=new T.CylinderGeometry(.034,.151,2.77,6);
-    limb.translate(0,1.385,0); limb.rotateZ(.47+i%3*.15);
-    limb.scale(1,1/5,1); limb.rotateY(i*2.4);
-    limb.translate(0,-.045+i*.053,0); parts.push(limb);
-  }
-  return mergeGeometries(parts);
-}
-
 function vegetation(sway, leaves, cypress, trunk) {
-  const map=texture(512,foliage);
-  const broad=canopy(false), cone=canopy(true), swaps=new Map();
+  const map=FOGLIE,swaps=new Map(); // ciuffi di foglie disegnati in Blender
   const colors=[0x567947,0x6a854e,0x8c9c56,0x798c47,0x42664e,0x978751,0x41644d];
   [...leaves,cypress].forEach((base,i)=>{
     const material=new T.MeshLambertMaterial({map,alphaTest:.39,side:T.DoubleSide,
-      vertexColors:true,color:colors[i],emissive:colors[i],emissiveIntensity:.095});
+      vertexColors:true,color:colors[i],emissive:colors[i],emissiveIntensity:.13});
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,sway);
       shader.vertexShader="uniform float uSwayT,uSwayK;\n"+shader.vertexShader.replace(
@@ -86,8 +32,12 @@ function vegetation(sway, leaves, cypress, trunk) {
         strength*=.87+.28*gust;
         transformed.y+=.045*uv.y*uSwayK*sin(phase*4.2+position.x*5.);
         transformed.xz+=strength*vec2(sin(phase)+.28*sin(3.9*phase+position.y),cos(phase*.83+position.z*.21));`);
+      // Le carte si vedono da due lati ma prendono luce come una chioma piena; da lontano non si diradano.
+      shader.fragmentShader=shader.fragmentShader.replace("#include <normal_fragment_begin>","float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;")
+        .replace("#include <alphatest_fragment>",`{vec2 px=vMapUv*vec2(1536.,512.);float lod=.5*log2(max(1.,max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px)))));diffuseColor.a*=1.+.16*lod;}
+        #include <alphatest_fragment>`);
     };
-    swaps.set(base,{geometry:base===cypress?cone:broad,material});
+    swaps.set(base,{material});
   });
   const bark=texture(512,(c,rnd)=>{
     c.fillStyle="#76644e";c.fillRect(0,0,512,512);
@@ -98,8 +48,8 @@ function vegetation(sway, leaves, cypress, trunk) {
       c.beginPath();c.ellipse(x,y,1+rnd()*9,3+rnd()*28,rnd()*.32-.16,0,Math.PI*2);c.fill();
     }
   });
-  bark.wrapT=T.RepeatWrapping;bark.repeat.y=2;
-  swaps.set(trunk,{geometry:treeTrunk(),material:new T.MeshStandardMaterial({color:0xcacbc6,map:bark,bumpMap:bark,bumpScale:.15,roughness:1})});
+  bark.wrapS=bark.wrapT=T.RepeatWrapping;
+  swaps.set(trunk,{material:new T.MeshStandardMaterial({color:0xcacbc6,map:bark,bumpMap:bark,bumpScale:.15,roughness:1})});
   return swaps;
 }
 
@@ -162,11 +112,6 @@ export function createCityDetails({scene,city,leaves,cypress,trunk,sway,blob,per
   const umbrellas=batch(group,"Ombrelli",umbrella(),new T.MeshStandardMaterial({
     side:T.DoubleSide,roughness:.48,vertexColors:true}),48);
   umbrellas.castShadow=true;
-  const bagBody=new T.BoxGeometry(.78,1.44,1.58).translate(0,-1.27,0);
-  const handle=new T.TorusGeometry(.36,.055,5,12,Math.PI).rotateY(Math.PI/2).translate(0,-.49,0);
-  const bags=batch(group,"Borse",mergeGeometries([bagBody.toNonIndexed(),handle.toNonIndexed()]),
-    new T.MeshStandardMaterial({roughness:.83}),48);
-  bags.castShadow=true;
   const shadows=batch(group,"Ombre pedoni",new T.PlaneGeometry(4.6,3.1).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({map:blob,transparent:true,opacity:.66,depthWrite:false}),48);
   const drifting=batch(group,"Foglie al vento",new T.CircleGeometry(.33,6).scale(1,.48,1),
@@ -187,9 +132,9 @@ export function createCityDetails({scene,city,leaves,cypress,trunk,sway,blob,per
     }
     originals.clear();trunks.length=0;grass.count=0;group.visible=false;
   }
-  // "lite": solo chiome e tronchi, per Media e Alta.
+  // "lite": solo chiome e tronchi, per Media e Alta. "none" (Bassa e telefono): restano ombrelli, ombre, foglie e fontana.
   function bind(lite=false){
-    restore();group.visible=true;
+    restore();group.visible=true;if(lite==="none")return;
     for(const mesh of city.children){
       if(!lite && (mesh.material===grassMat || mesh.material===lawn)){
         originals.set(mesh,{geometry:mesh.geometry,material:mesh.material});
@@ -202,15 +147,16 @@ export function createCityDetails({scene,city,leaves,cypress,trunk,sway,blob,per
         for(let i=0;i<mesh.count;i++){
           mesh.getMatrixAt(i,dummy.matrix);
           const e=dummy.matrix.elements;
-          trunks.push({x:e[12],z:e[14],h:e[13]*2});
+          const tall=mesh.geometry.userData.trunk;
+          trunks.push({x:e[12],z:e[14],h:tall?tall*Math.hypot(e[4],e[5],e[6]):e[13]*2});
         }
       }
-      mesh.geometry=detail.geometry;mesh.material=detail.material;mesh.computeBoundingSphere();
+      mesh.geometry=RICCHI.get(mesh.geometry)||mesh.geometry;mesh.material=detail.material;mesh.computeBoundingSphere();
     }
   }
   function frame(dt,peds,camera,rain,night) {
     time+=dt;
-    shadows.count=umbrellas.count=bags.count=drifting.count=grass.count=drops.count=0;
+    shadows.count=umbrellas.count=drifting.count=grass.count=drops.count=0;
     dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);
     for(let i=0;i<peds.length;i++){
       const fig=peds[i];
@@ -219,26 +165,18 @@ export function createCityDetails({scene,city,leaves,cypress,trunk,sway,blob,per
       dummy.position.copy(fig.position);dummy.position.y=.66;
       dummy.rotation.set(0,fig.rotation.y,0);dummy.scale.setScalar(s);dummy.updateMatrix();
       shadows.setMatrixAt(shadows.count++,dummy.matrix);
-      if(!fig.userData.umbrella && i%3!==0)continue;
+      if(!fig.userData.umbrella)continue;
       let hand=hands.get(fig);
       if(!hand){hand=fig.getObjectByName("WristR");if(hand)hands.set(fig,hand);}
       if(!hand)continue;
       hand.getWorldPosition(point);
       dummy.position.copy(point);
-      if(!fig.userData.umbrella){
-        dummy.rotation.set(.05,fig.rotation.y,.09*Math.sin(time*5+i));
-        dummy.scale.setScalar(s);dummy.updateMatrix();
-        bags.setColorAt(bags.count,color.setHex(palette[(i+2)%palette.length]));
-        bags.setMatrixAt(bags.count++,dummy.matrix);
-        continue;
-      }
       dummy.rotation.set(.065*Math.sin(time*1.3+i),fig.rotation.y,-.055);
       dummy.scale.setScalar(s);dummy.updateMatrix();
       umbrellas.setColorAt(umbrellas.count,color.setHex(palette[i%palette.length]));
       umbrellas.setMatrixAt(umbrellas.count++,dummy.matrix);
     }
     if(umbrellas.count)umbrellas.instanceColor.needsUpdate=true;
-    if(bags.count)bags.instanceColor.needsUpdate=true;
     for(const tree of trunks){
       const d2=(tree.x-camera.position.x)**2+(tree.z-camera.position.z)**2;
       if(d2>220**2)continue;

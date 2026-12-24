@@ -4,6 +4,7 @@
 // Zone libere nella sala: sinistra (x -28…-12, z 6…20), destra (x 14…28, z 4…20),
 // pareti laterali (x ±30) e soffitto. Il centro (banco, tavolino alto) non si tocca.
 // ============================================================
+import { cluster } from "./pezzi3d.js?v=1";
 export const VENUE_STYLE = {
   "Gnagne Sese":      { floor: "parquet",   wall: "#6f8a63", accent: "#e8532b", packs: ["pennants", "jukebox", "tv"] },
   "Da Michele":       { floor: "checker",   wall: "#c2a070", accent: "#1f6b8f", packs: ["frames", "tv", "tablesPlain"] },
@@ -40,15 +41,12 @@ export function decorateVenue(g, bar, H) {
     blueTiles: () => mat("#fff", { map: proceduralTexture(64, (c, s) => { c.fillStyle = "#e8eef0"; c.fillRect(0, 0, s, s); c.fillStyle = "#2f6f9a"; c.fillRect(2, 2, s / 2 - 4, s / 2 - 4); c.fillRect(s / 2 + 2, s / 2 + 2, s / 2 - 4, s / 2 - 4); c.strokeStyle = "#1c4a6a"; c.strokeRect(2, 2, s - 4, s - 4); }, 12, 9), roughness: 0.4 }),
     concrete: () => mat("#fff", { map: proceduralTexture(64, (c, s) => { c.fillStyle = "#6b6d70"; c.fillRect(0, 0, s, s); for (let i = 0; i < 140; i++) { const v = 90 + (i * 29) % 50; c.fillStyle = `rgba(${v},${v},${v + 4},0.5)`; c.fillRect((i * 41) % s, (i * 67) % s, 3, 2); } }, 6, 5), roughness: 0.95 }),
   }[st.floor];
-  if (floorMat) { const f = box(g, floorMat(), 0, 0.04, 2, 63.4, 0.08, 49.4); f.castShadow = false; }
+  if (floorMat) { const f = box(g, floorMat(), 0, 0.04, 2, 63.4, 0.08, 49.4); f.castShadow = false; f.userData.floor = true; }
 
   const tables = (list, cloth, chairCol, round) => {
     for (const [x, z, c2] of list) {
       out.seats.push([x, z]);
-      const col = c2 || cloth;
-      if (round) cyl(x, 6.4, z, 3.0, 0.4, col); else box(g, mat(col), x, 6.4, z, 5.6, 0.4, 5.6);
-      box(g, BM.woodDark, x, 3.2, z, 0.7, 6.4, 0.7);
-      for (const [dx, dz] of [[-3.8, 0], [3.8, 0], [0, 3.8], [0, -3.8]]) { box(g, mat(chairCol), x + dx, 2.6, z + dz, 2.4, 0.5, 2.4); box(g, mat(chairCol), x + dx, 4.6, z + dz + (dz ? Math.sign(dz) * 1.1 : 0), dz ? 2.4 : 0.4, 3.4, dz ? 0.4 : 2.4); }
+      g.add(cluster([[round ? "tavolo_tovaglia" : "tavolo_legno", c2 || cloth, x, 0, z], ...[[-4.1, 0, Math.PI], [4.1, 0, 0], [0, 4.1, -Math.PI / 2], [0, -4.1, Math.PI / 2]].map(([dx, dz, ry]) => ["sedia_legno", chairCol, x + dx, 0, z + dz, ry])]));
     }
   };
   const tex = {
@@ -77,8 +75,8 @@ export function decorateVenue(g, bar, H) {
     tablesPlain() { tables([[-20, 12], [20, 12]], "#cfae7c", "#3a2a1c", false); },
     // ---- salumeria / osteria ----
     mortadelle() {
-      box(g, mat("#3a2a1e"), 0, 29.4, -11, 40, 0.6, 0.6);
-      for (let i = -6; i <= 6; i++) { box(g, mat("#999"), i * 3, 28.6, -11, 0.08, 1.4, 0.08); const m = cyl(i * 3, 25.6 - (i % 3) * 0.5, -11, 1.15, 4.4 + (i % 2) * 1.2, i % 3 ? "#d98c8c" : "#c97a7a", { roughness: 0.55 }); m.rotation.z = 0.0; for (let k = 0; k < 4; k++) sph(i * 3 + (k % 2 ? 0.5 : -0.5), 25.6 - (i % 3) * 0.5 + (k - 1.5) * 0.9, -9.9, 0.18, "#f0e4cf"); }
+      box(g, mat("#3a2a1e"), 0, 25.2, -11, 40, 0.6, 0.6);
+      for (let i = -6; i <= 6; i++) { box(g, mat("#999"), i * 3, 24.4, -11, 0.08, 1.4, 0.08); const m = cyl(i * 3, 21.4 - (i % 3) * 0.5, -11, 1.15, 4.4 + (i % 2) * 1.2, i % 3 ? "#d98c8c" : "#c97a7a", { roughness: 0.55 }); m.rotation.z = 0.0; for (let k = 0; k < 4; k++) sph(i * 3 + (k % 2 ? 0.5 : -0.5), 21.4 - (i % 3) * 0.5 + (k - 1.5) * 0.9, -9.9, 0.18, "#f0e4cf"); }
       box(g, BM.steel, 12.8, 11.9, -1.6, 4.2, 2.4, 3.2); cyl(14.8, 13.2, -1.6, 1.6, 0.3, "#d8d8d8", { metalness: 0.6 }).rotation.x = Math.PI / 2;
     },
     cheese() {
@@ -130,7 +128,10 @@ export function decorateVenue(g, bar, H) {
         for (let i = 0; i < 4; i++) { const x = 32 + i * 118; c.fillStyle = "#e9c98a"; c.beginPath(); c.ellipse(x + 40, 130, 44, 30, 0, 0, 7); c.fill(); c.fillStyle = "#7ab648"; c.fillRect(x + 12, 112, 56, 12); c.fillStyle = "#d83a2a"; c.fillRect(x + 16, 120, 50, 9); c.fillStyle = "#8a4a22"; c.fillRect(x + 14, 128, 52, 12); c.fillStyle = "#c4262e"; c.fillRect(x, 190, 80, 8); } }), 18, 9, 30.3, 19, 10, -Math.PI / 2);
     },
     plasticTables() {
-      for (const [x, z] of [[-21, 12], [-21, 3], [21, 14]]) { out.seats.push([x, z]); box(g, mat("#e6e6e6"), x, 6.4, z, 5.4, 0.4, 5.4); box(g, mat("#999"), x, 3.2, z, 0.7, 6.4, 0.7); for (const [dx, dz, col] of [[-3.8, 0, "#c4262e"], [3.8, 0, "#f4c20d"], [0, 3.8, "#c4262e"]]) { box(g, mat(col), x + dx, 2.8, z + dz, 2.4, 0.5, 2.4); box(g, mat(col), x + dx, 1.4, z + dz, 0.4, 2.8, 0.4); } }
+      for (const [x, z] of [[-21, 12], [-21, 3], [21, 14]]) {
+        out.seats.push([x, z]);
+        g.add(cluster([["tavolo_legno", "#e4e0d6", x, 0, z], ...[[-4.1, 0, Math.PI, "#b3322c"], [4.1, 0, 0, "#d9a441"], [0, 4.1, -Math.PI / 2, "#2f7a52"]].map(([dx, dz, ry, col]) => ["sedia_legno", col, x + dx, 0, z + dz, ry])]));
+      }
     },
     turkish() {
       poster(cv(256, 170, (c, w, h) => { c.fillStyle = "#d8232a"; c.fillRect(0, 0, w, h); c.fillStyle = "#fff"; c.beginPath(); c.arc(100, 85, 44, 0, 7); c.fill(); c.fillStyle = "#d8232a"; c.beginPath(); c.arc(114, 85, 36, 0, 7); c.fill(); tex.star(c, 148, 85, 20, "#fff"); }), 12, 8, -30.2, 20, 8, Math.PI / 2);
@@ -147,8 +148,12 @@ export function decorateVenue(g, bar, H) {
       box(g, mat("#5a3d26"), 28.2, 7, 14, 3.4, 14, 9); for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) box(g, mat(["#c4161c", "#1c1c1f", "#f6d34a", "#2f6fa8", "#e8e0cf"][(r + i) % 5]), 26.4, 3.4 + r * 3.2, 11.4 + i * 1.5, 0.3, 2.6, 1.1);
     },
     sofas() {
-      for (const [x, z, col, ry] of [[-22, 14, "#7a3a3a", 0], [-18, 5, "#3a5a6a", 0.3], [22, 15, "#6a6a3a", 0]]) { const s = box(g, mat(col), x, 2.6, z, 9, 2.4, 4); s.rotation.y = ry; const b = box(g, mat(col), x, 5.2, z - 1.7, 9, 3, 0.9); b.rotation.y = ry; box(g, mat("#3a2a1e"), x, 1.2, z, 8.4, 1.0, 3.4).rotation.y = ry; }
-      box(g, mat("#6b4a2c"), -20, 3, 10, 5, 0.6, 3); // tavolino di pallet
+      // Addossati alle pareti, dietro ai tavoli.
+      for (const [x, z, col, ry] of [[-28.2, 13.5, "#7a3a3a", Math.PI / 2], [28.2, 14, "#5f6a4a", -Math.PI / 2]]) {
+        const s = new THREE.Group(); s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
+        for (const e of [-1, 1]) { box(s, mat(col), e * 2.4, 2.9, 0.3, 4.6, 1.5, 3.8); box(s, mat(col), e * 2.4, 4.9, -1.5, 4.6, 3.2, 1.0); box(s, mat(col), e * 5.3, 3.4, 0, 1.1, 3.4, 4.6); }
+        box(s, mat("#3a2a1e"), 0, 1.4, 0, 10.6, 1.4, 4.2);
+      }
     },
     stringLights() {
       for (let k = 0; k < 3; k++) for (let i = -15; i <= 15; i++) { const col = ["#ffd27a", "#ff7a7a", "#7affb0", "#7ab8ff"][(i + k + 20) % 4]; sph(i * 1.9, 28.2 - Math.abs(Math.sin(i * 0.45)) * 1.1, 4 + k * 6, 0.32, col, { emissive: col, emissiveIntensity: 1.4 }); }

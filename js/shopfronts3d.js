@@ -2,8 +2,9 @@
 // LOCALI REALI DI UDINE: ognuno è costruito su misura (stile + colori, tende,
 // insegne, tavolini, dettagli) e si appoggia alla facciata più vicina della sua via.
 // Si aggiungono SOLO locali richiesti dal proprietario del gioco (js/venues.js):
-// niente nomi inventati. Gli stili disponibili: bar, tabacchi, ristorante, kebab, gelateria.
+// niente nomi inventati. Gli stili disponibili: bar, tabacchi, ristorante, kebab, centrosociale.
 // ============================================================
+import { pieceMat, cluster, tableSet, storefront } from "./pezzi3d.js?v=1";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
@@ -55,161 +56,88 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     });
     return plane(p, key, map, w, h, x, y, z, o.ry || 0);
   }
-  const stripeMats = new Map();
-  const stripeMat = (a, b, n = 14) => {
-    const k = a + b + n; let m = stripeMats.get(k);
-    if (!m) { const t = canvasTex("st" + k, 256, 32, (c, w, h) => { for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? b : a; c.fillRect(i * w / n, 0, w / n + 1, h); } }); m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); stripeMats.set(k, m); }
-    return m;
-  };
-  function awning(p, W, y, z, depth, mat, valance) {
-    const a = B(p, mat, 0, y, z + depth / 2, W, 0.45, depth); a.rotation.x = 0.3;
-    if (valance) B(p, valance, 0, y - depth * 0.28, z + depth * 0.97, W, 1.1, 0.25);
+  const K = (p, ...list) => { const m = cluster(list); p.add(m); return m; };
+  const front = (g, W, o) => { const f = storefront(W, { glass: glass(), back: std("#1c1a18"), ...o }); for (const m of f.meshes) g.add(m); return f; };
+  // Lavagna a cavalletto con la scritta sul lato della strada.
+  function board(p, text, x, z, ry = 0.2) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; g.userData.keep = true; p.add(g); g.add(cluster([["lavagna", "#ffffff", 0, 0, 0]]));
+    const s = sign(g, text, 2.2, 2.4, 0, 3.0, 0.5, { fg: "#f6f0e2", font: "Comic Sans MS, Arial" }); s.rotation.x = -0.17; return g;
   }
-  function umbrella(p, x, z, col, r = 3.4) { C(p, std("#8a8a8a"), x, 3.0, z, 0.18, 6); put(p, coneGeo, std(col, { roughness: 0.9 }), x, 6.3, z, r, 1.5, r); }
-  function table(p, x, z, cloth, chairs = 2, chairCol = "#2a2420") {
-    C(p, std(cloth), x, 3.0, z, 1.5, 0.3); C(p, std("#555"), x, 1.5, z, 0.2, 3);
-    for (let i = 0; i < chairs; i++) { const a = (i / chairs) * Math.PI * 2 + 0.6; B(p, std(chairCol), x + Math.cos(a) * 2.5, 1.6, z + Math.sin(a) * 2.5, 1.3, 3.2, 1.3); }
-  }
-  function plant(p, x, z, big = false) { C(p, std("#8a4a2c"), x, 1.1, z, big ? 1.1 : 0.9, 2.2); S(p, std("#3f7a3a", { roughness: 0.9 }), x, big ? 3.7 : 3.1, z, big ? 1.6 : 1.2); }
   const pick = (R, a) => a[Math.floor(R() * a.length) % a.length];
 
   // ---------- STILI ----------
+  // Tavolini in fila sul marciapiede: solo se ci stanno senza finire sulla strada.
+  function rowOfTables(g, n, step, skip, umbrella, R) {
+    const z = Math.min(9.6, g.userData.room - 2.6), out = [];
+    if (z < 5.6) return out;
+    for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * step; if (!skip(x)) out.push(...tableSet(x, z, z > 8 ? 2 + (i % 2) : 2, z > 8 ? R() * 3 : 0, z > 8 ? umbrella : null)); }
+    return out;
+  }
+  // [infissi, insegna, scritta, tenda, ombrelloni]: un vestito diverso per ogni locale.
+  const BARS_LOOK = [["#1f3a2c", "#173b2c", "#f6e7b8", null, null], ["#5a2a22", "#efe6d2", "#5a2a22", "#a82c30", "#efe8d8"], ["#6a3a1e", "#2a1c14", "#e9c46a", "#2f7a52", null], ["#e8e0cf", "#7a1f2b", "#ffffff", "#7a1f2b", "#7a1f2b"], ["#223a56", "#f1ead8", "#223a56", "#d99a2b", "#efe8d8"], ["#d9a021", "#1f7a48", "#ffe27a", "#1f7a48", "#d9a021"], ["#2f4f3a", "#24523a", "#ffffff", "#3f8f5b", "#efe8d8"]];
+  const REST_LOOK = [["#2b3a55", "#1c2740", "#e9c46a", "#1d3557"], ["#5a3a22", "#2a1c14", "#f0d9a0", "#7a1f2b"], ["#2f4a3a", "#1f3328", "#f6f0e2", "#2f5a3c"], ["#6a2a2a", "#3a1a18", "#f0d9a0", "#8a5a1a"]];
+  const seen = { bar: 0, ristorante: 0 };
   function buildBar(g, W, R, name) {
-    const frame = std(pick(R, ["#2a2420", "#1f3a2c", "#5a2a22", "#223a56", "#e8e0cf", "#3a3a3d", "#6a3a1e"]));
-    const accent = pick(R, ["#e8532b", "#c4262e", "#f0b323", "#2f8f5b", "#1c6fa8", "#d6336c"]);
-    const gl = glass(), dark = std("#2a2420"), brass = std("#c9a14a", { metalness: 0.6, roughness: 0.4 });
-    const style = Math.floor(R() * 3), doorX = pick(R, [-0.28, 0, 0.3]) * W;
-    B(g, dark, 0, 0.6, 0.4, W, 1.2, 0.9);
-    B(g, frame, 0, 5.4, 0.2, W - 0.6, 9.8, 0.4);
-    const winW = (W - 8) / 2;
-    for (const sd of [-1, 1]) { const cx = doorX + sd * (4.2 + winW / 2) * (Math.abs(doorX) > 0 || true ? 1 : 1); if (Math.abs(cx) + winW / 2 < W / 2) B(g, gl, cx, 5.6, 0.5, winW, 7.6, 0.3); }
-    B(g, gl, doorX, 5.0, 0.6, 3.8, 8.6, 0.3); B(g, brass, doorX + 1.3, 4.8, 1.0, 0.3, 1.8, 0.3);
-    B(g, frame, 0, 10.6, 0.6, W, 1.1, 0.8);
-    // fascia insegna
-    const fb = pick(R, ["#1b1b1d", "#f1ead8", "#7a1f2b", "#173b2c", "#e8532b", "#1d3557"]), light = ["#f1ead8", "#e8532b"].includes(fb);
-    B(g, std(fb), 0, 12.4, 0.9, W, 2.6, 1.0);
-    sign(g, name.toUpperCase(), W * 0.9, 2.2, 0, 12.4, 1.45, { fg: light ? "#1b1b1d" : pick(R, ["#f6e7b8", "#ffffff", accent]), font: pick(R, ["Georgia", "Arial Black", "Trebuchet MS", "Impact"]) });
-    // tenda
-    const v = Math.floor(R() * 3);
-    if (v === 0) awning(g, W, 10.0, 0.8, 5.2, stripeMat(accent, "#f6f0e2"), std(accent));
-    else if (v === 1) awning(g, W * 0.7, 10.0, 0.8, 4.6, std(accent), std(accent));
+    const [paint, fascia, text, awning, um] = BARS_LOOK[seen.bar++ % BARS_LOOK.length], accent = awning || paint, i = seen.bar;
+    const f = front(g, W, { paint, fascia, awning, door: [0, 2, 1][i % 3] });
+    sign(g, i % 2 ? name : name.toUpperCase(), W * 0.9, 2.1, 0, 12.05, 1.0, { fg: text, font: ["Georgia", "Arial Black", "Trebuchet MS", "Impact"][i % 4] });
     // bandiera "BAR" a muro
-    if (R() < 0.7) { const fx = (R() < 0.5 ? -1 : 1) * (W / 2 - 1.2); B(g, dark, fx, 9.2, 1.4, 0.3, 0.3, 2.4); const f = sign(g, "BAR", 2.2, 3.6, fx, 7.8, 2.6, { bg: accent, fg: "#fff", round: true }); f.rotation.y = Math.PI / 2; f.position.x = fx + 0.1; }
-    // lavagna con le offerte
-    const cb = B(g, std("#232825"), (R() < 0.5 ? -1 : 1) * W * 0.3, 2.8, 5.5, 3, 5.2, 0.5); cb.rotation.y = 0.2;
-    sign(g, pick(R, ["SPRITZ 3,50", "APERITIVO", "Caffè 1,20", "TRAMEZZINI", "Menù del giorno"]), 2.5, 2.0, cb.position.x, 3.6, 5.8, { fg: "#f6f0e2", bg: "#232825", font: "Comic Sans MS, Arial" }).rotation.y = 0.2;
-    // dehors
-    const n = 1 + Math.floor(R() * 3), um = pick(R, ["#e8532b", "#c4262e", "#f1ead8", "#f0b323", "#1d3557", "#2f8f5b"]);
-    for (let i = 0; i < n; i++) { const tx = (i - (n - 1) / 2) * 9.5 + (R() - 0.5) * 2; table(g, tx, 9.4 + R() * 1.5, pick(R, ["#f6f0e2", "#cfae7c", "#2f4a3a"]), 2 + (R() < 0.4), "#3a2a1c"); if (style === 0) umbrella(g, tx, 9.4, um); }
-    if (R() < 0.7) { plant(g, -W / 2 + 1.2, 3.4); plant(g, W / 2 - 1.2, 3.4); }
+    const fx = (R() < 0.5 ? -1 : 1) * (W / 2 - 0.6);
+    for (const s of [-1, 1]) sign(g, "BAR", 2.2, 3, fx + s * 0.06, 8.6, 2.9, { bg: accent, fg: "#fff", round: true }).rotation.y = s * Math.PI / 2;
+    B(g, std("#2a2420"), fx, 10.2, 1.9, 0.2, 0.2, 3.4);
+    board(g, pick(R, ["SPRITZ 3,50", "APERITIVO", "Caffè 1,20", "TRAMEZZINI", "Menù del giorno"]), f.doorAt + (f.doorAt > 0 ? -4.4 : 4.4), 4.6);
+    const list = rowOfTables(g, W > 20 ? 3 : 2, 9.6, () => false, um, R);
+    list.push(["olivo", "#ffffff", f.doorAt - 3.4, 0, 2.3, R() * 6], ["olivo", "#ffffff", f.doorAt + 3.4, 0, 2.3, R() * 6]);
+    K(g, ...list);
   }
 
-  function buildTabacchi(g, W, R, name, idx) {
-    const navy = R() < 0.5;
-    const base = std(navy ? "#14213d" : "#1d1d1f"), gold = std("#d8b04a", { metalness: 0.5, roughness: 0.4 }), gl = glass("#2a3a46");
-    B(g, std("#2a2a2c"), 0, 0.6, 0.4, W, 1.2, 0.9);
-    B(g, base, 0, 5.6, 0.25, W - 0.4, 10.2, 0.5);
-    B(g, gl, -W * 0.18, 5.6, 0.55, W * 0.5, 7.4, 0.3);
-    B(g, gl, W * 0.33, 4.9, 0.6, 3.6, 8.4, 0.3);
+  function buildTabacchi(g, W, R, name) {
+    const navy = R() < 0.5, paint = navy ? "#14213d" : "#26262a";
+    const f = front(g, W, { paint, door: 9, awning: null }), cols = ["#f0b323", "#e8532b", "#2f8f5b", "#d6336c", "#4aa3df", "#f6f0e2", "#c4262e"];
     // locandine nella vetrina (gratta e vinci, lotto, giornali)
-    const cols = ["#f0b323", "#e8532b", "#2f8f5b", "#d6336c", "#4aa3df", "#f6f0e2", "#c4262e"];
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) if (R() < 0.85) B(g, std(pick(R, cols), { emissive: "#222", emissiveIntensity: 0.15 }), -W * 0.18 - W * 0.22 + i * (W * 0.44 / 5), 3.8 + r * 3.1, 0.75, 1.9, 2.6, 0.1);
-    sign(g, "LOTTO", 4, 1.6, -W * 0.18 + W * 0.12, 8.4, 0.8, { bg: "#f0b323", fg: "#c4262e", round: true });
-    // fascia
-    B(g, base, 0, 12.2, 0.8, W, 3.0, 0.9); B(g, gold, 0, 10.55, 0.9, W, 0.35, 1.0);
-    sign(g, name.toUpperCase(), W * 0.9, 2.4, 0, 12.2, 1.28, { fg: pick(R, ["#ffffff", "#f6e7b8"]), font: pick(R, ["Arial Black", "Georgia"]) });
+    for (const bx of f.bays) for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) if (R() < 0.85) B(g, std(pick(R, cols)), bx + (i - 1) * f.bw * 0.27, 4.2 + r * 2.4, 0.6, f.bw * 0.2, 1.9, 0.06);
+    sign(g, "LOTTO", 3.6, 1.3, f.bays[0], 9.0, 0.95, { bg: "#f0b323", fg: "#c4262e", round: true });
+    sign(g, name.toUpperCase(), W * 0.92, 2.2, 0, 12.05, 1.0, { fg: "#ffffff", font: "Arial Black" });
     // la grande T a bandiera
-    const tx = (R() < 0.5 ? -1 : 1) * (W / 2 - 0.9);
-    B(g, std("#555"), tx, 9.6, 1.5, 0.25, 0.25, 2.8);
-    const t1 = sign(g, "T", 3.2, 4.4, tx + 0.2, 7.2, 2.9, { bg: navy ? "#0d3b8c" : "#0a2a6a", fg: "#fff", round: true, border: "#fff", font: "Arial Black" }); t1.rotation.y = Math.PI / 2;
-    const t2 = t1.clone(); t2.position.x = tx - 0.2; t2.rotation.y = -Math.PI / 2; g.add(t2);
-    // espositore giornali + distributore
-    B(g, std("#3a3f46"), W * 0.5 + 1.5, 4.0, 2.2, 2.8, 7.0, 1.6); sign(g, "H24", 2, 1.2, W * 0.5 + 1.5, 6.2, 3.1, { bg: "#c4262e", fg: "#fff" });
-    const rack = B(g, std("#5a4a3a"), -W * 0.42, 2.2, 3.2, 3.4, 4.4, 1.3);
-    for (let i = 0; i < 4; i++) B(g, std(pick(R, cols)), -W * 0.42 - 1.2 + i * 0.8, 3.0, 3.95, 0.7, 1.6, 0.1);
-    if (idx % 2) awning(g, W * 0.9, 10.2, 0.9, 3.2, std(navy ? "#14213d" : "#6b1f2a"));
+    const tx = -W / 2 + 0.6; B(g, std("#555"), tx, 10.0, 1.9, 0.25, 0.25, 3.4);
+    for (const s of [-1, 1]) sign(g, "T", 2.6, 3.6, tx + s * 0.1, 8.0, 3.0, { bg: navy ? "#0d3b8c" : "#0a2a6a", fg: "#fff", round: true, border: "#fff", font: "Arial Black" }).rotation.y = s * Math.PI / 2;
+    K(g, ["distributore", "#ffffff", W * 0.5 + 2.2, 0, 0.4], ["giornali", "#ffffff", f.bays[0], 0, 2.4], ["cestino", "#ffffff", -W * 0.5 - 1.6, 0, 1.6]);
+    sign(g, "H24", 1.4, 0.7, W * 0.5 + 3.2, 6.8, 2.12, { bg: "#c4262e", fg: "#fff" });
   }
 
   function buildRistorante(g, W, R, name) {
-    const wood = std(pick(R, ["#5a3a22", "#2f4a3a", "#3a2a22", "#6a2a2a", "#2b3a55"])), cream = std("#efe6cf"), gl = glass("#3a4a4a");
-    const awC = pick(R, ["#7a1f2b", "#2f5a3c", "#1d3557", "#8a5a1a", "#3a3a3d"]);
-    B(g, std("#2a2420"), 0, 0.6, 0.4, W, 1.2, 0.9);
-    B(g, wood, 0, 3.0, 0.25, W - 0.4, 4.4, 0.5);                 // pannellatura bassa
-    B(g, wood, 0, 5.0, 0.2, W - 0.4, 9.6, 0.35);
-    const wins = W > 26 ? 2 : 1;
-    for (let i = 0; i < wins; i++) {
-      const cx = (wins === 2 ? (i ? 1 : -1) * W * 0.27 : -W * 0.2), ww = wins === 2 ? W * 0.28 : W * 0.4;
-      B(g, gl, cx, 6.6, 0.45, ww, 5.6, 0.25);
-      for (let m = -1; m <= 1; m++) B(g, cream, cx + m * ww * 0.25, 6.6, 0.7, 0.25, 5.6, 0.2);   // vetri a riquadri
-      B(g, cream, cx, 6.6, 0.7, ww, 0.25, 0.2);
-      B(g, std(pick(R, ["#c4262e", "#f6f0e2", "#2f5a3c"])), cx, 8.8, 0.8, ww, 1.6, 0.15);     // tendina a quadri
-    }
-    const dx = wins === 2 ? 0 : W * 0.28;
-    B(g, wood, dx, 5.0, 0.6, 5.0, 9.4, 0.5); B(g, gl, dx, 6.2, 0.9, 3.4, 5.4, 0.2);
-    put(g, cylGeo, gl, dx, 9.6, 0.9, 1.7, 0.2, 1.7).rotation.x = Math.PI / 2;       // lunetta
-    B(g, cream, 0, 10.5, 0.7, W, 0.8, 0.8);
-    B(g, std("#1d1b19"), 0, 12.4, 0.9, W, 3.0, 0.9);
-    sign(g, name, W * 0.9, 2.5, 0, 12.4, 1.4, { fg: pick(R, ["#e9c46a", "#f6f0e2", "#f4a261"]), font: pick(R, ["Georgia", "Palatino Linotype, Georgia", "Brush Script MT, cursive"]) });
-    awning(g, W - 3, 10.1, 0.9, 4.3, std(awC), std(awC));
-    // menù e lanterne
-    const mb = B(g, std("#2a2420"), dx + 4.6, 5.4, 1.3, 3.0, 4.6, 0.35); sign(g, "MENÙ", 2.5, 4.0, dx + 4.6, 5.4, 1.55, { bg: "#2a2420", fg: "#f6f0e2", font: "Georgia", border: "#c9a14a" });
-    for (const sx of [-1, 1]) { C(g, std("#222"), sx * (W / 2 - 1.5), 9.4, 1.6, 0.12, 1.4); S(g, std("#ffd27a", { emissive: "#ffb347", emissiveIntensity: 0.9 }), sx * (W / 2 - 1.5), 8.4, 1.6, 0.8); }
-    plant(g, dx - 4.2, 2.2, true); plant(g, dx + 6.8, 2.2, true);
-    if (R() < 0.7) { const n = 1 + Math.floor(R() * 2); for (let i = 0; i < n; i++) table(g, -W * 0.25 + i * 9, 9.2, pick(R, ["#f6f0e2", "#c4262e"]), 2, "#3a2a1c"); }
+    const [paint, fascia, text, aw] = REST_LOOK[seen.ristorante++ % REST_LOOK.length];
+    const f = front(g, W, { style: "osteria", paint, fascia, awning: aw, awningWidth: 0.96, lanterns: true });
+    sign(g, name, W * 0.9, 2.3, 0, 12.05, 1.0, { fg: text, font: pick(R, ["Georgia", "Palatino Linotype, Georgia"]) });
+    sign(g, "MENÙ", 1.7, 2.6, f.doorAt + 2.75, 5.2, 1.15, { bg: "#2a2420", fg: "#f6f0e2", font: "Georgia", border: "#c9a14a" });
+    const list = rowOfTables(g, Math.max(2, Math.round(W / 12)), 10.5, x => Math.abs(x - f.doorAt) < 3, null, R);
+    list.push(["bosso", "#ffffff", f.doorAt - 3.5, 0, 2.4], ["bosso", "#ffffff", f.doorAt + 3.5, 0, 2.4], ["botte", "#ffffff", W / 2 - 1.8, 0, 3.0]);
+    for (const x of f.bays) if (Math.abs(x - f.doorAt) > 6) list.push(["fioriera_lunga", paint, x, 0, 2.0, 0, [f.bw / 7, 0.8, 0.8]]);
+    K(g, ...list);
   }
 
   const kebabSpits = [];
   function buildKebab(g, W, R, name) {
-    const [fa, ft, fb] = pick(R, [["#f4c20d", "#c4262e", "#c4262e"], ["#c4262e", "#ffffff", "#f4c20d"], ["#1f7a3a", "#ffffff", "#f4c20d"], ["#161616", "#ff9f1c", "#ff9f1c"], ["#0d5fa8", "#ffffff", "#f4c20d"]]);
-    const gl = glass("#37464c");
-    B(g, std("#2a2a2c"), 0, 0.6, 0.4, W, 1.2, 0.9);
-    B(g, std("#e9e4d6"), 0, 5.4, 0.25, W - 0.4, 9.6, 0.5);
-    B(g, gl, -W * 0.18, 5.8, 0.55, W * 0.5, 7.4, 0.3);
-    B(g, gl, W * 0.33, 5.0, 0.6, 3.8, 8.6, 0.3);
-    // spiedo girevole in vetrina
-    const spit = new THREE.Group(); spit.position.set(-W * 0.3, 5.2, 1.6);
-    put(spit, cylGeo, std("#6a3a1e", { roughness: 0.95 }), 0, 0, 0, 1.5, 5.2, 1.5); put(spit, cylGeo, std("#8a4a22", { roughness: 0.95 }), 0, 2.2, 0, 1.9, 1.4, 1.9);
-    put(spit, cylGeo, std("#999", { metalness: 0.7 }), 0, 0, 0, 0.12, 7.2, 0.12); spit.userData.keep = true; spit.children.forEach(c => { c.castShadow = true; }); g.add(spit); kebabSpits.push(spit);
+    const [fa, ft, fb] = pick(R, [["#e0ad1c", "#a8201f", "#a8201f"], ["#a8201f", "#ffffff", "#e0ad1c"], ["#1f6a38", "#ffffff", "#e0ad1c"], ["#1a1a1a", "#ff9f1c", "#d97a18"], ["#1a568c", "#ffffff", "#e0ad1c"]]);
+    const f = front(g, W, { paint: "#e6e1d4", fascia: fa, door: 9, awning: fb, awningWidth: 0.8 }), bx = f.bays[0];
+    // banco d'acciaio con lo spiedo che gira davanti alla piastra
+    B(g, std("#b9bfc2", { metalness: 0.7, roughness: 0.35 }), bx, 1.35, 2.3, 4.6, 2.7, 3.2);
+    K(g, ["grill", "#ffffff", bx, 2.7, 1.7, 0, 0.72]);
+    const spit = cluster([["spiedo", "#ffffff", 0, 0, 0, 0, 0.72]]); spit.position.set(bx, 2.75, 2.7); spit.userData.keep = true; g.add(spit); kebabSpits.push(spit);
     // pannelli con foto stilizzate
     const dishes = canvasTex("kebabmenu" + fa, 256, 128, (c, w, h) => {
       c.fillStyle = "#fff"; c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 3; i++) { const x = 14 + i * 82; c.fillStyle = "#e9c98a"; c.beginPath(); c.ellipse(x + 34, 70, 34, 24, 0, 0, 7); c.fill(); c.fillStyle = "#7ab648"; c.fillRect(x + 8, 52, 52, 10); c.fillStyle = "#d83a2a"; c.fillRect(x + 12, 58, 46, 7); c.fillStyle = "#8a4a22"; c.fillRect(x + 10, 64, 50, 10); c.fillStyle = "#f6f0e2"; c.fillRect(x + 18, 70, 36, 6); }
-      c.fillStyle = fb; c.fillRect(0, 0, w, 20); c.fillStyle = ft; c.font = "bold 16px Arial"; c.textAlign = "center"; c.fillText("MENÙ  €4  €5  €6", w / 2, 15);
+      for (let i = 0; i < 3; i++) { const x = 14 + i * 82; c.fillStyle = "#d9b26a"; c.beginPath(); c.ellipse(x + 34, 74, 34, 24, 0, 0, 7); c.fill(); c.fillStyle = "#7ab648"; c.fillRect(x + 8, 54, 52, 9); c.fillStyle = "#c83a2a"; c.fillRect(x + 12, 62, 44, 7); c.fillStyle = "#8a4a22"; c.fillRect(x + 10, 69, 48, 9); c.fillStyle = "#e9c98a"; c.beginPath(); c.ellipse(x + 34, 90, 32, 12, 0, 0, 7); c.fill(); }
+      c.fillStyle = fb; c.fillRect(0, 0, w, 20); c.fillStyle = "#fff"; c.font = "bold 16px Arial"; c.textAlign = "center"; c.fillText("MENÙ  €4  €5  €6", w / 2, 15);
     });
-    plane(g, "dish" + fa, dishes, W * 0.34, W * 0.17, W * 0.04, 6.4, 0.75);
-    // fascia gialla/rossa a tutta larghezza
-    B(g, std(fa), 0, 12.0, 0.8, W, 3.4, 1.0); B(g, std(fb), 0, 10.4, 0.9, W, 0.5, 1.0);
-    sign(g, name.toUpperCase(), W * 0.9, 2.7, 0, 12.0, 1.32, { fg: ft, font: pick(R, ["Impact", "Arial Black"]) });
-    // neon APERTO + bandiere
-    const neon = std(pick(R, ["#ff3355", "#35e0ff", "#7dff6a"]), { emissive: "#ffffff", emissiveIntensity: 0.0 });
-    sign(g, "APERTO", 4.4, 1.3, W * 0.33, 10.0, 0.85, { bg: "#14101a", fg: pick(R, ["#ff3355", "#35e0ff", "#7dff6a"]), round: true, border: "#ffffff" });
-    for (let i = 0; i < 6; i++) B(g, std(i % 2 ? "#c4262e" : "#ffffff"), -W / 2 + 2 + i * ((W - 4) / 5), 10.0, 1.4, 1.6, 1.0, 0.1);
-    // sgabelli e tavolo di plastica
-    B(g, std("#cfcfcf"), W * 0.1, 3.0, 6.2, 3.2, 0.3, 2.2); B(g, std("#888"), W * 0.1, 1.4, 6.2, 0.3, 2.8, 0.3);
-    for (const sx of [-1, 1]) B(g, std(pick(R, ["#c4262e", "#f4c20d", "#cfcfcf"])), W * 0.1 + sx * 2.8, 1.8, 6.2, 1.4, 3.6, 1.4);
-    if (R() < 0.6) awning(g, W * 0.6, 10.0, 0.9, 3.4, stripeMat(fb, "#ffffff", 10));
+    if (f.bays[1] !== undefined) plane(g, "dish" + fa, dishes, f.bw * 0.86, f.bw * 0.43, f.bays[1], 5.6, 0.62);
+    sign(g, name.toUpperCase(), W * 0.9, 2.3, 0, 12.05, 1.0, { fg: ft, font: pick(R, ["Impact", "Arial Black"]) });
+    sign(g, "APERTO", 3.6, 1.1, f.doorAt, 8.9, 0.95, { bg: "#14101a", fg: pick(R, ["#ff3355", "#35e0ff", "#7dff6a"]), round: true, border: "#ffffff" });
+    const x = f.bays[f.bays.length - 1] - 1;
+    const z = Math.min(7.4, g.userData.room - 2);
+    if (z > 4.6) K(g, ["tavolo_alto", "#ffffff", x, 0, z], ["sgabello", fb, x - 2.4, 0, z], ["sgabello", fb, x + 2.4, 0, z], ["tavolo_alto", "#ffffff", x - 9, 0, z], ["sgabello", fb, x - 11.3, 0, z], ["sgabello", fb, x - 6.7, 0, z]);
+    K(g, ["cestino", "#ffffff", W / 2 + 1.4, 0, 2]);
   }
-
-  function buildGelateria(g, W, R, name) {
-    const [pa, pb] = pick(R, [["#f7b7cf", "#fff1f6"], ["#a8e0c9", "#f2fff9"], ["#ffd88a", "#fff8e6"], ["#b5d3f5", "#f2f8ff"]]);
-    const gl = glass("#4a6a70");
-    B(g, std("#2a2420"), 0, 0.6, 0.4, W, 1.2, 0.9);
-    B(g, std(pb), 0, 5.4, 0.25, W - 0.4, 9.6, 0.5);
-    B(g, gl, -W * 0.12, 5.8, 0.55, W * 0.62, 7.0, 0.3);
-    B(g, gl, W * 0.36, 5.0, 0.6, 3.4, 8.2, 0.3);
-    B(g, std("#e9e4d6"), -W * 0.12, 2.8, 1.4, W * 0.62, 3.0, 1.6);    // bancone
-    for (let i = 0; i < 7; i++) C(g, std(pick(R, ["#f7b7cf", "#fff1b8", "#8a5a3c", "#a8e0c9", "#f6f0e2", "#d94a6a"])), -W * 0.12 - W * 0.26 + i * (W * 0.52 / 6), 4.6, 1.5, 0.8, 0.9);
-    B(g, std(pa), 0, 12.0, 0.8, W, 3.4, 1.0);
-    sign(g, name, W * 0.74, 2.6, -W * 0.08, 12.0, 1.32, { fg: "#ffffff", font: "Brush Script MT, Georgia, cursive" });
-    // cono gigante sull'insegna
-    put(g, coneGeo, std("#d9a45a"), W * 0.4, 12.1, 1.6, 2.0, 5.2, 2.0).rotation.z = Math.PI;
-    S(g, std("#f7b7cf"), W * 0.4, 15.0, 1.6, 1.9); S(g, std("#8a5a3c"), W * 0.4, 16.4, 1.6, 1.5);
-    awning(g, W, 10.0, 0.9, 4.2, stripeMat(pa, "#ffffff", 16), std(pa));
-    const sb = B(g, std("#3a3a3d"), W * 0.28, 2.9, 5.4, 3, 5.4, 0.4); sb.rotation.y = -0.2;
-    sign(g, "GELATO €2", 2.6, 3.8, W * 0.28, 3.0, 5.65, { bg: "#3a3a3d", fg: "#fff", ry: -0.2 });
-    plant(g, -W / 2 + 1.2, 3.0);
-  }
-
 
   // ---- disegni su canvas: stella rossa, falce e martello ----
   function drawStar(c, cx, cy, R, col) {
@@ -266,14 +194,10 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
       const f2 = plane(g, "casaupa-flag", flag, 2.6, 3.9, fx + 1.4, fy - 2.6, 3.19, Math.PI);
     }
     // panchine, bici, pallet, piante: l'esterno vissuto
-    B(g, std("#6b4a2c"), -W * 0.05, 1.6, 5.4, 6, 0.5, 2); B(g, std("#6b4a2c"), -W * 0.05, 3.0, 4.6, 6, 2.2, 0.4);
-    for (const sx of [-2.4, 2.4]) B(g, std("#444"), -W * 0.05 + sx, 0.8, 5.4, 0.4, 1.6, 1.6);
-    for (let i = 0; i < 3; i++) { const bx = W * 0.42 - i * 1.6; C(g, std("#111"), bx, 1.7, 5.6, 1.6, 0.25).rotation.z = Math.PI / 2; B(g, std(["#c4161c", "#3a3d42", "#2f8f5b"][i]), bx, 2.4, 5.6, 0.2, 2.2, 3.2); }
-    B(g, std("#a98558"), -W * 0.42, 0.8, 5.0, 4, 1.6, 4); B(g, std("#a98558"), -W * 0.42, 2.4, 5.0, 4, 1.6, 4);
-    plant(g, W * 0.1, 3.0, true);
+    K(g, ["panchina", "#ffffff", -W * 0.05, 0, 5.2], ["rastrelliera", "#ffffff", W * 0.36, 0, 6.6], ["bancale", "#ffffff", -W * 0.42, 0, 5.2, 0.1], ["bancale", "#ffffff", -W * 0.42, 1.85, 5.2, -0.15, 0.9], ["olivo", "#ffffff", W * 0.1, 0, 3], ["botte", "#ffffff", -W * 0.24, 0, 5]);
   }
 
-  const BUILDERS = { centrosociale: buildCasaupa, bar: buildBar, tabacchi: buildTabacchi, ristorante: buildRistorante, kebab: buildKebab, gelateria: buildGelateria };
+  const BUILDERS = { centrosociale: buildCasaupa, bar: buildBar, tabacchi: buildTabacchi, ristorante: buildRistorante, kebab: buildKebab };
 
   // ---------- fusione in pochi oggetti ----------
   function bake(g) {
@@ -282,7 +206,7 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     for (const c of [...g.children]) {
       if (c.userData.keep || !c.isMesh) { keep.push(c); continue; }
       c.updateMatrix();
-      const geo = c.geometry.clone(); geo.applyMatrix4(c.matrix);
+      const geo = c.geometry.index && c.material !== pieceMat ? c.geometry.toNonIndexed() : c.geometry.clone(); geo.applyMatrix4(c.matrix);
       const k = c.material.uuid; if (!groups.has(k)) groups.set(k, { m: c.material, geos: [], shadow: c.castShadow });
       groups.get(k).geos.push(geo);
       g.remove(c);
@@ -359,7 +283,7 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     if (placed.some(q => Math.hypot(q.x - gx, q.y - gz) < 24)) return;
     const rd = M.nearestRoad(gx, gz); if (!rd || !c.fixed && rd.dist > c.w / 2 + 16) return;
     const W = Math.max(15, Math.min(F.len - 3, v.kind === "tabacchi" ? 22 : v.kind === "ristorante" ? 34 : 26));
-    F.g.userData.kind = v.kind;
+    F.g.userData.kind = v.kind; F.g.userData.room = v.at ? 14 : rd.dist - rd.w / 2; // marciapiede libero davanti
     BUILDERS[v.kind](F.g, W, R, v.name, c.venue);
     bake(F.g);
     doneVenue.add(c.venue);
@@ -370,14 +294,15 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     scene.add(F.g); entries.push(F.g);
   }
 
+  // Ogni locale prova i suoi punti sempre nello stesso ordine: così resta allo stesso posto in ogni partita.
+  const queues = VENUES.map((v, i) => cands.filter(c => c.venue === i));
   let lastNight = null, spin = 0, scan = 0;
   function update(dt) {
     const cx = camera.position.x, cz = camera.position.z;
     // costruisce al massimo un negozio per frame, i più vicini al taxi
-    let built = 0;
-    for (let n = 0; cands.length && n < 260 && built < 1; n++) {
-      const c = cands[scan = (scan + 1) % cands.length]; if (!c || c.done) continue;
-      if (Math.abs(c.at.x - cx) < BUILD_R && Math.abs(c.at.y - cz) < BUILD_R && Math.hypot(c.at.x - cx, c.at.y - cz) < BUILD_R) { tryBuild(c); built++; }
+    for (let n = 0; n < queues.length; n++) {
+      const q = queues[scan = (scan + 1) % queues.length], c = q[0]; if (!c) continue;
+      if (Math.hypot(c.at.x - cx, c.at.y - cz) < BUILD_R) { q.shift(); tryBuild(c); if (doneVenue.has(c.venue)) q.length = 0; break; }
     }
     for (const g of entries) { const show = Math.hypot(cx - g.position.x, cz - g.position.z) < SHOW_R; if (g.visible !== show) g.visible = show; }
     spin += (dt || 0.016) * 1.2;

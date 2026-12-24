@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=47";
+import {dressPerson,PERSON_K} from "./models3d.js?v=48";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){
@@ -138,19 +138,28 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
   snowGeo.setAttribute("position",new T.BufferAttribute(flakes,3));
   const snow=new T.Points(snowGeo,new T.PointsMaterial({color:0xf5fbff,size:.24,transparent:true,opacity:.83,depthWrite:false}));
   snow.frustumCulled=false;root.add(snow);
+  // max(…,0.): ai bordi, con l’antialiasing hardware, strength può uscire sotto zero e pow darebbe un valore non valido (schermo nero col bloom).
   const haze=new T.ShaderMaterial({
     side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     uniforms:{density:{value:0},mistTime:{value:0},mist:{value:0}},
-    vertexShader:`varying float strength;
+    // Bordi sfumati secondo l'angolo di vista: da dietro il fascio non diventa un disco attorno al taxi.
+    vertexShader:`varying float strength;varying vec3 vN,vV;
       void main(){
         strength=uv.y;
         #include <begin_vertex>
         #include <project_vertex>
+        vV=-mvPosition.xyz;
+        #ifdef USE_INSTANCING
+          vN=normalMatrix*mat3(instanceMatrix)*normal;
+        #else
+          vN=normalMatrix*normal;
+        #endif
       }`,
-    fragmentShader:`varying float strength;uniform float density,mistTime,mist;
+    fragmentShader:`varying float strength;varying vec3 vN,vV;uniform float density,mistTime,mist;
       void main(){
+        float edge=smoothstep(.12,.9,abs(dot(normalize(vN),normalize(vV))));
         float bank=sin(strength*14.+mistTime*.8)*sin(strength*8.-mistTime*.44);
-        gl_FragColor=vec4(1.,.91,.73,density*pow(strength,2.4)*(1.+mist*.21*bank));
+        gl_FragColor=vec4(1.,.91,.73,density*edge*pow(max(strength,0.),2.4)*(1.+mist*.21*bank));
       }`
   });
   const beams=batch(new T.CylinderGeometry(.63,12,65,24,1,true).rotateZ(Math.PI/2),haze,2);
@@ -238,7 +247,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     if((refresh-=dt)<=0 || !root.visible){
       refresh=.4;seats.length=fronts.length=0;
       for(const list of [terraces,benches])for(const a of list)if(nearby(a,viewer,190))seats.push(a);
-      for(const a of shops)if(!a.alley&&nearby(a,viewer,230))fronts.push(a);
+      for(const a of shops)if(nearby(a,viewer,230))fronts.push(a);
     }
     for(let i=0;i<Math.min(10,seats.length);i++){
       const a=seats[i],g=person(i);
@@ -249,10 +258,6 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     flutter(cloth,t,false);flutter(flagGeo,t,true);
     for(const a of fronts){
       const sn=Math.sin(a.yaw),cs=Math.cos(a.yaw);
-      for(const s of [-1,1]){
-        if(shades.count>=36)break;
-        put(shades,a.x+s*sn*2.49,8.35,a.z+s*cs*2.49,a.yaw,a.sw+2,1.58,1);
-      }
       if(a.seed%5===1 && flags.count<12){
         const x=a.x+cs*3,z=a.z-sn*3;
         put(pole,x,10,z,a.yaw,1,6,1);

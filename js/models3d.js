@@ -6,6 +6,7 @@
 // deducono dal movimento del contenitore.
 // ============================================================
 import * as THREE from "./vendor/three/three.module.js";
+import { accessoriesReady, outfitOf, wear } from "./accessori3d.js?v=1";
 import { lighter } from "./risparmio3d.js?v=1";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { carsReady } from "./cars3d.js?v=23";
@@ -22,6 +23,21 @@ const loader = new GLTFLoader();
 const people = new Map();
 const figures = [], pendingFigures = [];
 const personMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+// Telefono e Bassa: solo i colori di ogni persona (maglia, pantaloni, capelli, pelle), senza trame né volto.
+function simpleOutfit(data){
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide});
+  m.onBeforeCompile=shader=>{
+    for(const [k,v] of [["uCloth",data.cloth],["uPants",data.pants],["uHair",data.hair],["uSkin",data.skin]])shader.uniforms[k]={value:v||WHITE};
+    shader.vertexShader="attribute float surfaceId;varying vec2 vPart;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvPart=vec2(position.y,surfaceId);");
+    shader.fragmentShader="varying vec2 vPart;uniform vec3 uCloth,uPants,uHair,uSkin;\n"+shader.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
+      if(vPart.y<.5){
+        diffuseColor.rgb*=vPart.x>.13&&vPart.x<1.?mix(vec3(1.),uPants,1.-smoothstep(.95,1.,vPart.x)):vec3(1.);
+        diffuseColor.rgb*=mix(vec3(1.),uCloth,smoothstep(.98,1.08,vPart.x)*(1.-smoothstep(1.43,1.53,vPart.x)));
+      }else if(vPart.y<1.5)diffuseColor.rgb*=uSkin;else if(vPart.y<2.5)diffuseColor.rgb*=uHair;`);
+  };
+  m.customProgramCacheKey=()=>"persona-semplice";
+  return m;
+}
 const desktop = !window.TAXI_TOUCH;
 let detailed = false;
 let strideClip,loadingStride=false;
@@ -53,7 +69,7 @@ function capturedStep(f,sit){
   swing(f.arms.lr,_lat,sample(9)*.26);
 }
 const WHITE=new THREE.Color(0xffffff);
-const fabric = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83,envMapIntensity:.65});
+const fabric = new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.83,envMapIntensity:.65});
 // Coordinate di riposo: i dettagli restano solidali con il viso durante lo skinning.
 fabric.onBeforeCompile = function(shader) {
   shader.vertexShader = "uniform float uFace; attribute float surfaceId; varying vec4 vSuit;\n"+shader.vertexShader.replace(
@@ -66,7 +82,9 @@ fabric.onBeforeCompile = function(shader) {
     "#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
     vec3 rest=vSuit.xyz;
     float part=vSuit.w;
-    if(part>.5 && part<1.5){
+    if(part>4.5){ // accessori: colori propri
+      roughnessFactor=.7;
+    }else if(part>.5 && part<1.5){
       roughnessFactor=.59;
       diffuseColor.rgb*=vec3(1.05,.95,.9)*uSkin;
       if(uBeard>.5 && uPortrait>.5 && rest.y>1.55 && rest.z>.02){
@@ -140,7 +158,7 @@ const clothes=[0xffffff,0xaccff4,0xffba87,0x92e4cc,0xe3b5f3,0xf1dfae,0xf08a7a,0x
 });
 export function setPeopleQuality(value) {
   detailed=desktop && value;
-  for(const f of figures)if(f.mesh)f.mesh.material=detailed?f.outfit:personMaterial;
+  for(const f of figures)if(f.mesh)f.mesh.material=detailed?f.outfit:f.simple;
 }
 
 // Varianti anatomiche condivise: i nuovi dettagli seguono lo stesso scheletro.
@@ -167,10 +185,10 @@ function portrait(base,style,female){
     for(const k of ["skinIndex","skinWeight","surfaceId","color"]){
       const a=src[k],arr=new a.array.constructor(n*a.itemSize);
       for(let j=0;j<n;j++){
-        if(k==="color"&&!skin)arr.set(color,j*3);
+        if(k==="color"&&!skin)arr.set(a.normalized?color.map(c=>c*65535):color,j*3);
         else if(k!=="surfaceId"||skin)arr.set(a.array.subarray(index*a.itemSize,(index+1)*a.itemSize),j*a.itemSize);
       }
-      shape.setAttribute(k,new THREE.BufferAttribute(arr,a.itemSize));
+      shape.setAttribute(k,new THREE.BufferAttribute(arr,a.itemSize,a.normalized));
     }
     parts.push(shape);
   }
@@ -184,7 +202,7 @@ function portrait(base,style,female){
     detail(.046*s,eyeY+.008,.162,.021,.0021,.002,black);
     detail(.046*s,eyeY-.01,.157,.021,.004,.006,null,true);
     detail(.104*s,1.659,.046,.017,.031,.018,null,true);
-    if(style===1||style===3){
+    if((style===1||style===3)&&!base.userData.glasses){
       for(let j=0;j<14;j++){
         const a=j*Math.PI/7;
         detail(s*.047+.036*Math.cos(a),1.694+.029*Math.sin(a),.177,.009,.005,.004,black);
@@ -193,7 +211,7 @@ function portrait(base,style,female){
     for(let i=0;i<4;i++)for(let j=0;j<3;j++)
       detail(s*(.803+j*.024+.008*Math.sin(i)),1.406-j*.002,.01+i*.024,.017,.011,.011,null,true);
   }
-  if(style%2)detail(0,1.7,.177,.012,.004,.004,black);
+  if(style%2&&!base.userData.glasses)detail(0,1.7,.177,.012,.004,.004,black);
   detail(0,1.659,.165,.010,.023,.011,null,true);
   for(const s of [-1,1]){
     detail(s*.008,1.647,.17,.007,.006,.005,null,true);
@@ -263,20 +281,19 @@ function preparePerson(gltf) {
     const src = o.geometry, geo = new THREE.BufferGeometry(), n = src.getAttribute("position").count;
     geo.setAttribute("position", src.getAttribute("position").clone());
     geo.setAttribute("normal", src.getAttribute("normal").clone());
-    const joints = new Uint16Array(n * 4), weights = new Float32Array(n * 4), colors = new Float32Array(n * 3), c = o.material.color;
+    // Formati compatti: con decine di persone diverse si risparmia un terzo della memoria.
+    const joints = new Uint8Array(n * 4), weights = new Uint16Array(n * 4), colors = new Uint16Array(n * 3), c = o.material.color, U = 65535;
     for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 4; k++) { joints[i * 4 + k] = src.getAttribute("skinIndex").getComponent(i, k); weights[i * 4 + k] = src.getAttribute("skinWeight").getComponent(i, k); }
-      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      for (let k = 0; k < 4; k++) { joints[i * 4 + k] = src.getAttribute("skinIndex").getComponent(i, k); weights[i * 4 + k] = Math.round(src.getAttribute("skinWeight").getComponent(i, k) * U); }
+      colors[i * 3] = Math.min(1, c.r) * U; colors[i * 3 + 1] = Math.min(1, c.g) * U; colors[i * 3 + 2] = Math.min(1, c.b) * U;
     }
     geo.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
-    geo.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
-    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    if(desktop){
-      const name=o.material.name;
-      const id=/skin/i.test(name)?1:/hair|moustache/i.test(name)?2:/^eye$/i.test(name)?3:0;
-      geo.setAttribute("surfaceId",new THREE.BufferAttribute(new Uint8Array(n).fill(id),1));
-      if(id<3)smoothPart(geo);
-    }
+    geo.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4, true));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3, true));
+    const name=o.material.name;
+    const id=/skin/i.test(name)?1:/hair|moustache/i.test(name)?2:/^eye$/i.test(name)?3:0;
+    geo.setAttribute("surfaceId",new THREE.BufferAttribute(new Uint8Array(n).fill(id),1));
+    if(id<3)smoothPart(geo);
     geo.setIndex(src.index.clone());
     return geo;
   });
@@ -342,6 +359,11 @@ function putPerson({ group, variant, skin }) {
       geo.setAttribute("color", col); sm.geometry = geo;
     }
   }
+  // I passanti portano cappelli, sciarpe, borse: scelti una volta per tutte.
+  if (group.userData.streetWalker) {
+    const sm = body.getObjectByProperty("isSkinnedMesh", true);
+    if (sm) sm.geometry = wear(sm.geometry, sm.skeleton.bones, outfitOf(PEOPLE[variant % PEOPLE.length], figures.length).filter(([k]) => !group.userData.seated || !k.startsWith("Wrist")));
+  }
   if (group.userData.full) { const sm = body.getObjectByProperty("isSkinnedMesh", true); if (sm) fullFigure(sm, group.userData.full, model.skinColor); }
   holder.add(body); group.add(holder);
   const mixer = new THREE.AnimationMixer(body), actions = {};
@@ -360,13 +382,14 @@ function putPerson({ group, variant, skin }) {
     outfit.userData.pants=new THREE.Color(PANTS[n%PANTS.length]);outfit.userData.hair=new THREE.Color(HAIR[(n>>1)%HAIR.length]);outfit.userData.skin=new THREE.Color(SKINS[(n>>2)%SKINS.length]);
   }
   outfit.userData.beard=figures.length%4===2&&PEOPLE[variant%PEOPLE.length].startsWith("man");
-  if(mesh && detailed)mesh.material=outfit;
+  const simple=simpleOutfit(outfit.userData);
+  if(mesh)mesh.material=detailed?outfit:simple;
   const phase=figures.length*2.39996;
   const legs=group.userData.seated||group.userData.canSit||group.userData.hip?["UpperLegL","UpperLegR","LowerLegL","LowerLegR"].map(bone):[];
   const feet=legs.length||group.userData.streetWalker?["FootL","FootR"].map(bone).filter(Boolean).map(node=>({node,base:node.position.clone()})):[];
   const animated=["Head","Chest","UpperArmR","LowerArmR","UpperArmL","LowerArmL"].map(bone).concat(legs).filter(Boolean)
     .map(node=>({node,base:node.quaternion.clone()}));
-  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
+  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit,simple, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
     phase,time:phase,previous:false,root:bone("Root"),trunk:group.userData.hip&&bone("Body")?{node:bone("Body"),base:bone("Body").position.clone()}:null,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
@@ -711,6 +734,7 @@ function swing(bone, axis, angle) {
 let peopleSettled=false;
 export const modelsReady = (async () => {
   const base = new URL("../assets/models/", import.meta.url).href;
+  await accessoriesReady;
   const assets=PEOPLE.map(async (name,i)=>{
     people.set(name,preparePerson(await loader.loadAsync(base+"people/"+name+".glb")));
     for(let j=pendingFigures.length-1;j>=0;j--){

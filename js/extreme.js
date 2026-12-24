@@ -1,6 +1,7 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=47";
+import {dressPerson,PERSON_K} from "./models3d.js?v=48";
 import {dressCar} from "./cars3d.js?v=23";
+import {takenBy} from "./infissi3d.js?v=3";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
 // Non aggiungiamo ostacoli alle strade o alle aree delle missioni.
@@ -247,50 +248,29 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     }
   }
   sync(counter,bottles);
+  let lastShop,lastShops=0,lastBars=0; // le vetrine della zona cambiano quando la città si ricostruisce
   let t=0,lastX=Infinity,lastZ=Infinity,lastSeason,lastNight,nearest;
   let rebuilds=0;
   function rebuild(x,z,season,night){
-    lastX=x;lastZ=z;lastSeason=season;lastNight=night;
+    lastX=x;lastZ=z;lastSeason=season;lastNight=night;lastShop=stores[0];lastShops=stores.length;lastBars=bars.BARS.length;
     signs3d.count=0;rows.needsUpdate=true;
     signs3d.material.emissiveIntensity=night?.84:.08;
     hard.count=plants.count=fruit.count=lights.count=iron.count=litter.count=labels.count=0;
     cones.count=holes.count=roadworks.count=0;
-    const fronts=stores.filter(a=>Math.abs(a.x-x)<205&&Math.abs(a.z-z)<205);
+    const fronts=stores.filter(a=>Math.abs(a.x-x)<205&&Math.abs(a.z-z)<205&&!takenBy(bars.BARS,a.x,a.z,a.sw/2));
     const dist=a=>(a.x-x)**2+(a.z-z)**2;
-    fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts.find(a=>!a.alley);
+    fronts.sort((a,b)=>dist(a)-dist(b));nearest=fronts[0];
     ctx.fillStyle="#ede4cd";ctx.fillRect(0,0,1024,512);
     for(const a of fronts.slice(0,mobile?48:84)){
       const yaw=a.yaw+(a.side<0?Math.PI:0),cs=Math.cos(yaw),sn=Math.sin(yaw);
       const part=(m,col,u,y,v,w,h,d)=>put(m,col,a.x+u*cs+v*sn,y,a.z-u*sn+v*cs,w,h,d,yaw);
       const w=a.sw,seed=Math.abs(a.seed);
-      if(a.alley){
-        // Portoni in legno, battenti, citofono e lanterna sui vicoli del centro.
-        for(const s of [-1,1]){
-          part(hard,0xc0ad92,s*2.35,4,.87,.52,8.2,.56);
-          part(hard,seed%2?0x4a382f:0x26433e,s*1.03,4,.86,2,7.9,.25);
-          for(let j=0;j<3;j++)part(hard,seed%2?0x614639:0x36554c,s*1.03,1.42+2.55*j,1.02,1.62,2.1,.14);
-          part(hard,0xb49052,s*.42,3.8,1.19,.17,.81,.19);
-        }
-        part(hard,0xceb997,0,8.42,1,5.7,.73,1);
-        part(hard,0x564f45,3.2,4.6,.93,.67,1.35,.27);
-        for(let i=0;i<4;i++)part(hard,0xddd4b7,3.2,4.2+i*.24,1.1,.45,.12,.08);
-        part(hard,0x282729,0,10.4,1.44,.2,.24,2.8);
-        part(hard,0x282729,0,10.1,2.6,1.43,.31,1.43);
-        part(night?lights:hard,night?0xffce73:0xe6d4ad,0,9.54,2.6,1,1,1);
-        continue;
-      }
       const closed=seed%11===1||night&&seed%4===1;
       if(closed){
         for(let i=0;i<15;i++)part(hard,i%2?0x586165:0x727d7e,0,1.22+i*.39,.95,w-.28,.35,.17);
         part(hard,0x31383c,0,1.05,1.06,1.45,.24,.14);
-      }else{
-        for(let j=-4;j<=4;j++)part(hard,j%2?0xf2e5cf:seed%2?0x803635:0x36524b,j*(w+2)/9,7.65,2.52,(w+2)/9,.89,.16);
       }
-      for(const s of [-1,1]){
-        part(hard,0x463c35,s*w*.5,4,.86,.27,6.6,.24);
-        part(hard,0xe7d2ab,s*w*.5,7.26,1,.49,.42,.49);
-      }
-      part(hard,0xa59a85,0,.7,1,w+.8,.37,1.1);
+      // Telaio, zoccolo e tenda sono modelli: js/infissi3d.js.
       // Scaffali arretrati nella cornice della vetrina.
       if(!closed&&!night){
         for(let j=0;j<2;j++){
@@ -314,27 +294,16 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
           part(hard,0x443b35,s*1.04,15.38,.54,2.06,6.18,.24);
           part(hard,night&&seed%5===0?0xffce88:0x445661,s*1.04,15.42,.69,1.79,5.75,.08);
           part(hard,0x514539,s*1.04,16.7,.76,1.87,.15,.13);
-          part(hard,seed%2?0x31443c:0x674139,s*2.88,15.38,.62,1.43,6.16,.22);
+          part(hard,seed%2?0x31443c:0x674139,s*2.88,15.38,.3,1.4,6.1,.22);
         }
-        part(hard,0xd3c2a8,0,12,1.6,w+1,.52,3.8);
-        for(let j=0;j<=10;j++)part(hard,0x383538,(j/10-.5)*w,13.55,3.3,.105,3,.105);
-        for(const y of [12.6,15])part(hard,0x383538,0,y,3.3,w+.28,.17,.19);
-        for(const s of [-1,1]){
-          part(hard,0x383538,s*w*.5,15,1.8,.15,.17,3.1);
-          part(hard,0x994c36,s*2,14.4,3.59,2.6,.72,.75);
-          for(let j=0;j<7;j++){
-            const u=s*2+(j-3)*.33;
-            part(plants,season===3?0x546449:0x44622b,u,14.98,3.56,.85,.85,.88);
-            if(season!==3)part(plants,season===2?0xe29225:j%2?0xec3655:0xffe6dc,u,15.28+(j%3)*.11,3.78,.41,.42,.4);
-          }
-        }
+        // Balcone e gerani: js/infissi3d.js.
       }
       if(a.h>20&&seed%3===0){
         part(hard,0xd6d2c4,1,18,1.1,3.6,2.32,1.4);
         for(let j=0;j<8;j++)part(hard,0x4c5458,.8,17.26+.2*j,1.83,2.53,.1,.11);
       }
       if(season===3||night){
-        for(let j=0;j<12;j++)part(lights,season===3&&j%3===0?0xff6642:0xffda88,(j-5.5)*.76,8.1-.55*Math.sin(j*Math.PI/11),2.75,.26,.31,.26);
+        for(let j=0;j<12;j++)part(lights,season===3&&j%3===0?0xff6642:0xffda88,(j-5.5)*.76*w/8,a.portico?7.9-.4*Math.sin(j*Math.PI/11):6.05-.3*Math.sin(j*Math.PI/11),a.portico?1.4:4.05,.26,.31,.26);
       }
     }
     atlas.needsUpdate=true;
@@ -438,7 +407,7 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     if(inside)return;
     const p=G.player,v=G.onFoot?bars.foot:p,x=v.x,z=v.y;
     street(G,x,z,night);
-    if(lastSeason!==season||lastNight!==night||Math.hypot(lastX-x,lastZ-z)>48)rebuild(x,z,season,night);
+    if(lastShop!==stores[0]||lastShops!==stores.length||lastBars!==bars.BARS.length||lastSeason!==season||lastNight!==night||Math.hypot(lastX-x,lastZ-z)>48)rebuild(x,z,season,night);
     const hill=window.Terrain.heightAt;
     // Spegni la luce prima di spostarla alla prossima vetrina.
     const changing=glow.userData.front!==nearest;

@@ -1227,3 +1227,50 @@ python3 tools/osm/bake_map.py
 - `js/vitaUltra.js` (gente seduta, autista, cliente che saluta e sale) gira ovunque, come ombrelli, sala e facciata di Al Marinaio, portici percorribili.
 - Prima di pubblicare: stessa sequenza (panchina, evento, autobus, pugno, semafori, locale) in bassa, media, alta, ultra, extreme e `&touch=1`.
 - **La vista 2D non esiste più**: il gioco si apre sempre in 3D da `index.html` (il vecchio `?view=3d` è ignorato). `js/render.js` disegna solo minimappa e stradario. Se il 3D non parte, `js/view-switch.js` spiega il motivo e offre di riprovare.
+
+## Revisione 170: notte, traffico, urti, soldi
+
+- **Schermo nero di notte (qualità Alta)**: negli shader usare `pow(max(x,0.),n)` anche per i `varying`: con l'antialiasing hardware escono di poco dai limiti e un solo punto non valido, sfocato dal bloom, annerisce tutto. `view3d.js` ha anche un filtro di sicurezza sul bloom. Dopo ogni nuovo `ShaderMaterial` provare Alta di notte.
+- **Traffico agli incroci** (`js/mobilita.js`): `bend` sceglie la strada successiva e rallenta, `turnInto` ci passa, `smooth` arrotonda la curva. Inversione solo nei vicoli ciechi. Non spostare `c.x/c.y` direttamente: si lavora su `road`, `s`, `dir`, `lat`.
+- **Taxi rivali** (`driveAlongRoute` in `js/game.js`): tengono la destra e superano; `px/py` è il punto sul percorso, `x/y` quello disegnato.
+- **Urti**: `countHit()` conta qualsiasi urto (arredo, auto in sosta, persone, bici, muri) per i bonus "senza urti". Un investimento = una multa sola.
+- **Cliente**: sale e scende sotto i 45 km/h (`STOP_SPEED`).
+- **Soldi**: `T.payFoot(euro)` per ogni spesa a piedi (contanti in guida libera, crediti nel turno). In guida libera niente multe per ZTL o tamponamenti.
+- **Facciate**: `facadeBox` per porte e finestre (disegno solo davanti e dietro); ogni vetrina deve avere una voce in `stores`, con lato da `outward`, altrimenti l'insegna resta vuota.
+
+## Infissi, balconi, vetrine e tende in Blender
+
+- Sorgente: `/Volumes/Disco 2/GTT-Prova-Blender/facciate/kit.py` (da non pubblicare) → `assets/models/facciate/kit.glb`, 13 pezzi, circa 4.500 triangoli in tutto. Un solo materiale: colore e ombre dei contatti nei vertici, `uv.x`=1 dove vale la tinta dell'esemplare, `uv.y` = superficie (pietra, vernice, ferro, ottone, vetro).
+- `js/view3d.js` elenca i pezzi in `fittings` con `fit(tipo, x, y, z, yaw verso l'esterno, tinta, scala x, scala y)`; `js/infissi3d.js` disegna solo quelli vicini (215 unità, 125 sul telefono), uguali in ogni qualità. Da lontano restano le scatole: devono stare **dietro** al pezzo (sporgenza massima 0,5 per finestre e persiane, 0,85 per i portoni).
+- Per un pezzo nuovo: funzione in `kit.py`, voce in `MAX` di `js/infissi3d.js`, chiamata a `fit`.
+- `takenBy` esclude i tratti occupati dai locali veri: vale per infissi, vetrine, insegne e luci.
+
+## Alberi e arredo urbano in Blender
+
+- `js/verde3d.js` carica prima della città `assets/models/arredo/arredo.glb` (lampioni, panchine, cestini, pensiline, semafori, fontane, rastrelliere…), `assets/models/alberi/alberi.glb` e `assets/textures/ultra/foglie.webp`. Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/arredo` e `/alberi` (parte comune: `pezzi.py`), da non pubblicare.
+- **Arredo**: in `addFurniture` si usa `kit("nome")`; le parti che si accendono (`vetro_*`, luci dei semafori) sono pezzi a parte con il loro materiale. Tutto resta abbattibile (`attachProp`).
+- **Alberi**: `addTree(specie, x, z, scala, foglia, giro, unit, altezza)`, specie `platano`, `platano2`, `tiglio`, `giovane`, `cipresso`, più `cespuglio`. Ogni forma ha due versioni: `_b` a volumi (Bassa e telefono) e quella con le foglie (Media in su, `RICCHI` in `js/cittaUltra.js`). Posizioni e numero sono identici.
+- Le foglie hanno opacità diverse: d'inverno `alphaTest` più alto ne toglie una parte.
+
+## Locali, piazze e periferia in Blender
+
+- Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/dehors` e `/casa` → `assets/models/dehors/dehors.glb`, `assets/models/casa/casa.glb`, caricati da `js/verde3d.js`.
+- `js/pezzi3d.js`: `piece(nome, tinta)` = geometria già colorata; `cluster([...])` = più pezzi fusi in una mesh; `storefront(larghezza, {...})` = fronte di un locale a campate; `tableSet` = tavolino con sedie.
+- `js/shopfronts3d.js`: aspetto dei locali in `BARS_LOOK` e `REST_LOOK` (uno per locale, in ordine). I tavolini compaiono solo se stanno sul marciapiede (`userData.room`). Ogni locale prova i suoi punti sempre nello stesso ordine, quindi non cambia più posto fra una partita e l'altra.
+- Recinzioni, cancelli, garage, comignoli e antenne: `tone(nome, numero)` in `js/periferia3d.js`.
+- **Zone** (`ZONE` in `citySteps`): i gruppi di oggetti pesanti sono divisi in quadrati, così quelli fuori vista non costano. Non assumere più che un tipo di oggetto stia in un solo `InstancedMesh`.
+
+## Sale dei locali in Blender
+
+- Quattro sale comuni (`osteria`, `caffe`, `griglia`, `sociale`) più quella di Al Marinaio. Sorgente: `GTT-Prova-Blender/locali/sale.py` (riusa `marinaio.py`), poi `luce_sale.py`, che stampa il valore del bianco da riportare in `LUCE` (`js/stanze3d.js`) e prepara le luci piccole per il telefono (`-luce_l.jpg`).
+- `STANZE` assegna sala e colori a ogni locale: `osteria(muro, doghe)`, `caffe(muro, legno)`, `griglia(colore, muro)`. La sala sostituisce solo pareti, banco, mensole, sgabelli e lampade; decorazioni, tavoli e quadri restano quelli di `js/venueinterior3d.js`.
+- La telecamera sta contro la parete d'ingresso, al centro: in `sale.py` non mettere nulla su `FRO` fra -1,2 e 1,2.
+- A piedi, vicino a un locale, `prefetchRoom` (`js/bars3d.js`) scarica la sala prima che si entri.
+
+## Persone: accessori e colori
+
+- `js/accessori3d.js` + `assets/models/people/accessori.glb` (sorgente `GTT-Prova-Blender/persone/accessori.py`): cappelli, occhiali, sciarpe, zaini, tracolle, borse, valigette. Il nome dice l'osso (`Head_`, `Chest_`, `Torso_`, `WristL_`); `wear` li fonde nella mesh del passante, che resta un solo disegno. `outfitOf` sceglie in modo stabile.
+- Nel materiale delle persone `surfaceId` 5 = accessorio (nessuna tinta di pelle o vestiti).
+- `simpleOutfit` dà anche al telefono e a Bassa vestiti, capelli e carnagioni diversi; le normali sono smussate ovunque.
+- I dati dei vertici sono in formati compatti (`Uint8`/`Uint16` normalizzati): scrivere con `setXYZ`, non direttamente nell'array.
+- Ombrelli, foglie e gocce della fontana (`js/cittaUltra.js`) ci sono in ogni qualità.

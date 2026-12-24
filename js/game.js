@@ -45,6 +45,7 @@
   };
   const BASE_FARE = 3.5;          // euro a tassametro appena sale il cliente
   const RATE_PER_1000 = 2.5;      // euro ogni 1000 px percorsi con il passeggero
+  const STOP_SPEED = 42;          // sotto questa velocità (45 km/h) il cliente sale o scende
   const COLLISION_FINE = 2.5;     // euro per incidente con un'altra auto
   const WRONG_STOP_FINE = 1.5;    // euro per sosta all'indirizzo sbagliato
 
@@ -220,6 +221,13 @@
     if (save.credits < cost) return false;
     save.credits -= cost; writeSave(); return true;
   }
+  // Spese a piedi: contanti in guida libera, crediti officina durante il turno.
+  function payFoot(euro) {
+    const f = G.run && G.run.free;
+    if (!f) return spendCredits(euro);
+    if (f.cash < euro) return false;
+    f.cash = Math.round((f.cash - euro) * 100) / 100; return true;
+  }
   // Compenso per un incarico a piedi: entra nell'incasso del turno.
   function earn(amount) {
     const run = G.run;
@@ -266,6 +274,11 @@
       toast("🔧 Taxi riparato: spesa " + fmtEur(cost) + ".", "info", 4200);
     }
   }
+  // Ogni urto vero conta per i bonus "senza urti", qualunque cosa si colpisca; più contatti nello stesso istante valgono uno.
+  function countHit() {
+    const run = G.run; if (!run || run.practice || run.elapsed < (run.hitAt || 0)) return;
+    run.hitAt = run.elapsed + 1.2; run.collisions++;
+  }
   function addFine(amount) { G.run.fines = Math.round((G.run.fines + amount) * 100) / 100; }
   // Tre infrazioni ravvicinate fanno intervenire i vigili.
   function infraction(repLoss) {
@@ -285,12 +298,18 @@
     audio.thud(1); G.camera.shake = Math.max(G.camera.shake, run ? 10 : 6);
     if (run) { audio.crash(); audio.say("Aaaah!"); }
     const r = G.run;
-    if (!r || r.practice) return;
-    addFine(run ? 40 : 15);
+    if (!r) return;
+    // Stessa persona o stesso gruppo nello stesso istante: una multa sola, la più alta.
+    const last = r.crowdAt !== undefined && G.animT - r.crowdAt < 2 ? r.crowdFine : 0, fine = (run ? 40 : 15) - last;
+    r.crowdAt = G.animT;
+    if (fine <= 0) return;
+    r.crowdFine = run ? 40 : 15;
+    if (r.practice) { if (r.free) r.free.assault = true; return; }
+    countHit(); addFine(fine);
     infraction(run ? 16 : 8);
     if (run) r.heat = (r.heat || 0) + 1;
-    addPop(G.player.x, G.player.y - 20, (run ? "Investito! -" : "Passante! -") + fmtEur(run ? 40 : 15), "#ff6b5e", 11, 1.5);
-    toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(40) + " e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(15) + ".", "bad");
+    addPop(G.player.x, G.player.y - 20, (run ? "Investito! -" : "Passante! -") + fmtEur(fine), "#ff6b5e", 11, 1.5);
+    toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(40) + " in tutto e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(15) + ".", "bad");
   }
   // Urto contro un'auto in sosta (o altro ostacolo pesante): danni al taxi, multa, effetti a schermo.
   // Ritorna i danni inflitti al taxi (0..1) oppure null se è troppo presto per un altro urto.
@@ -321,7 +340,7 @@
     const r = G.run, cost = Math.round((2 + impact * 0.05) * 10) / 10;
     addPop(p.x, p.y - 26, r && !r.practice ? "CRASH! -" + fmtEur(cost) : "CRASH!", "#ff6b5e", 14, 1.6);
     if (r && !r.practice) {
-      addFine(cost); infraction(4);
+      countHit(); addFine(cost); infraction(4);
       toast((info.what ? "Hai danneggiato l'arredo urbano: " : "Hai danneggiato un'auto parcheggiata: ") + fmtEur(cost) + " di danni.", "bad");
     }
     if (before < 0.4 && p.dmg >= 0.4) toast((G.run?.free?.ride?"🔧 Il mezzo è ammaccato":"🔧 Il taxi è ammaccato")+": va più piano e tira da una parte.", "bad");
@@ -1127,6 +1146,7 @@
   // ---------------- fisica del taxi ----------------
   function fineZTL(gate) {
     const run = G.run, amount = run.shift.fine;
+    if (run.practice) { addPop(G.player.x, G.player.y - 24, "ZTL rossa", "#ff6b5e", 10, 1.2); return; }
     run.fines = Math.round((run.fines + amount) * 100) / 100;
     run.ztlFines++;
     infraction(3);
@@ -1298,7 +1318,7 @@
       if (vn < 0) {
         const impact = -vn, kn = hit.k == null ? 1 : hit.k;
         if (impact > 75 && (G.dmgCd || 0) <= 0) {
-          G.dmgCd = 0.4; damageCar(impact / 13);
+          G.dmgCd = 0.4; damageCar(impact / 13); if (hit.k == null) countHit();
           if(off!==undefined)taxiImpact(p.x+nfx*off-hit.nx*bodyRadius,p.y+nfy*off-hit.ny*bodyRadius,impact);
         }
         p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
@@ -1553,6 +1573,7 @@
       if(c.abandoned)sp=0;            // rubata e poi lasciata: resta dov'è
       c.atRed=false;
       if(!c.parked&&!/ambulance|fire/.test(window.taxi3d?.trafficType?.(c)||""))sp=window.Semafori.limit(c,window.GttMobility.size(c)[0],sp);
+      if(!c.event&&!c.abandoned)sp=window.GttMobility.bend(c,sp);
       sp=window.GttMobility.barrier(G,c,dt,sp);
       sp=window.GttMobility.walker(G,c,dt,sp);
       if(c.waitsFoot&&!(c.halt>0)&&!c.parked){ // strada sbarrata dal giocatore: dopo un po' suonano
@@ -1562,10 +1583,11 @@
       if(c.blast>0){c.blast-=dt;sp=0;} // colpita da un'esplosione: ferma e fumante
       c.s += c.dir * sp * dt;
       if(city&&c.s>c.road._total&&c.road.oneway)window.GttMobility.continueRoad(c,M.roads);
+      if((c.s>c.road._total||c.s<0)&&!c.event)window.GttMobility.turnInto(c);
       if (c.s > c.road._total) { if (c.road.oneway) c.dead = true; else { c.s = c.road._total; c.dir = -1; } }
       else if (c.s < 0) { if (c.road.oneway) c.dead = true; else { c.s = 0; c.dir = 1; } }
       if (c.dead) { G.traffic.splice(i, 1); continue; }
-      const pos = c.abandoned ? { x: c.x, y: c.y, angle: c.angle } : pointAtRoad(c.road, c.s, c.dir, c.lat);
+      const pos = c.abandoned ? { x: c.x, y: c.y, angle: c.angle } : window.GttMobility.smooth(c, pointAtRoad(c.road, c.s, c.dir, c.lat), dt);
       c.x = pos.x; c.y = pos.y; c.angle = pos.angle; c.speed = sp;
       if(c.swing>0&&sp>0)c.angle+=clamp(Math.atan2(c.lat-oldLat,sp*dt),-.4,.4);
       if(c.localCar){
@@ -1596,14 +1618,14 @@
             const a=Math.atan2(ny,nx)-c.angle;
             c.dent={forward:Math.cos(a),side:Math.sin(a),depth:Math.min(1.55,(c.dent?.depth||0)+rel/135)};
           }
-          run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
-          run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
+          run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
+          if (!run.practice) addFine(COLLISION_FINE);
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + c.x) / 2, (p.y + c.y) / 2, 9, "#ffcf6a");
-          addPop(p.x, p.y - 20, "Incidente! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
+          addPop(p.x, p.y - 20, run.practice ? "Incidente!" : "Incidente! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
           audio.crash(); audio.horn(); audio.say(["Ma dove guardi!", "Sveglia!", "Orcocan!"][(Math.random() * 3) | 0]);
-          toast("Collisione con un'auto: multa di " + fmtEur(COLLISION_FINE), "bad");
+          if (!run.practice) toast("Collisione con un'auto: multa di " + fmtEur(COLLISION_FINE), "bad");
           infraction(4);
         }
       } else if (G.state === "playing" && distP < 85 && p.speed > 160) {
@@ -1616,6 +1638,19 @@
   function driveAlongRoute(r, dt, speed) {
     const poly = r.routePoly;
     if (r.idx >= poly.length) return true;
+    r.px ??= r.x; r.py ??= r.y;
+    // Tiene la destra e supera chi va piano spostandosi al centro; se non c'è spazio rallenta, ma non resta mai bloccato.
+    const cs = Math.cos(r.angle), sn = Math.sin(r.angle), road = M.nearestRoad(r.px, r.py), lane = road && road.dist < 14 ? Math.min(8, road.w * 0.24) : 0;
+    const blocked = (lat, far) => G.traffic.some((c) => {
+      const dx = c.x - r.px, dy = c.y - r.py, ahead = dx * cs + dy * sn, half = window.GttMobility.size(c)[0];
+      return ahead > -half - 8 && ahead < half + far && Math.abs(dy * cs - dx * sn - lat) < 8.5 && Math.abs(c.lift || 0) < 5;
+    });
+    let want = lane;
+    if (blocked(lane, 60)) want = !blocked(-3, 75) ? -3 : lane;
+    if (want === lane && blocked(lane, 24) && (r.jam = (r.jam || 0) + dt) < 3.5) speed *= 0.25;
+    else if (want !== lane || !blocked(lane, 24)) r.jam = Math.max(0, (r.jam || 0) - dt * 0.5);
+    r.lat = (r.lat || 0) + clamp(want - (r.lat || 0), -14 * dt, 14 * dt);
+    r.x = r.px; r.y = r.py;
     let remaining = speed * dt, guard = 0;
     while (remaining > 0 && r.idx < poly.length && guard++ < 12) {
       const t = poly[r.idx];
@@ -1624,6 +1659,8 @@
       if (d <= remaining) { r.x = t.x; r.y = t.y; remaining -= d; r.idx++; }
       else { r.x += (dx / d) * remaining; r.y += (dy / d) * remaining; remaining = 0; }
     }
+    r.px = r.x; r.py = r.y;
+    r.x -= Math.sin(r.angle) * r.lat; r.y += Math.cos(r.angle) * r.lat;
     return r.idx >= poly.length;
   }
 
@@ -1647,7 +1684,7 @@
       const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
       if (d < 12.5 && d > 0.001) {
         const nx = dx / d, ny = dy / d, overlap = 12.5 - d;
-        r.x += nx * overlap * 0.75; r.y += ny * overlap * 0.75;
+        r.x += nx * overlap * 0.75; r.y += ny * overlap * 0.75; r.px += nx * overlap * 0.75; r.py += ny * overlap * 0.75;
         p.x -= nx * overlap * 0.25; p.y -= ny * overlap * 0.25;
         const rel = Math.hypot(p.vx - Math.cos(r.angle) * r.speed, p.vy - Math.sin(r.angle) * r.speed);
         const vn = p.vx * nx + p.vy * ny;
@@ -1655,8 +1692,8 @@
         r.stun = Math.max(r.stun || 0, 0.35);
         if (rel > 70 && run.collideCd <= 0) {
           taxiImpact((p.x+r.x)/2,(p.y+r.y)/2,rel);
-          run.collideCd = 1.4; run.collisions++; damageCar(7 + rel / 14);
-          run.fines = Math.round((run.fines + COLLISION_FINE) * 100) / 100;
+          run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
+          if (!run.practice) addFine(COLLISION_FINE);
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + r.x) / 2, (p.y + r.y) / 2, 9, "#ffcf6a");
@@ -1753,7 +1790,7 @@
         audio.mix?.effect("ouch", .22, pd, "voice");
         if (G.run.practice) { audio.thud(1); G.camera.shake = Math.max(G.camera.shake, 6); p.vx *= 0.6; p.vy *= 0.6; if (G.run.free) G.run.free.assault = true; }
         else {
-        addFine(6); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
+        countHit(); addFine(6); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
         p.vx *= 0.3; p.vy *= 0.3;
         addPop(p.x, p.y - 20, "Pedone! -" + fmtEur(6), "#ff6b5e", 11, 1.5);
         toast("Hai urtato un pedone: multa di " + fmtEur(6) + " e reputazione in calo.", "bad");
@@ -1827,7 +1864,7 @@
             p.vx *= 0.6; p.vy *= 0.6;
             audio.say("Ehi! Attento!");
             if (run && !run.practice) {
-              addFine(12); infraction(8);
+              countHit(); addFine(12); infraction(8);
               addPop(p.x, p.y - 22, "Ciclista! -" + fmtEur(12), "#ff6b5e", 11, 1.5);
               toast("Hai urtato un ciclista: multa di " + fmtEur(12) + " e reputazione in calo.", "bad");
             }
@@ -1868,7 +1905,7 @@
     if (call.phase === "pickup") {
       const d = Math.hypot(call.pickup.x - p.x, call.pickup.y - p.y);
       if (d < 50) {
-        if (p.speed < 115) { pickUp(); return; }
+        if (p.speed < STOP_SPEED) { pickUp(); return; }
         if (run.elapsed - (call.slowMsgAt || -9) > 1.6) {
           call.slowMsgAt = run.elapsed;
           addPop(p.x, p.y - 22, "Rallenta per caricare!", "#ffd447", 9, 1.1);
@@ -1881,8 +1918,8 @@
       call.travel += p.speed * dt;
       call.meter = (call.travel / 1000) * RATE_PER_1000 * (call.kind === "group" ? 1.5 : 1);
       const d = Math.hypot(call.dest.x - p.x, call.dest.y - p.y);
-      if (!call.moving && d < 50 && p.speed < 85) { deliver(); return; }
-      if (!call.moving && d < 85 && p.speed >= 85) {
+      if (!call.moving && d < 50 && p.speed < STOP_SPEED) { deliver(); return; }
+      if (!call.moving && d < 85 && p.speed >= STOP_SPEED) {
         if (run.elapsed - (call.slowMsgAt || -9) > 1.6) {
           call.slowMsgAt = run.elapsed;
           addPop(p.x, p.y - 22, "Fermati nel cerchio!", "#6fe08a", 9, 1.1);
@@ -2157,7 +2194,7 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function fillMapPanel() {
-    const run = G.run, call = G.call, p = G.player;
+    const run = G.run, call = G.call, p = eye();
     const box = $("map-call"), list = $("map-places");
     if (box) {
       box.classList.remove("missions");
@@ -2266,7 +2303,7 @@
     const loc = M.locs.find((l) => l.name === "Piazzale Oberdan") || M.locs[0];
     const p = G.player;
     G.rescue=null;
-    G.run = null; G.call = null; G.rivals.length = 0; G.traffic.length = 0; G.peds.length = 0; G.skids.length = 0; G.pops.length = 0; G.particles.length = 0;
+    G.run = null; G.call = null; G.rivals.length = 0; G.traffic.length = 0; G.peds.length = 0; G.bikes.length = 0; G.cityEvent = null; G.pins = null; G.skids.length = 0; G.pops.length = 0; G.particles.length = 0;
     G.route = null; G.guidePoint = null; G.previewPickup = null; G.police = null; hooks.story?.clear();
     Object.assign(p, makePlayer());
     p.x = loc.x; p.y = loc.y;
@@ -2329,7 +2366,7 @@
 
   window.TaxiGame = {
     hooks, init, punch, crowdHit, carCrash, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
-    setOnFoot, fillMapPanel, spendCredits, earn, changeRep, toast, splash, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
+    setOnFoot, fillMapPanel, spendCredits, payFoot, earn, changeRep, toast, splash, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },
     get save() { return save; },

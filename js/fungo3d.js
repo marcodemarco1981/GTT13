@@ -29,7 +29,7 @@ export function createMushroom({T,scene}){
   scene.add(mesh);
   const soft=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{uK:{value:1}},
     vertexShader:`varying float vF;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vF=abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));gl_Position=projectionMatrix*p;}`,
-    fragmentShader:`uniform float uK;varying float vF;void main(){float a=pow(vF,2.2)*uK;gl_FragColor=vec4(mix(vec3(1.,.45,.12),vec3(1.,.93,.75),vF)*1.6*a,a);}`});
+    fragmentShader:`uniform float uK;varying float vF;void main(){float a=pow(max(vF,0.),2.2)*uK;gl_FragColor=vec4(mix(vec3(1.,.45,.12),vec3(1.,.93,.75),vF)*1.6*a,a);}`});
   // Palla di fuoco, onda d'urto a terra, anello di condensa.
   const glow=(color,opacity)=>new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,fog:false,side:T.DoubleSide});
   const ball=new T.Mesh(new T.SphereGeometry(1,28,18),soft),wave=new T.Mesh(new T.RingGeometry(.86,1,72).rotateX(-Math.PI/2),glow(0xffd9a8,.7)),

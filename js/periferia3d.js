@@ -3,6 +3,7 @@
 // 2) giardini con siepi, muretti, cancelli, vialetti, alberi; 3) misure delle case (lato strada, garage).
 // Tutto è deterministico: stessa casa, stesso giardino. Le recinzioni sono decorative, senza collisioni.
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
+import { piece } from "./pezzi3d.js?v=1";
 
 const HOMES=new Set(["house","detached","semidetached_house","terrace","residential","bungalow"]);
 export const SMALL=new Set(["hut","shed","garage","garages","carport","service","tomb","roof","greenhouse"]);
@@ -99,24 +100,24 @@ export function createSuburbs({T,M,mobile,areaOf}){
   }
 
   // ---------- pannelli di recinzione, 6 unità l'uno ----------
-  const bar=(w,h,d,x,y,z)=>new T.BoxGeometry(w,h,d).translate(x,y,z);
-  const thin=(x,y,h,w=.12)=>{const g=new T.CylinderGeometry(w*.7,w*.7,h,4,1,true);return g.translate(x,y,0);};
-  const flat=list=>mergeGeometries(list.map(g=>g.index?g.toNonIndexed():g));
-  const LEN=6;
+  // Modelli di CASA (GTT-Prova-Blender/casa), già tinti: un elenco di colori per tipo.
+  const LEN=6,WALL=["#cbbfa8","#b9ac98","#d8c9a8","#c7a98c"],IRON=["#2f3438","#3d5a4a","#4a3a30","#e2e0da"],WOOD=["#8a6240","#6e4a32","#a08058","#7a8a7a"];
+  const of=(name,list)=>list.map(c=>piece(name,c));
   const panels={
-    muretto:bar(LEN+.1,2,.7,0,1,0),
-    ringhiera:flat([bar(LEN,.16,.16,0,4.1,0),...Array.from({length:7},(_,i)=>thin(-2.6+i*.86,3.1,2.2))]),
-    rete:flat([bar(LEN,.1,.1,0,3.9,0),bar(LEN,.06,.06,0,2.9,0),bar(LEN,.06,.06,0,1.9,0),bar(LEN,.06,.06,0,.9,0),bar(.24,4.1,.24,-3,2.05,0)]),
-    legno:flat([bar(LEN,.7,.14,0,1.1,0),bar(LEN,.7,.14,0,2.1,0),bar(LEN,.7,.14,0,3.1,0),bar(.4,4,.4,-3,2,0)]),
-    siepe:(()=>{
-      const g=new T.BoxGeometry(LEN+.5,4.4,2.3,4,2,1),p=g.attributes.position;
+    muretto:of("muretto",WALL),ringhiera:of("ringhiera",IRON),rete:of("rete",["#6a7a70","#8b9298"]),legno:of("legno",WOOD),cancello:of("cancello",IRON),pilastro:of("pilastro",WALL),
+    cassetta:of("cassetta",["#a82c30","#3a4046"]),garage:of("garage",["#7d5a3c","#8d9499","#3f5a49","#e2ded4"]),comignolo:of("comignolo",["#d8cbb8","#c8a184","#b9ac98"]),antenna:of("antenna",["#ffffff"]),
+    // Siepe: volume mosso con la trama delle foglie (stessa immagine degli alberi).
+    siepe:[(()=>{
+      const g=new T.BoxGeometry(LEN+.5,4.4,2.3,4,2,1).toNonIndexed(),p=g.attributes.position,uv=g.attributes.uv,c=new Float32Array(p.count*3);let seed=5;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       for(let i=0;i<p.count;i++){
-        const x=p.getX(i),y=p.getY(i),z=p.getZ(i),s=Math.sin(x*3.1+y*5.3+z*7.7)*.24,edge=y>1?.82:1;
-        p.setXYZ(i,x,y+(y>0?s:0),z*edge+(z>0?s:-s)*.6);
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i),n=Math.sin(x*3.1+y*5.3+z*7.7)*.3,edge=y>1.5?.82:1;
+        p.setXYZ(i,x,y+(y>0?n:0),z*edge+(z>0?n:-n)*.7);const k=.62+.34*(y/2.2+.4);c.set([k,k,k],i*3);
       }
-      g.computeVertexNormals();return g.translate(0,2.2,0);
-    })()
+      for(let i=0;i<p.count;i+=3){const cx=.42+.14*rnd(),cy=.44+.12*rnd(),a=rnd()*6.28;for(let k=0;k<3;k++)uv.setXY(i+k,(1+cx+.15*Math.cos(a+k*2.094))/3,cy+.15*Math.sin(a+k*2.094));}
+      g.setAttribute("color",new T.BufferAttribute(c,3));g.computeVertexNormals();return g.translate(0,2.2,0);
+    })()]
   };
+  const tone=(name,k)=>panels[name][k%panels[name].length];
   // STILI: muretto + ringhiera, siepe, rete + siepe, legno, muretto + siepe.
   const STYLES=[["muretto","ringhiera"],["siepe"],["rete"],["legno"],["muretto","siepe"]];
   const homesNear=(x,z,r)=>M.buildings.filter(b=>Math.abs(b.cx-x)<r&&Math.abs(b.cy-z)<r&&home(b)?.open).map(b=>home(b));
@@ -163,9 +164,8 @@ export function createSuburbs({T,M,mobile,areaOf}){
           if(!free(px,pz,1.2)||taken(px,pz,h))continue;
           const u=unit({muretto:"muretto",siepe:"siepe",rete:"rete",legno:"staccionata"}[style[0]],px,pz,yaw,{hx:LEN*scale/2});
           for(const part of front||h.style!==0?style:["muretto","ringhiera"]){
-            const m=part==="siepe"?mats.hedge[color%mats.hedge.length]:part==="muretto"?mats.wall[color%mats.wall.length]:part==="legno"?mats.wood:mats.iron[color%mats.iron.length];
             const raised=style.length>1&&part==="siepe";
-            put(panels[part],m,px,raised?.9:0,pz,scale,1,raised?.72:1,yaw,part==="siepe",u);
+            put(tone(part,color),part==="siepe"?mats.hedge[color%mats.hedge.length]:mats.piece,px,raised?.9:0,pz,scale,1,raised?.72:1,yaw,part==="siepe",u);
           }
         }
       };
@@ -175,13 +175,11 @@ export function createSuburbs({T,M,mobile,areaOf}){
       if(free(gx,gz,1.2)&&!taken(gx,gz,h)){
         for(const e of [-1,1]){
           const [px,pz]=at(h,h.gate+e*wide,N1),u=unit("pilastro",px,pz,yaw);
-          put("box",mats.wall[color%mats.wall.length],px,2.5,pz,1.1,5,1.1,yaw,true,u);
-          put("box",mats.trim,px,5.1,pz,1.5,.35,1.5,yaw,false,u);
-          if(e<0){const [mx,mz]=at(h,h.gate-wide-.1,N1+.72);put("box",mats.mail,mx,3.4,mz,.7,.9,.35,yaw,false,u);}
+          put(tone("pilastro",color),mats.piece,px,0,pz,1,1,1,yaw,true,u);
+          if(e<0)put(tone("cassetta",color),mats.piece,px+h.nx*.55,0,pz+h.nz*.55,1,1,1,Math.atan2(h.nx,h.nz),false,u);
         }
         const slide=(h.seed>>>13)%3?wide*1.5:0,[px,pz]=at(h,h.gate+slide,N1-.7),g=unit("cancello",px,pz,yaw,{hx:wide});
-        put(panels.ringhiera,mats.iron[color%mats.iron.length],px,-.6,pz,wide/3,1.05,1,yaw,false,g);
-        put(panels.ringhiera,mats.iron[color%mats.iron.length],px,-2,pz,wide/3,1.05,1,yaw,false,g);
+        put(tone("cancello",color),mats.piece,px,0,pz,wide/3,1,1,yaw,false,g);
       }
       // Verde: alberi negli angoli, cespugli lungo i lati, un'aiuola davanti a casa.
       const spots=[[-T1+4,N0+4],[T1-4,N0+4],[0,N0+5],[-T1+4,N1-4.5],[T1-4,N1-4.5]],trees=1+h.seed%3;
@@ -197,5 +195,5 @@ export function createSuburbs({T,M,mobile,areaOf}){
       }
     }
   }
-  return {uniforms,home,paint,commit,gates,gardens,panels:Object.values(panels),at,REACH};
+  return {uniforms,home,paint,commit,gates,gardens,panels:Object.values(panels).flat(),tone,at,REACH};
 }

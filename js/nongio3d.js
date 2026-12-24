@@ -1,7 +1,7 @@
 // Missione "La baracca sul lago" (guida libera): Nongio aspetta in Parco Cairoli, sale in auto, si va al laghetto
 // e insieme si dà fuoco a una baracca abbandonata. Baracca e personaggio sono inventati: i locali veri non si toccano.
 // Tappe: 0 da incontrare · 1 ti segue a piedi · 2 in auto · 3 molotov · 4 brucia e poi esplode · 5 allontanarsi · 6 finita.
-import {createMushroom} from "./fungo3d.js?v=7";
+import {createMushroom} from "./fungo3d.js?v=8";
 export const PARK={x:10220,y:5933};
 const CABIN={x:15446,y:15070,ry:-Math.PI/2,hw:18,hd:9},NEED=3,BURN=17,ALARM=10.5,REWARD=120;
 

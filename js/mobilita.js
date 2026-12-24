@@ -176,6 +176,63 @@
     c.bay=null;c.leaving=false;
     if(c.passing)c.returning=true;
   }
+  // Agli incroci: strade che toccano la fine di quella percorsa, anche a metà (incroci a T). Chi arriva sceglie dove
+  // svoltare, rallenta e prosegue; l'inversione resta solo in fondo ai vicoli ciechi.
+  let nodes=null;
+  const nodeKey=p=>p.x+","+p.y,open=r=>!!r._cum&&!/pedestrian|footway|path|cycle|steps|service|track/.test(r.cls);
+  function junctions(){
+    nodes=new Map();
+    for(const r of window.GameMap.roads)if(open(r))r.pts.forEach((p,i)=>{const k=nodeKey(p);if(!nodes.has(k))nodes.set(k,[]);nodes.get(k).push({r,i});});
+  }
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  function choose(c){
+    if(!nodes)junctions();
+    const r=c.road,n=r.pts.length,e=c.dir>0?r.pts[n-1]:r.pts[0],b=c.dir>0?r.pts[n-2]:r.pts[1],h=Math.atan2(e.y-b.y,e.x-b.x),long=size(c)[0]>16;
+    const list=[];let sum=0;
+    for(const {r:q,i} of nodes.get(nodeKey(e))||[])for(const dir of [1,-1]){
+      if(q===r||q.oneway&&dir<0)continue;
+      const to=q.pts[i+dir];if(!to||(dir>0?q._total-q._cum[i]:q._cum[i])<14)continue;
+      const turn=wrap(Math.atan2(to.y-e.y,to.x-e.x)-h);if(Math.abs(turn)>(long?1.8:2.3))continue;
+      const w=(.15+Math.max(0,Math.cos(turn)))*(q.w>=21?1:long?.1:.45)*((q.lvl||0)===(r.lvl||0)?1:.5)+.01;
+      list.push({q,i,dir,turn,w});sum+=w;
+    }
+    let k=Math.random()*sum;return list.find(o=>(k-=o.w)<=0)||list[0]||null;
+  }
+  // Rallenta prima della svolta scelta.
+  function bend(c,speed){
+    if(c.parked||c.line)return speed;
+    const left=c.dir>0?c.road._total-c.s:c.s;if(left>85)return speed;
+    if(c.exit===undefined||c.exitFrom!==c.road||c.exitDir!==c.dir){c.exit=choose(c);c.exitFrom=c.road;c.exitDir=c.dir;}
+    const t=c.exit?Math.abs(c.exit.turn):3.1;if(t<.35)return speed;
+    const v=c.exit?Math.max(15,40-17*t):9;return Math.min(speed,Math.sqrt(v*v+90*Math.max(0,left-6)));
+  }
+  // Fine della strada raggiunta: true se il mezzo ha proseguito.
+  function turnInto(c){
+    const e=c.exitFrom===c.road&&c.exitDir===c.dir&&c.exit!==undefined?c.exit:choose(c);c.exit=undefined;
+    if(!e)return false;
+    const {q,i,dir}=e,p=q.pts[i],to=q.pts[i+dir],l=Math.hypot(to.x-p.x,to.y-p.y)||1;
+    const room=(dir>0?q._total-q._cum[i]:q._cum[i])-4,along=((c.x-p.x)*(to.x-p.x)+(c.y-p.y)*(to.y-p.y))/l;
+    c.road=q;c.dir=dir;c.s=q._cum[i]+dir*Math.max(.5,Math.min(room,along));
+    c.lane=c.lat=q.w*.24;c.dodge=null;c.swing=0;c.waitBlock=0;
+    if(c.localCar)Object.assign(c,{localCar:false,bay:null,passing:null,returning:false,leaving:false,signal:0,roadAngle:undefined});
+    if(c.routeBus)Object.assign(c,{stopIn:null,platform:null,departure:0});
+    return true;
+  }
+  // Curve morbide: quando la direzione della strada cambia di colpo, la differenza si riassorbe avanzando.
+  function smooth(c,pos,dt){
+    const step=(c.speed||0)*dt;
+    if(c.rawAngle!==undefined&&(Math.abs(wrap(pos.angle-c.rawAngle))>.03||c.rawRoad!==c.road)){
+      const x=c.x+Math.cos(c.angle)*step-pos.x,y=c.y+Math.sin(c.angle)*step-pos.y;
+      if(Math.hypot(x,y)<30){c.gx=x;c.gy=y;c.ga=wrap(c.angle-pos.angle);}else c.gx=c.gy=c.ga=0;
+    }
+    c.rawAngle=pos.angle;c.rawRoad=c.road;
+    if(c.gx||c.gy||c.ga){
+      const k=Math.exp(-step/9),k2=Math.exp(-step/8);c.gx*=k;c.gy*=k;c.ga*=k2;
+      if(Math.abs(c.gx)+Math.abs(c.gy)<.02&&Math.abs(c.ga)<.004)c.gx=c.gy=c.ga=0;
+      return {x:pos.x+c.gx,y:pos.y+c.gy,angle:pos.angle+c.ga};
+    }
+    return pos;
+  }
   function occupied(G,c,lat,back,front,skip=null){
     const yaw=c.roadAngle??c.angle,tx=Math.cos(yaw),ty=Math.sin(yaw);
     const test=o=>{
@@ -385,5 +442,5 @@
     Object.assign(a,point(a.road,a.s,a.dir,a.road.w*.2));
     if(a.age<6.8)a.patient.down=Math.max(a.patient.down,.45);
   }
-  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,barrier,avoid,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
+  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,barrier,avoid,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,bend,turnInto,smooth,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
 })();
