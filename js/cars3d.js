@@ -21,6 +21,7 @@ export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv",
   // Al posto dei modelli piu' semplici, le auto di chi gioca in tinte diverse: si caricano in sottofondo (CITY_CARS).
   "yaris#b3201f", "pandina#e8e6df", "clio#2f62ad", "i10#8fb4cf", "stilo#9aa0a5", "troc#1f4f86", "volvo850#23272b", "mini#2e6b45",
   "yaris#3d4349", "pandina#d98a1f", "clio#dcdcd8", "stilo#7a1f24", "i10#e0a526", "q3#c9ccd0", "superb#39434f", "superb#dcdcd6", "p911#c8ccd0", "cayenne#1c2026",
+  "e9#b5201c", "integra#d9b021", "m5#23365c", "q3b#8d949a", "x5b#20242a", "courier#e9e9e6", "yu7#2f6b4a", "abarth#a3182c", "m5#c9ccd0", "courier#3d5f8f",
   "marco#566171", // l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
   // Le auto portate da chi gioca, nel piazzale della Pizzeria da Mario (js/luoghi3d.js): si caricano quando ci si avvicina.
   "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff",
@@ -426,6 +427,14 @@ const EXTRA = {
   p911: { file: "N_p911", len: 21.2, lazy: true, paint: [.76,.06,.01] },
   cayenne: { file: "N_cayenne", len: 23.3, lazy: true, paint: [.12,.16,.19] },
   superb: { file: "N_superb", len: 23.0, lazy: true, paint: [.18,.51,.02] },
+  e9: { file: "N_e9", len: 21.9, lazy: true, paint: [1,0,0] },
+  integra: { file: "N_integra", len: 20.6, lazy: true, paint: [.913,.509,.045] },
+  m5: { file: "N_m5", len: 23.5, lazy: true, paint: [.337,0,0] },
+  q3b: { file: "N_q3b", len: 21.1, lazy: true, paint: [0,.017,.141] },
+  x5b: { file: "N_x5b", len: 23.3, lazy: true, paint: [.852,.852,.852] },
+  courier: { file: "N_courier", len: 20.5, lazy: true, paint: [1,1,1] },
+  yu7: { file: "N_yu7", len: 23.6, lazy: true, paint: [0,.275,.05] },
+  abarth: { file: "N_abarth", len: 17.3, lazy: true, paint: [.445,.005,.033] },
   // Queste quattro stanno solo da Mario, con i loro colori.
   uno: { file: "N_uno", len: 17.2, lazy: true }, xtrail: { file: "N_xtrail", len: 22.1, lazy: true },
   p205: { file: "N_p205", len: 17.5, lazy: true }, p911cab: { file: "N_p911cab", len: 21.4, lazy: true },
@@ -435,8 +444,9 @@ const EXTRA = {
   gdf_defender: { file: "N_gdf_defender", len: 18.7, lazy: true },
   stilo: { file: "N_stilo", len: 21.4, lazy: true, paint: [.87,.89,.9] },
 };
-const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely", "p911"], suv: ["q3", "troc", "glb", "cayenne"], hatch: ["yaris", "clio", "stilo", "mini", "superb"], pickup: ["wrangler", "x5"] };
-export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3", "superb", "p911", "cayenne"];
+const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely", "p911", "m5", "integra", "e9"], suv: ["q3", "troc", "glb", "cayenne", "x5b", "q3b", "yu7"], hatch: ["yaris", "clio", "stilo", "mini", "superb", "abarth", "courier"], pickup: ["wrangler", "x5"] };
+export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3", "superb", "p911", "cayenne",
+  "e9", "integra", "m5", "q3b", "x5b", "courier", "yu7", "abarth"];
 // Pattuglie: lampeggianti [avanti, alto, di lato, lungo, spesso, largo] nelle misure di gioco.
 const GIULIA = [-1.84, 6.77, 1.18, 1.15, .42, 2.3], GIULIETTA = [-1.35, 6.89, 1.18, 1.2, .44, 2.3];
 export const PATROLS = { ps_giulia: GIULIA, ps_giulietta: GIULIETTA, cc_giulia: GIULIA, cc_giulietta: GIULIETTA, gdf_defender: [-.5, 9.25, 2.4, .8, .8, .8], police: [-.73, 7.35, 1.77, 1.35, .6, 2.2] };

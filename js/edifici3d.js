@@ -27,7 +27,7 @@ const SITES={
   castello:{x:9304.5,z:6529.5,nx:.5233,nz:.8522,b:2987,y:89,old:"castello"},
   smaria:{x:9392,z:6420,nx:-.8682,nz:.4961,b:3125,y:89.5,h:24,also:[3045,2947]},
   contadinanza:{x:9280,z:6259.5,nx:.815,nz:.5795,b:2946,y:88,h:27},
-  bollani:{x:9160.5,z:6711,nx:-.6644,nz:.7474,b:2986,y:5,h:30},
+  bollani:{x:9189,z:6707,nx:-.61,nz:.7924,b:2986,y:5.2,h:30},
   // seconda serie: palazzi, porte, stadio e case del centro
   aronco:{x:9014,z:6941.5,nx:-.7226,nz:-.6912,b:3133,also:[3186],h:58,all:true,old:"aronco",always:true},
   manin:{x:9772.93,z:6574.56,nx:.888,nz:-.46,b:3623,old:"manin",always:true},

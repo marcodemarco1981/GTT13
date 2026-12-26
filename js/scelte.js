@@ -20,7 +20,7 @@
   let livello = Object.hasOwn(LIVELLI, s.livello) ? s.livello : "medio", taxi = TAXI.some(t => t.id === s.taxi) ? s.taxi : null;
   const scrivi = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, livello, taxi })); } catch (e) { /* storage non disponibile */ } };
   const mio = () => TAXI.find(t => t.id === taxi) || TAXI[0];
-  const ELETTRICHE = ["modely", "xtrail", "xpeng"]; // suono in js/motore.js; in Unreal: Scelte::Elettrica
+  const ELETTRICHE = ["modely", "xtrail", "xpeng", "yu7"]; // suono in js/motore.js; in Unreal: Scelte::Elettrica
   window.GttScelte = {
     LIVELLI, TAXI, elettrica: nome => ELETTRICHE.includes(nome),
     get livello() { return livello; }, set livello(v) { if (Object.hasOwn(LIVELLI, v)) { livello = v; scrivi(); } },

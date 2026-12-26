@@ -1,4 +1,4 @@
-import {CHASERS} from "./cars3d.js?v=31";
+import {CHASERS} from "./cars3d.js?v=32";
 import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
 // Polizia e carabinieri inseguono, la guardia di finanza sta ai posti di blocco (la polizia locale fa solo le multe dei turni).
 // Guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono

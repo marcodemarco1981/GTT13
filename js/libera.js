@@ -1,7 +1,7 @@
-import {driveCar,PARKED_MODELS,modelOf} from "./cars3d.js?v=31";
+import {driveCar,PARKED_MODELS,modelOf} from "./cars3d.js?v=32";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=21";
+import {interventi} from "./interventi.js?v=22";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=11";
 import {createJobs} from "./lavori3d.js?v=5";
@@ -169,8 +169,8 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   const NAMES={bus:["l’autobus","Autobus fermato","RUBA BUS"],truck:["il camion","Camion fermato","RUBA CAMION"],van:["il furgone","Furgone fermato","RUBA FURGONE"],fire:["il camion dei pompieri","Pompieri fermati","RUBA CAMION"],ambulance:["l’ambulanza","Ambulanza fermata","RUBA MEZZO"]};
   const vehicleName=a=>a.kind==="traffic"&&NAMES[window.taxi3d?.trafficType?.(a.obj)]||["l’auto","Auto fermata","RUBA AUTO"];
   // Tipo di un'auto in sosta: decide prestazioni e motore come per quelle del traffico.
-  const PARKED_TYPES={"blue-city-car":"city","blue-hatchback-car":"hatch","compact-suv":"suv",sports2:"sports",yaris:"hatch",i10:"city",stilo:"sedan",troc:"suv",volvo850:"sedan",xpeng:"sedan",glb:"suv",mini:"hatch",q3:"suv",wrangler:"suv",clio:"hatch",modely:"sports",x5:"suv",rs6:"sports",pandina:"city"};
-  const PARKED_NAMES={"yaris": "Toyota Yaris", "i10": "Hyundai i10", "stilo": "Fiat Stilo", "troc": "Volkswagen T-Roc", "volvo850": "Volvo 850", "xpeng": "XPENG L03", "glb": "Mercedes GLB", "mini": "MINI Cooper", "q3": "Audi Q3", "wrangler": "Jeep Wrangler", "clio": "Renault Clio", "modely": "Tesla Model Y", "x5": "BMW X5 M", "rs6": "Audi RS6", "pandina": "Fiat Pandina"};
+  const PARKED_TYPES={"blue-city-car":"city","blue-hatchback-car":"hatch","compact-suv":"suv",sports2:"sports",yaris:"hatch",i10:"city",stilo:"sedan",troc:"suv",volvo850:"sedan",xpeng:"sedan",glb:"suv",mini:"hatch",q3:"suv",wrangler:"suv",clio:"hatch",modely:"sports",x5:"suv",rs6:"sports",pandina:"city",p911:"sports",p911cab:"sports",cayenne:"suv",superb:"sedan",uno:"city",xtrail:"suv",p205:"hatch",e9:"sports",integra:"sports",m5:"sports",q3b:"suv",x5b:"suv",courier:"van",yu7:"suv",abarth:"hatch"};
+  const PARKED_NAMES={"yaris": "Toyota Yaris", "i10": "Hyundai i10", "stilo": "Fiat Stilo", "troc": "Volkswagen T-Roc", "volvo850": "Volvo 850", "xpeng": "XPENG L03", "glb": "Mercedes GLB", "mini": "MINI Cooper", "q3": "Audi Q3", "wrangler": "Jeep Wrangler", "clio": "Renault Clio", "modely": "Tesla Model Y", "x5": "BMW X5 M", "rs6": "Audi RS6", "pandina": "Fiat Pandina", "p911": "Porsche 911", "p911cab": "Porsche 911 Turbo S Cabrio", "cayenne": "Porsche Cayenne", "superb": "Skoda Superb RS", "uno": "Fiat Uno", "xtrail": "Nissan X-Trail", "p205": "Peugeot 205 GTI", "e9": "BMW 3.0 CSL", "integra": "Acura Integra Type R", "m5": "BMW M5", "q3b": "Audi Q3", "x5b": "BMW X5", "courier": "Ford Transit Courier", "yu7": "Xiaomi YU7", "abarth": "Abarth 595"};
   const parkedType=model=>{const n=(PARKED_MODELS[model]||"").split("#")[0];return PARKED_TYPES[n]||(window.GttMobility.PERF[n]?n:"sedan");};
   // Chi viene derubato scappa a piedi e poi sparisce.
   function flee(r,x,y,angle){

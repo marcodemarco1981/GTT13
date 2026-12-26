@@ -5,6 +5,7 @@
 // gente ci sono alieni di ogni specie (e un disco volante sopra il locale).
 // Le figure si accendono solo quando il giocatore è vicino.
 // ============================================================
+import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { SKATE, skateSpot } from "./skate3d.js?v=2";
 export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK = 1 }) {
   const K = personK;
@@ -81,6 +82,22 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
     if (rnd() < 0.6) { const gl = new THREE.Mesh(glassGeo, std("#54f0ff", { emissive: "#54f0ff", emissiveIntensity: 0.9 })); gl.position.set(0.6, -3.6, 0); arms[1].add(gl); }
     g.userData = { body, arms, ph: rnd() * 6.28, base: sc };
     return g;
+  }
+  // Gli alieni veri (assets/models/mostri) prendono il posto di quelli fatti di forme semplici quando ci si avvicina;
+  // finche' non sono pronti, o senza rete, restano questi ultimi.
+  let aliensAsked = false;
+  async function realAliens(list) {
+    if (aliensAsked) return; aliensAsked = true;
+    const loader = new GLTFLoader();
+    const models = (await Promise.all(["vecchio", "occhio"].map(k => loader.loadAsync(`assets/models/mostri/AL_${k}.glb`).catch(() => null)))).filter(Boolean);
+    if (!models.length) return;
+    list.forEach((e, i) => {
+      const u = e.fig.userData, m = models[i % models.length].scene.clone();
+      m.traverse(o => { if (o.isMesh) o.castShadow = !window.TAXI_TOUCH; });
+      m.scale.multiplyScalar(4.2 / K * (.9 + (i * 7 % 5) * .05)); m.rotation.y = Math.PI / 2; // 4,2 px per metro; il modello guarda +z, il gioco +x
+      for (const c of u.body.children) c.visible = false;
+      u.body.scale.setScalar(1); u.body.add(m);
+    });
   }
 
   // ---- singoli gruppi ----
@@ -236,6 +253,7 @@ export function initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, per
         const on = Math.hypot(c.bar.x - cx, c.bar.y - cy) < 460 && (!c.nightOnly || night);
         if (on !== c.root.visible) c.root.visible = on;
         if(!on)continue;
+        if(c.aliens.length)realAliens(c.aliens);
         const h=hour??(night?22:G.run?.shift.id==="punta"?17:9);
         const turnout=h<2?.65:h<6?.12:h<11?.38:h<15?.7:h<17?.46:h<23?1:.82;
         const count=extreme?Math.ceil(turnout*c.people.length):c.people.length;

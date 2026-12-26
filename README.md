@@ -1338,3 +1338,12 @@ python3 tools/osm/bake_map.py
 ## Release 188 · Auto elettriche
 
 - Tesla Model Y, Nissan X-Trail e XPENG hanno il suono da auto elettrica, come taxi scelto o prese in giro: elenco in `js/scelte.js` (`ELETTRICHE`), suoni calcolati in `js/motore.js` (`renderElettrico`, `Engine.electric`: sibilo, rotolamento, avviso per i pedoni sotto i 30 km/h). Alla partenza due note al posto del motorino d'avviamento (`js/suono.js`). `free.electric` dice se il mezzo preso è elettrico.
+
+## Release 189 · Auto nuove, alieni, zombie e Arco Bollani
+
+- **Auto** (sosta e traffico, `EXTRA`, `PARKED_MODELS`, `MODELS`, `CITY_CARS` in `js/cars3d.js`): BMW 3.0 CSL (`e9`), Acura Integra (`integra`), BMW M5 (`m5`), Audi Q3 (`q3b`), BMW X5 (`x5b`), Ford Transit Courier (`courier`), Xiaomi YU7 (`yu7`, elettrica), Abarth 595 (`abarth`). Golf GTI e Ferrari SF90 sono solo in Unreal: la licenza non permette, o non dice, se i file si possono pubblicare.
+- `js/libera.js`: nome e categoria di guida per tutte le auto prese in giro, comprese quelle delle release 185 e 186 che risultavano "Berlina".
+- **Zombie**: `js/zombi3d.js` (nuovo), dieci sul prato sotto i casermoni di viale Forze Armate (sei sul telefono). Vagano, inseguono piano chi è a piedi, mordono (9 di salute, da parare con Q); due pugni, un'esplosione o il taxi li stendono per 7 secondi. Le stesse regole sono in `Zombi.cpp` nella versione Unreal: si cambiano insieme. I modelli si caricano solo da vicino.
+- **Alieni** del Bar Torriani: `realAliens` in `js/crowd3d.js` mette i modelli `assets/models/mostri/AL_*`; finché non sono pronti restano quelli di forme semplici. Demogorgone e Jawa solo in Unreal: sono personaggi di altri.
+- **Arco Bollani**: rifatto dalla foto e spostato a cavallo della salita (`js/edifici3d.js`, muri in `js/map.js`, edificio 2986 in `js/mapdata.js`).
+- Crediti in "Come si gioca", `CREDITI-AUTO.txt` e `assets/models/mostri/CREDITI.txt`. **Cinque auto sono CC BY-NC-SA (uso non commerciale)**: `integra`, `q3b`, `x5b`, `courier`, `yu7`. Se il gioco si vende o ha pubblicità vanno tolte.

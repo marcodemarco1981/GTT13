@@ -8,10 +8,11 @@ import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
 import { createUse } from "./usa3d.js?v=2";
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=33";
-import { dressPerson, PERSON_K, strike } from "./models3d.js?v=56";
+import { entrances,room } from "./interni.js?v=34";
+import { dressPerson, PERSON_K, strike } from "./models3d.js?v=57";
 import { createDecor } from "./arredi3d.js?v=3";
-import { initCrowd } from "./crowd3d.js?v=63";
+import { initZombi } from "./zombi3d.js?v=1";
+import { initCrowd } from "./crowd3d.js?v=64";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=2";
 import { initGrigliata } from "./grigliata3d.js?v=3";
@@ -1393,6 +1394,7 @@ export function initBars(ctx) {
     moveLamp();
     crowd.update(dt);
     skate.update(dt);
+    zombi.update(dt);
     errands.update(dt, t, foot);
     if(G.state==="playing")updateBrawl(dt);
     station.update(dt, G.onFoot && !foot.inside);
@@ -1715,9 +1717,10 @@ export function initBars(ctx) {
   const padel3d = initPadel3d({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K });
   const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
+  const zombi = initZombi({ THREE, scene, M, G, T, foot, toast: showToast, guard: () => performance.now() < guardUntil });
   function addBlock(b){const all=[{...b},{...b,hw:b.hw+.8,hd:b.hd+.8}];footprints.push(all[0]);camBoxes.push(all[1]);return on=>{for(const v of all)v.x=on?b.x:1e9;};}
   const skate = initSkate({ THREE, scene, G, T, createPersonFigure, personK: PERSON_K, block: addBlock, foot, crowd });
-  { const blast = crowd.blast; crowd.blast = (x, z, near, far) => { blast(x, z, near, far); skate.blast(x, z, Math.max(near, far * 0.35)); }; }
+  { const blast = crowd.blast; crowd.blast = (x, z, near, far) => { blast(x, z, near, far); skate.blast(x, z, Math.max(near, far * 0.35)); zombi.blast(x, z, near, far); }; }
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
   // Cose da usare con E e autobus da passeggero (js/usa3d.js).
@@ -1739,7 +1742,7 @@ export function initBars(ctx) {
   foot.camReset = () => { footCamYaw = foot.angle; footCamReady = false; };
   T.hooks.onFootChange = (v) => { if (!v) cleanupFoot(); };
   T.hooks.collideExtra = (x, y, rad) => (G.crew && window.GttMobility.push(x, y, rad, G.crew, G.crew.angle, window.GttMobility.sizeOf("van"))) || (G.rescue && window.GttMobility.push(x, y, rad, G.rescue, G.rescue.angle, window.GttMobility.sizeOf("ambulance"))) || barBlocked(x, y, rad) || crowd.solid(x, y, rad) || skate.solid(x, y, rad);
-  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a) || strikeAny(x, y, a);
+  T.hooks.punchExtra = (x, y, a) => brawlPunch(x, y, a) || zombi.punch(x, y, a) || crowd.punch(x, y, a) || skate.punch(x, y, a) || strikeAny(x, y, a);
   playerFig.userData.untouchable = true;
   function strikeAny(x, y, a) {
     const h = strike(x, y, a); if (!h) return false;
@@ -1758,7 +1761,7 @@ export function initBars(ctx) {
     },
     // Volume solido in più; la funzione restituita lo toglie (false) o lo rimette (true).
     addBlock, use, events, talk, warm,
-    skate, crowd, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    skate, crowd, zombi, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }
