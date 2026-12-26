@@ -15,10 +15,11 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const screens = {
-    menu: $("screen-menu"), shifts: $("screen-shifts"), garage: $("screen-garage"), help: $("screen-help"), career: $("screen-career"),
+    menu: $("screen-menu"), shifts: $("screen-shifts"), garage: $("screen-garage"), help: $("screen-help"), career: $("screen-career"), options: $("screen-options"), taxi: $("screen-taxi"),
     pause: $("screen-pause"), map: $("screen-map"), end: $("screen-end"),
   };
-  const allOverlays = ["shifts", "garage", "career", "help", "pause", "map", "end"];
+  const allOverlays = ["shifts", "garage", "career", "help", "options", "taxi", "pause", "map", "end"];
+  const PANELS = ["shifts", "garage", "career", "help", "options", "taxi"];
   let menuPanel = null;
 
   function hideAllOverlays() {
@@ -27,18 +28,21 @@
     menuPanel = null;
   }
   function openMenuPanel(name) {
-    for (const k of ["shifts", "garage", "career", "help"]) screens[k].classList.add("hidden");
+    for (const k of PANELS) screens[k].classList.add("hidden");
     menuPanel = name;
     screens[name].classList.remove("hidden");
     if (name === "shifts") renderShifts();
     if (name === "garage") renderGarage();
     if (name === "career") renderCareer();
+    if (name === "options") pagine.opzioni();
+    if (name === "taxi") pagine.scelta();
     T.audio.click();
   }
   function closeMenuPanel() {
-    for (const k of ["shifts", "garage", "career", "help"]) screens[k].classList.add("hidden");
-    menuPanel = null;
+    for (const k of PANELS) screens[k].classList.add("hidden");
+    menuPanel = null; pagine.scorda();
   }
+  const pagine = window.GttScelte.pagine(T, openMenuPanel, closeMenuPanel, () => refreshMenu());
 
   // ---------------- stato di gioco → schermate ----------------
   T.hooks.onStateChange = function (state) {
@@ -295,6 +299,8 @@
     on("btn-garage", () => openMenuPanel("garage"));
     on("btn-career", () => openMenuPanel("career"));
     on("btn-help", () => openMenuPanel("help"));
+    on("btn-options", () => openMenuPanel("options"));
+    on("pause-options", () => openMenuPanel("options"));
     on("btn-mute", () => { T.ensureAudio(); T.toggleMute(); renderMute(); if (!T.save.muted) T.audio.click(); });
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { T.audio.click(); closeMenuPanel(); }));
     on("pause-resume", () => { T.audio.click(); T.resumeGame(); });

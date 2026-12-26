@@ -502,9 +502,14 @@
       const cabin=view?.cockpit&&!view?.windowOpen;
       const ride=G.run?.free?.ride,type=G.run?.free?.type;
       this.drivenEngine=ride==="car"?["bus","truck","fire","van","ambulance","pickup"].includes(type)?"diesel":["city","hatch"].includes(type)?"city":type==="sports"?"sport":"taxi":null;
+      // Tesla, X-Trail e XPENG vanno a corrente (elenco in js/scelte.js), da taxi o prese in giro.
+      const volt=ride==="car"?!!G.run.free.electric:!ride&&window.GttScelte.elettrica(window.GttScelte.taxi);if(volt)this.drivenEngine="electric";
       if(this.driving!==(!foot&&ride!=="bike") || G.run!==this.run){
         this.run=G.run;this.driving=!foot&&ride!=="bike";
-        if(this.driving){
+        if(this.driving?volt:this.wasVolt){ // due note al posto del motorino d'avviamento
+          this.wasVolt=this.driving;const [a,b]=this.driving?[587,880]:[880,587];this.tone(a,a,.16,.05,0,0,this.buses.engine);this.tone(b,b,.3,.05,0,.15,this.buses.engine);
+        }else if(this.driving){
+          this.wasVolt=false;
           if(!this.effect("ignition",.27,null,"engine"))this.sample("start",.26,1,0,"engine");
         }else if(!this.effect("engine-off",.23,null,"engine"))this.sample("off",.22,1,0,"engine");
         if(!this.effect("door-open",.22))this.sample("door",.22,1,-.7);

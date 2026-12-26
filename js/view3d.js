@@ -18,19 +18,19 @@ import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=5";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=48";
+import { freePlay } from "./libera.js?v=50";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=103";
-import { createStreetLife } from "./vitaUltra.js?v=39";
+import { initBars } from "./bars3d.js?v=105";
+import { createStreetLife } from "./vitaUltra.js?v=41";
 import { createDirector } from "./regiaUltra.js?v=11";
 import { createFittings } from "./infissi3d.js?v=3";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
-import { createExtreme } from "./extreme.js?v=41";
-import {drawRoom} from "./interni.js?v=31";
+import { createExtreme } from "./extreme.js?v=43";
+import {drawRoom} from "./interni.js?v=33";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -41,10 +41,10 @@ import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=54";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=56";
 import { createCityDetails } from "./cittaUltra.js?v=9";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=29";
-import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=4";
+import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=31";
+import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=6";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -2726,13 +2726,27 @@ function buildTaxi() {
   heroReady.then(()=>{
     const hero=dressHeroTaxi({group,brakeMat,amberMat,trim:darkTrim,signTex,doorTex});
     if(!hero) return;
-    hero.holder.visible=body.visible;
+    hero.holder.visible=true;
+    // La carrozzeria scelta sta accanto alla berlina, nello stesso gruppo: si vede una sola delle due.
+    const shell=new THREE.Group();shell.visible=body.visible;group.add(shell);shell.add(hero.holder);
+    const models=new Map();let shown=null;
+    const choose=async()=>{
+      const id=window.GttScelte.taxi;
+      try{if(id!=="classico"&&!models.has(id)){const m=await buildTaxiModel(id,{tint:hero.tint,brake:brakeMat});models.set(id,m);m.group.visible=false;shell.add(m.group);}}
+      catch(error){console.warn("Taxi non caricato:",id,error);}
+      if(id!==window.GttScelte.taxi)return;
+      if(shown)shown.group.visible=false;
+      shown=models.get(id)||null;hero.holder.visible=!shown;wheelData.length=0;
+      if(shown){shown.group.visible=true;wheelData.push(...shown.wheels);group.userData.wheelRadius=shown.radius*CAR_SCALE;}
+      else group.userData.wheelRadius=round.radius;
+    };
     body.visible=false;
     for(const w of wheelData) w.pivot.visible=false;
     wheelData.length=0;
     group.userData.tint=hero.tint;
     // Rollio e beccheggio come prima, sul nuovo corpo vettura.
-    group.userData.body=hero.holder;
+    group.userData.body=shell;
+    window.addEventListener("gtt-taxi",choose);choose(); // dopo aver nascosto le ruote di riserva
   });
   return group;
 }

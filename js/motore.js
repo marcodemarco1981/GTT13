@@ -33,12 +33,26 @@
     r=.1/Math.sqrt(r/n||1);let mean=0;for(let i=0;i<n;i++)mean+=out[i]/n;for(let i=0;i<n;i++)out[i]=(out[i]-mean)*r;
     return out;
   }
+  // Auto elettrica: tre giri di due secondi che si ripetono senza scatti (solo frequenze intere). Li usa anche Unreal (strumenti/suoni.js).
+  // sibilo: motore e inverter; corpo: rotolamento e ingranaggi; avas: l'avviso per i pedoni alle basse velocità.
+  function renderElettrico(kind,rate=RATE){
+    const n=rate*2,out=new Float32Array(n),PI2=2*Math.PI;
+    const NOTE={sibilo:[[640,1],[643,.55],[1280,.34],[1600,.26],[1607,.16],[2560,.09],[3200,.05]],corpo:[[62,1],[93,.8],[124,.55],[187,.4],[310,.22],[437,.12]],avas:[[196,.8],[294,1],[297,.5],[392,.45],[588,.16]]}[kind];
+    let seed=11;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(const [i,[f,a]] of NOTE.entries())for(let k=0;k<n;k++){const t=k/rate;out[k]+=a*Math.sin(PI2*f*t+i*1.7+(kind==="sibilo"?.35*Math.sin(PI2*5*t):0));}
+    if(kind==="corpo"){ // rotolamento: rumore morbido, circolare
+      const w=new Float32Array(n);let y=0;for(let k=0;k<n;k++)w[k]=rnd()*2-1;for(let p=0;p<2;p++)for(let k=0;k<n;k++){y+=.06*(w[k]-y);if(p)out[k]+=y*5;}
+    }
+    if(kind==="avas")for(let k=0;k<n;k++)out[k]*=.8+.2*Math.sin(PI2*2*k/rate);
+    let r=0;for(let k=0;k<n;k++)r+=out[k]*out[k];r=.1/Math.sqrt(r/n);for(let k=0;k<n;k++)out[k]*=r;
+    return out;
+  }
   class Engine{
     constructor(ctx,to){
       if(window.TAXI_TOUCH)REFS=[950,1900,3700]; // sul telefono meno strati
       this.c=ctx;this.rpm=IDLE;this.gear=0;this.held=1;this.cut=0;this.load=0;this.last=0;this.voices=[];
       this.low=ctx.createBiquadFilter();this.low.type="lowpass";this.low.frequency.value=900;this.low.Q.value=.4;
-      this.out=ctx.createGain();this.out.gain.value=0;this.low.connect(this.out).connect(to);
+      this.out=ctx.createGain();this.out.gain.value=0;this.low.connect(this.out).connect(to);this.bus=to;
       // Un ciclo per volta, per non fermare il gioco.
       const jobs=REFS.flatMap((r,i)=>[0,1].map(l=>[r,l,i]));
       const next=()=>{
@@ -49,9 +63,26 @@
       };
       setTimeout(next,0);
     }
-    // v: velocità 0..1 rispetto alla massima. kind: taxi, city, diesel, sport.
+    electric(v,throttle,on){
+      const c=this.c,t=c.currentTime,set=(p,x,k)=>p.setTargetAtTime(x,t,k);
+      if(on&&!this.volt){
+        this.volt={};
+        for(const kind of ["sibilo","corpo","avas"]){
+          const data=renderElettrico(kind),b=c.createBuffer(1,data.length,RATE),s=c.createBufferSource(),g=c.createGain();b.getChannelData(0).set(data);
+          s.buffer=b;s.loop=true;g.gain.value=0;s.connect(g).connect(this.bus);s.start();this.volt[kind]={s,g};
+        }
+      }
+      if(!this.volt)return;
+      const m=clamp(v*7),frena=!throttle&&v>.07,q=this.volt,L=this.load;
+      set(q.sibilo.g.gain,on?m*(.10+.30*L+(frena?.13:0))*(1-.25*v):0,.07);set(q.sibilo.s.playbackRate,.32+2.1*Math.min(1.2,v),.05);
+      set(q.corpo.g.gain,on?m*(.12+.32*v+.12*L):0,.08);set(q.corpo.s.playbackRate,.7+1.1*Math.min(1.2,v),.06);
+      set(q.avas.g.gain,on?.13*clamp(1-v/.26)*(.45+.55*m):0,.12);set(q.avas.s.playbackRate,.9+1.5*Math.min(.3,v),.08);
+    }
+    // v: velocità 0..1 rispetto alla massima. kind: taxi, city, diesel, sport, electric.
     update(v,throttle,on,{kind="taxi",damage=0,fis=null}={}){
       const c=this.c,t=c.currentTime,dt=clamp(t-this.last,0,.1);this.last=t;if(!(dt>0))return;
+      const volt=kind==="electric";this.electric(v,throttle,on&&volt);
+      if(volt)on=false; // il quattro cilindri tace
       // Tre rapporti lunghi: l'auto del gioco accelera in fretta e cinque cambiate al secondo suonavano finte.
       const TOP=[.36,.72,1.5],at=g=>5200*v/TOP[g];
       this.held+=dt;this.cut=Math.max(0,this.cut-dt);
@@ -79,5 +110,5 @@
       set(this.out.gain,on?(.15+.1*r+.11*this.load)*miss:0,on?.05:.03);
     }
   }
-  window.GttEngine=Engine;window.GttEngine.render=render;
+  window.GttEngine=Engine;window.GttEngine.render=render;window.GttEngine.renderElettrico=renderElettrico;
 })();

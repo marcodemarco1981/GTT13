@@ -26,7 +26,7 @@
   };
   // Tachimetro: unico punto in cui la velocità di gioco diventa km/h.
   const kmh=v=>Math.round(Math.abs(v||0)*1.08);
-  const perf=G=>G.run?.free?.ride==="car"&&PERF[G.run.free.type]||PERF.taxi;
+  const perf=G=>G.run?.free?.ride==="car"&&PERF[G.run.free.type]||window.GttScelte.perf; // il taxi: secondo il modello scelto
   // Punti lungo il mezzo del giocatore, per gli urti di quelli lunghi.
   const spine=G=>{const l=own(G)[0]-4.2;return [l,l/2,0,-l/2,-l];};
   // Spinta per far uscire un cerchio (x,y,r) dal rettangolo di un mezzo; null se non si toccano.

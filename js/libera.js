@@ -1,7 +1,7 @@
-import {driveCar,PARKED_MODELS} from "./cars3d.js?v=29";
+import {driveCar,PARKED_MODELS,modelOf} from "./cars3d.js?v=31";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=19";
+import {interventi} from "./interventi.js?v=21";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=11";
 import {createJobs} from "./lavori3d.js?v=5";
@@ -210,10 +210,10 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       if(state.bikes.length>5){const old=state.bikes.splice(1,1)[0];cyclists.extra.delete(old.mesh);cyclists.put(old.mesh);}
     }
     const cycle=a.kind==="bike";
-    state.type=null;
+    state.type=null;state.electric=false;
     if(kind==="traffic"){
       const c=a.obj;entry=takeTraffic(c);if(!entry)return;
-      state.type=entry.type;
+      state.type=entry.type;state.electric=window.GttScelte.elettrica(modelOf(entry.type,entry.key.slice(entry.type.length)));
       car=entry.mesh;state.stolenTraffic=c;
       if(!c.abandoned)flee(cyclists.rider(),c.x+Math.sin(c.angle)*7,c.y-Math.cos(c.angle)*7,c.angle);
       // Dal bus scendono di corsa anche i passeggeri; la linea resta senza questa corsa.
@@ -230,7 +230,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(kind==="parked"){
       car=driveCar(PARKED_MODELS[a.model])||fallbackCar(a);
       rigid(car);car.scale.setScalar(a.s);scene.add(car);
-      state.type=parkedType(a.model);
+      state.type=parkedType(a.model);state.electric=window.GttScelte.elettrica((PARKED_MODELS[a.model]||"").split("#")[0]);
       state.taken.add(a.id);state.stolen=a;state.left.delete(a.id);
       // Conserva gli indici usati dalla simulazione delle altre auto.
       a.original??={x:a.x,z:a.z,yaw:a.yaw,dmg:a.dmg};

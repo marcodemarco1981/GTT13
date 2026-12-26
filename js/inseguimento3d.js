@@ -1,4 +1,4 @@
-import {CHASERS} from "./cars3d.js?v=29";
+import {CHASERS} from "./cars3d.js?v=31";
 import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
 // Polizia e carabinieri inseguono, la guardia di finanza sta ai posti di blocco (la polizia locale fa solo le multe dei turni).
 // Guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono
@@ -18,7 +18,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     return {free:true,model:CHASERS[corps=(corps+1)%4],t:0,stars:0,still:0,siren:0,trail:[],age:0,unseen:0,seen:true,look:0,blocks:[],blockT:5,units:[],grace:blast?.grace||0,
       x:from.x-back*Math.cos(from.angle??angle),y:from.y-back*Math.sin(from.angle??angle),angle:from.angle??angle};
   }
-  const need=q=>7+q.stars*3+(q.filmed?5:0);            // secondi fuori vista per far perdere le tracce
+  const need=q=>(7+q.stars*3+(q.filmed?5:0))*window.GttScelte.d.fuga;            // secondi fuori vista per far perdere le tracce
   function barrier(i){
     if(barriers[i])return barriers[i];
     const g=new T.Group();g.name="Posto di blocco";root.add(g);
@@ -61,7 +61,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     if(!q.trail.length)q.trail.push({x:q.x,y:q.y,angle:q.angle,time:q.age});
     const back=q.trail[0],dx=back.x-q.x,dy=back.y-q.y,d=Math.hypot(dx,dy),gap=G.onFoot?24:6.6+window.GttMobility.own(G)[0]+(window.GttMobility.heavy(G)?4:0);
     // Un filo più lente del taxi a tavoletta: le curve e i vicoli fanno la differenza.
-    const pace=(q.seen?62+q.stars*11:46)*(d>220?1.25:1),k=Math.min(q.seen?Math.max(0,d-gap):d,dt*pace)/(d||1);
+    const pace=window.GttScelte.d.pattuglie*(q.seen?62+q.stars*11:46)*(d>220?1.25:1),k=Math.min(q.seen?Math.max(0,d-gap):d,dt*pace)/(d||1);
     q.x+=dx*k;q.y+=dy*k;
     if(d>1.5)q.angle+=Math.atan2(Math.sin(Math.atan2(dy,dx)-q.angle),Math.cos(Math.atan2(dy,dx)-q.angle))*Math.min(1,dt*7);
     if(!q.seen&&d<6&&q.trail.length>1)q.trail.shift();
@@ -114,7 +114,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     if(q.still>=2)caught(q,s);
   }
   function caught(q,s){
-    const stars=q.stars,fine=s.mission?SHIFT_FINE[stars]:Math.min(s.cash,FINE[stars]),arrest=stars>=3,seized=arrest&&s.ride;
+    const stars=q.stars,fine=s.mission?window.GttScelte.multa(SHIFT_FINE[stars]):Math.min(s.cash,window.GttScelte.multa(FINE[stars])),arrest=stars>=3,seized=arrest&&s.ride;
     if(!s.mission)s.cash-=fine;G.police=null;clear();
     let more="";
     if(arrest){confiscate();if(s.rockets||s.grenades||s.molotov){s.rockets=s.grenades=s.molotov=0;if(s.equipped>4)s.equipped=0;more=" · armi sequestrate";}}

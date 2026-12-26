@@ -1070,3 +1070,19 @@ kbd { border-radius: 6px; }
 .map-call.missions button:focus-visible { outline:2px solid #ffd447; outline-offset:1px; }
 .map-call.missions strong { color:#fff3d6; } .map-call.missions em, .map-call.missions small { font-style:normal; text-align:right; color:#8fe3a4; }
 .map-call.missions .wipe { display:block; text-align:center; background:none; font-size:.92em; }
+
+/* --- opzioni e scelta del taxi --- */
+#screen-options, #screen-taxi { z-index: 3; }
+.opt-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.opt-taxi { display: flex; align-items: center; gap: 14px; }
+.opt-taxi img { width: 210px; max-width: 42%; }
+.opt-taxi p { margin: 4px 0 8px; font-size: 13px; color: var(--ink-dim); }
+.opt-guida { display: flex; flex-wrap: wrap; gap: 8px; }
+.taxi-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.taxi-card .sc-desc { min-height: 2.8em; }
+.taxi-card .sc-meta { flex-direction: column; gap: 2px; }
+.taxi-card .sc-meta b { color: var(--amber); letter-spacing: 1px; }
+.taxi-card.mio { border-color: var(--amber); }
+.taxi-card .sc-state { position: absolute; left: 10px; top: 10px; }
+#screen-taxi .overlay-card { width: min(1180px, 95vw); }
+@media (min-width: 820px) { #taxi-list { grid-template-columns: repeat(5, 1fr); } }

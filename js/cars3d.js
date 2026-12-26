@@ -446,7 +446,7 @@ function livery(kind) {
   const l = liveries.get(kind); if (!l) return null;
   return shadowed(new THREE.Mesh(l.geo, l.material));
 }
-const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
+export const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
 const extras = new Map(), extraPaint = new Map();
 const lights = new Map(), PARKED_OWN = new Set(PARKED_MODELS.filter(n => n.includes("#")).map(n => n.split("#")[0]));
 async function loadExtra(kind, base) {
@@ -520,6 +520,76 @@ export const carsReady=Promise.all([heroReady,
   ...[...new Set(Object.values(KINDS).flat())].filter(n=>n!==HERO).map(n=>loadVehicle(n)),
   ...Object.keys(EXTRA).filter(n=>!EXTRA[n].lazy).map(n=>loadVehicle(n,true))
 ]);
+
+// Taxi a scelta (js/scelte.js): scocca T_* e ruota TR_* staccate, così le ruote girano. Misure in metri, k = unità di gioco per metro.
+const TAXI_SPEC = {
+  xtrail: { k: 4.722, r: 0.372, av: 1.393, di: -1.322, la: 0.766, roof: 1.643, paint: [.9,.91,.92] },
+  modely: { k: 4.737, r: 0.38, av: 1.466, di: -1.417, la: 0.81, roof: 1.621, paint: [.58,.01,.01] },
+  stilo: { k: 4.735, r: 0.317, av: 1.365, di: -1.235, la: 0.762, roof: 1.486, paint: [.87,.89,.9] },
+  pandina: { k: 4.730, r: 0.296, av: 1.081, di: -1.218, la: 0.71, roof: 1.558, paint: [.99,.52,.01] }
+};
+const taxiParts = new Map();
+function loadTaxiParts(kind) {
+  if (!taxiParts.has(kind)) {
+    const def = TAXI_SPEC[kind], read = async (name, paint) => {
+      const gltf = await loader.loadAsync(new URL("../assets/models/mezzi/" + name + "_" + kind + (MOBILE ? "_l" : "") + ".glb", import.meta.url).href), geos = [];
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, name = o.material.name || "";
+        const mine = paint && !/light/.test(name) && Math.hypot(...["r", "g", "b"].map((k, i) => Math.sqrt(c[k]) - Math.sqrt(def.paint[i]))) < .1;
+        const col = new Float32Array(n * 3), part = new Float32Array(n).fill(mine ? 1 : /^windows/.test(name) ? 2 : /^rear/.test(name) ? 3 : /^head/.test(name) ? 4 : 0);
+        for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+        for (const k of Object.keys(g.attributes)) if (!["position", "normal"].includes(k)) g.deleteAttribute(k);
+        g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("part", new THREE.BufferAttribute(part, 1));
+        geos.push(g.index ? g.toNonIndexed() : g);
+      });
+      return mergeGeometries(geos).scale(def.k, def.k, def.k);
+    };
+    taxiParts.set(kind, Promise.all([read("T", true), read("TR", false)]).catch(error => { taxiParts.delete(kind); throw error; }));
+  }
+  return taxiParts.get(kind);
+}
+// tint: colore della livrea (con i danni), brake: materiale degli stop del taxi. Il muso è verso +x.
+export async function buildTaxiModel(kind, { tint, brake, signTex, fixed = false }) {
+  const def = TAXI_SPEC[kind], [bodyGeo, wheelGeo] = await loadTaxiParts(kind), k = def.k, group = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .22, roughness: .3, side: THREE.DoubleSide });
+  paint.onBeforeCompile = shader => {
+    shader.uniforms.uTaxi = { value: tint }; shader.uniforms.uNight = lightLevel; shader.uniforms.uStop = { get value() { return brake ? brake.emissiveIntensity : 0; } };
+    shader.vertexShader = "attribute float part; varying float vPart;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvPart=part;");
+    shader.fragmentShader = "uniform vec3 uTaxi; uniform float uNight; uniform float uStop; varying float vPart;\n" + shader.fragmentShader.replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+      if(vPart>.5&&vPart<1.5)diffuseColor.rgb=uTaxi*.94;
+      else if(vPart<2.5&&vPart>1.5){roughnessFactor=.08;metalnessFactor=.35;}
+      else if(vPart>2.5&&vPart<3.5)totalEmissiveRadiance+=vec3(1.,.02,.008)*(.1+uNight*.5+max(0.,uStop-.3)*.9);
+      else if(vPart>3.5)totalEmissiveRadiance+=vec3(1.,.95,.85)*(.08+uNight*1.6);`);
+  };
+  paint.customProgramCacheKey = () => "taxi-a-scelta";
+  // fixed: colore scritto nei vertici, per l'officina (che può usare WebGPU, dove lo shader qui sopra non vale).
+  const shape = fixed ? bodyGeo.clone() : bodyGeo, flat = fixed && new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .22, roughness: .3, side: THREE.DoubleSide });
+  const repaint = color => { const c = shape.getAttribute("color"), p = shape.getAttribute("part"); for (let i = 0; i < c.count; i++) if (p.getX(i) === 1) c.setXYZ(i, color.r, color.g, color.b); c.needsUpdate = true; };
+  if (fixed) repaint(tint);
+  const body = shadowed(new THREE.Mesh(shape, flat || paint)); body.rotation.y = Math.PI / 2; group.add(body);
+  const rubber = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .35, roughness: .5, side: THREE.DoubleSide }), wheels = [];
+  for (const front of [true, false]) for (const side of [-1, 1]) {
+    const pivot = new THREE.Group(), wheel = new THREE.Group(), mesh = shadowed(new THREE.Mesh(wheelGeo, rubber));
+    pivot.position.set((front ? def.av : def.di) * k, def.r * k, side * def.la * k); mesh.rotation.y = -side * Math.PI / 2;
+    wheel.add(mesh); pivot.add(wheel); group.add(pivot); wheels.push({ pivot, wheel, front });
+  }
+  // Insegna sul tetto, leggibile da davanti e da dietro.
+  const sign = new THREE.Group(), y = def.roof * k; sign.position.set(-.12 * k, y, 0); group.add(sign);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(.75, .2, 2.4), new THREE.MeshStandardMaterial({ color: "#121316", roughness: .5 })); base.position.y = .08;
+  const lamp = shadowed(new THREE.Mesh(new THREE.BoxGeometry(.62, .92, 2.95), new THREE.MeshStandardMaterial({ color: "#ffc21c", emissive: "#ff9a00", emissiveIntensity: .35, roughness: .4 }))); lamp.position.y = .62;
+  sign.add(base, lamp);
+  for (const s of [-1, 1]) { const word = new THREE.Mesh(new THREE.PlaneGeometry(2.7, .84), new THREE.MeshBasicMaterial({ map: signTex || taxiWord() })); word.position.set(s * .32, .62, 0); word.rotation.y = s * Math.PI / 2; sign.add(word); }
+  return { group, wheels, radius: def.r * k, repaint };
+}
+let wordTex = null;
+function taxiWord() {
+  if (wordTex) return wordTex;
+  const c = document.createElement("canvas"); c.width = 384; c.height = 120; const x = c.getContext("2d");
+  x.fillStyle = "#ffc21c"; x.fillRect(0, 0, 384, 120); x.fillStyle = "#16130c"; x.font = "bold 104px Arial"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("TAXI", 192, 66);
+  wordTex = new THREE.CanvasTexture(c); wordTex.colorSpace = THREE.SRGBColorSpace; wordTex.anisotropy = MOBILE ? 2 : 8; return wordTex;
+}
 
 // Il taxi del giocatore: berlina ridipinta, con insegna, scritte e stop.
 export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTex }) {

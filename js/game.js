@@ -80,6 +80,9 @@
     },
   ];
 
+  window.GttScelte.turni(SHIFTS); // tempo e obiettivo seguono la difficoltà (js/scelte.js)
+  const multa = window.GttScelte.multa;
+
   const UPGRADES = [
     {
       id: "gomme", name: "Gomme da corsa", costs: [50, 100, 170],
@@ -240,7 +243,7 @@
   function damageCar(amount) {
     const run = G.run; if (!run || run.practice) return;
     const before = carCond();
-    run.cond = Math.max(5, before - amount);
+    run.cond = Math.max(5, before - amount * window.GttScelte.d.danni);
     if (before >= 45 && run.cond < 45) toast("🔧 Il taxi è messo male e le mance calano: cerca un benzinaio per ripararlo.", "bad", 5200);
   }
   function repairCost() { return Math.max(1, Math.round((100 - carCond()) * 0.08 * 100) / 100); }
@@ -300,21 +303,21 @@
     const r = G.run;
     if (!r) return;
     // Stessa persona o stesso gruppo nello stesso istante: una multa sola, la più alta.
-    const last = r.crowdAt !== undefined && G.animT - r.crowdAt < 2 ? r.crowdFine : 0, fine = (run ? 40 : 15) - last;
+    const last = r.crowdAt !== undefined && G.animT - r.crowdAt < 2 ? r.crowdFine : 0, fine = multa(run ? 40 : 15) - last;
     r.crowdAt = G.animT;
     if (fine <= 0) return;
-    r.crowdFine = run ? 40 : 15;
+    r.crowdFine = multa(run ? 40 : 15);
     if (r.practice) { if (r.free) r.free.assault = true; return; }
     countHit(); addFine(fine);
     infraction(run ? 16 : 8);
     if (run) r.heat = (r.heat || 0) + 1;
     addPop(G.player.x, G.player.y - 20, (run ? "Investito! -" : "Passante! -") + fmtEur(fine), "#ff6b5e", 11, 1.5);
-    toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(40) + " in tutto e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(15) + ".", "bad");
+    toast(run ? "Sei passato sopra una persona: multa di " + fmtEur(multa(40)) + " in tutto e i vigili ti cercano." : "Hai investito un passante: multa di " + fmtEur(multa(15)) + ".", "bad");
   }
   // Urto contro un'auto in sosta (o altro ostacolo pesante): danni al taxi, multa, effetti a schermo.
   // Ritorna i danni inflitti al taxi (0..1) oppure null se è troppo presto per un altro urto.
   function bodyImpact(p,x,y,power){
-    p.dmg=Math.min(1,(p.dmg||0)+power*window.GttMobility.perf(G).hurt);
+    p.dmg=Math.min(1,(p.dmg||0)+power*window.GttScelte.d.danni*window.GttMobility.perf(G).hurt);
     p.impact={x,y,power};
     if(!p.pull)p.pull=Math.sin(p.angle)*(x-p.x)-Math.cos(p.angle)*(y-p.y)>0?1:-1;
   }
@@ -337,7 +340,7 @@
     G.camera.shake = Math.max(G.camera.shake, Math.min(11, 4 + impact / 16));
     if (!info.what) { flash("white", 90); setTimeout(() => flash("red", 500), 110); }
     addSparks(info.x, info.y, 10, "#ffd27a");
-    const r = G.run, cost = Math.round((2 + impact * 0.05) * 10) / 10;
+    const r = G.run, cost = multa(Math.round((2 + impact * 0.05) * 10) / 10);
     addPop(p.x, p.y - 26, r && !r.practice ? "CRASH! -" + fmtEur(cost) : "CRASH!", "#ff6b5e", 14, 1.6);
     if (r && !r.practice) {
       countHit(); addFine(cost); infraction(4);
@@ -388,8 +391,8 @@
     changeRep(-6);
     run.heat = (run.heat || 0) + 1;
     if (run.heat >= 2.5) {
-      addFine(25); changeRep(-8); run.heat = 0; audio.siren(); flash("red", 420);
-      toast("🚨 I vigili ti hanno fermato: multa di " + fmtEur(25) + " per aggressione.", "bad");
+      addFine(multa(25)); changeRep(-8); run.heat = 0; audio.siren(); flash("red", 420);
+      toast("🚨 I vigili ti hanno fermato: multa di " + fmtEur(multa(25)) + " per aggressione.", "bad");
     } else toast("Hai colpito un passante: reputazione in calo.", "bad");
     updateHUD();
     return true;
@@ -415,7 +418,7 @@
     q.still = p.speed < 10 ? q.still + dt : 0;
     const stopped = q.still > 0.7 && q.t < 8;
     if (!stopped && q.t > 0) return;
-    const amount = stopped ? 5 : 12;
+    const amount = multa(stopped ? 5 : 12);
     addFine(amount);
     if (!stopped) changeRep(-8);
     audio.fineBuzz(); flash("red", 420);
@@ -920,7 +923,7 @@
       G.rivals.push({
         id: k, x: sx, y: sy, angle: Math.atan2(poly[1].y - sy, poly[1].x - sx), routePoly: poly, idx: 1,
         state: "wait", wait: shift.rivalReact + k * 0.22 + Math.random() * 0.25,
-        speed: PHYS.maxSpeed * shift.rivalSpeed / (guida === 2 ? 1.15 : 1) * (0.96 + Math.random() * 0.07),
+        speed: PHYS.maxSpeed * shift.rivalSpeed * window.GttScelte.d.rivali / (guida === 2 ? 1.15 : 1) * (0.96 + Math.random() * 0.07),
         hidden: false, giveT: 0, stun: 0,
       });
     }
@@ -1145,7 +1148,7 @@
 
   // ---------------- fisica del taxi ----------------
   function fineZTL(gate) {
-    const run = G.run, amount = run.shift.fine;
+    const run = G.run, amount = multa(run.shift.fine);
     if (run.practice) { addPop(G.player.x, G.player.y - 24, "ZTL rossa", "#ff6b5e", 10, 1.2); return; }
     run.fines = Math.round((run.fines + amount) * 100) / 100;
     run.ztlFines++;
@@ -1445,7 +1448,7 @@
   let assist = true;
   try { assist = localStorage.getItem("taxiUdineAssist") !== "0"; } catch (e) { /* salvataggio non disponibile */ }
   const assistButton = document.createElement("button");
-  assistButton.type = "button"; assistButton.className = "btn";
+  assistButton.type = "button"; assistButton.id = "opt-assist"; assistButton.className = "btn";
   const assistLabel = () => { assistButton.textContent = "AIUTO STERZO: " + (assist ? "SÌ" : "NO"); };
   assistButton.onclick = () => {
     assist = !assist; assistLabel();
@@ -1472,7 +1475,7 @@
   };
   labelMode();assistButton.after(modeButton);
   const lightsButton=document.createElement("button");
-  lightsButton.type="button";lightsButton.className="btn";
+  lightsButton.type="button";lightsButton.id="opt-lights";lightsButton.className="btn";
   const lightsLabel=()=>{lightsButton.textContent="SEMAFORI: "+(window.Semafori.on?"SÌ":"LAMPEGGIANTI");};
   lightsButton.title="Con i semafori attivi il traffico si ferma al rosso e tu rischi la multa. Solo in 3D.";
   lightsButton.onclick=()=>{window.Semafori.on=!window.Semafori.on;lightsLabel();};
@@ -1501,9 +1504,9 @@
     run.redCd = run.elapsed + 6; run.reds = (run.reds || 0) + 1;
     if (run.reds === 1) { toast("Sei passato con il rosso: per stavolta nessuno ti ha visto.", "info"); return; }
     if (Math.random() < .5) { toast("Rosso! Ti è andata bene: niente telecamera.", "info"); return; }
-    addFine(8); infraction(5); audio.fineBuzz(); flash("red", 300);
-    addPop(p.x, p.y - 24, "-" + fmtEur(8) + " rosso", "#ff6b5e", 12, 1.6);
-    toast("Semaforo rosso con telecamera: multa di " + fmtEur(8) + ".", "bad");
+    addFine(multa(8)); infraction(5); audio.fineBuzz(); flash("red", 300);
+    addPop(p.x, p.y - 24, "-" + fmtEur(multa(8)) + " rosso", "#ff6b5e", 12, 1.6);
+    toast("Semaforo rosso con telecamera: multa di " + fmtEur(multa(8)) + ".", "bad");
   }
   // ---------------- traffico ambientale ----------------
   function spawnOneTraffic(force) {
@@ -1653,13 +1656,13 @@
             c.dent={forward:Math.cos(a),side:Math.sin(a),depth:Math.min(1.55,(c.dent?.depth||0)+rel/135)};
           }
           run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
-          if (!run.practice) addFine(COLLISION_FINE);
+          if (!run.practice) addFine(multa(COLLISION_FINE));
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + c.x) / 2, (p.y + c.y) / 2, 9, "#ffcf6a");
-          addPop(p.x, p.y - 20, run.practice ? "Incidente!" : "Incidente! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
+          addPop(p.x, p.y - 20, run.practice ? "Incidente!" : "Incidente! " + fmtEur(multa(COLLISION_FINE)), "#ff6b5e", 10, 1.3);
           audio.crash(); audio.horn(); audio.say(["Ma dove guardi!", "Sveglia!", "Orcocan!"][(Math.random() * 3) | 0]);
-          if (!run.practice) toast("Collisione con un'auto: multa di " + fmtEur(COLLISION_FINE), "bad");
+          if (!run.practice) toast("Collisione con un'auto: multa di " + fmtEur(multa(COLLISION_FINE)), "bad");
           infraction(4);
         }
       } else if (G.state === "playing" && distP < 85 && p.speed > 160) {
@@ -1727,12 +1730,12 @@
         if (rel > 70 && run.collideCd <= 0) {
           taxiImpact((p.x+r.x)/2,(p.y+r.y)/2,rel);
           run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
-          if (!run.practice) addFine(COLLISION_FINE);
+          if (!run.practice) addFine(multa(COLLISION_FINE));
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + r.x) / 2, (p.y + r.y) / 2, 9, "#ffcf6a");
-          addPop(p.x, p.y - 20, "Scontro! " + fmtEur(COLLISION_FINE), "#ff6b5e", 10, 1.3);
-          toast("Collisione con il taxi rivale: multa di " + fmtEur(COLLISION_FINE), "bad");
+          addPop(p.x, p.y - 20, "Scontro! " + fmtEur(multa(COLLISION_FINE)), "#ff6b5e", 10, 1.3);
+          toast("Collisione con il taxi rivale: multa di " + fmtEur(multa(COLLISION_FINE)), "bad");
           infraction(4);
         }
       }
@@ -1824,10 +1827,10 @@
         audio.mix?.effect("ouch", .22, pd, "voice");
         if (G.run.practice) { audio.thud(1); G.camera.shake = Math.max(G.camera.shake, 6); p.vx *= 0.6; p.vy *= 0.6; if (G.run.free) G.run.free.assault = true; }
         else {
-        countHit(); addFine(6); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
+        countHit(); addFine(multa(6)); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
         p.vx *= 0.3; p.vy *= 0.3;
-        addPop(p.x, p.y - 20, "Pedone! -" + fmtEur(6), "#ff6b5e", 11, 1.5);
-        toast("Hai urtato un pedone: multa di " + fmtEur(6) + " e reputazione in calo.", "bad");
+        addPop(p.x, p.y - 20, "Pedone! -" + fmtEur(multa(6)), "#ff6b5e", 11, 1.5);
+        toast("Hai urtato un pedone: multa di " + fmtEur(multa(6)) + " e reputazione in calo.", "bad");
         infraction(8);
         }
         }
@@ -1898,9 +1901,9 @@
             p.vx *= 0.6; p.vy *= 0.6;
             audio.say("Ehi! Attento!");
             if (run && !run.practice) {
-              countHit(); addFine(12); infraction(8);
-              addPop(p.x, p.y - 22, "Ciclista! -" + fmtEur(12), "#ff6b5e", 11, 1.5);
-              toast("Hai urtato un ciclista: multa di " + fmtEur(12) + " e reputazione in calo.", "bad");
+              countHit(); addFine(multa(12)); infraction(8);
+              addPop(p.x, p.y - 22, "Ciclista! -" + fmtEur(multa(12)), "#ff6b5e", 11, 1.5);
+              toast("Hai urtato un ciclista: multa di " + fmtEur(multa(12)) + " e reputazione in calo.", "bad");
             }
           } else {
             // piano: il taxi non lo attraversa, la bici viene scostata

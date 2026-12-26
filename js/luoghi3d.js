@@ -2,7 +2,7 @@
 // Gli stessi modelli della versione Unreal (GTT-Prova-Unreal/strumenti: mario_blender.py, marco_blender.py, web_blender.py). Si caricano quando ci si avvicina.
 import * as T from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { loadLazy, PARKED_MODELS } from "./cars3d.js?v=29";
+import { loadLazy, PARKED_MODELS } from "./cars3d.js?v=31";
 
 // Edifici generici sostituiti (indici di MAPDATA.buildings); i muretti aggiunti da map.js si disegnano qui.
 export const REPLACED = [27478, 27479, 27480, ...window.GameMap.walls];

@@ -1326,3 +1326,15 @@ python3 tools/osm/bake_map.py
 - In giro (sosta e traffico, vari colori, poco frequenti): Porsche 911 Carrera 4S (`p911`), Porsche Cayenne (`cayenne`), Skoda Superb RS (`superb`).
 - Solo nel piazzale della Pizzeria da Mario, con i loro colori: Fiat Uno Sting, Nissan X-Trail, Peugeot 205 GTI, Porsche 911 Turbo S Cabrio (`uno`, `xtrail`, `p205`, `p911cab`). Il piazzale ha due stalli in più ai capi della fila e due posti lungo il marciapiede (`EXTRA` in `mario_blender.py`, `PARK` in `js/luoghi3d.js`).
 - Crediti CC BY 4.0 aggiunti in "Come si gioca" e `CREDITI-AUTO.txt`.
+
+## Release 187 · Difficoltà e scelta del taxi
+
+- **`js/scelte.js`** (nuovo, caricato prima di `mobilita.js`): `GttScelte` con i tre livelli di difficoltà (basso, medio, alto) e i cinque taxi, salvati in `localStorage` (`gttScelte`). Gli stessi numeri stanno in `Scelte.h` nella versione Unreal: si cambiano insieme.
+- Difficoltà: durata e obiettivo dei turni sono letti da `SHIFTS` tramite getter; le multe passano da `multa()` in `game.js`; danni in `bodyImpact` e `damageCar`; pattuglie in `inseguimento3d.js`; rivali in `game.js`.
+- Menu **OPZIONI** nuovo (`#screen-options`), anche dalla pausa ("Difficoltà e taxi"). Scelta del taxi in `#screen-taxi`: si apre da sola la prima volta che si parte (`GttScelte.scelto` falso).
+- Modelli: `buildTaxiModel` in `js/cars3d.js` usa scocca `T_*` e ruota `TR_*` separate (`assets/models/mezzi`), così le ruote girano e sterzano; livrea e danni passano da `tint`. In `view3d.js` il gruppo `shell` contiene berlina e modello scelto: se ne vede uno solo. L'abitacolo è lo stesso per tutti.
+- Immagini in `assets/taxi`.
+
+## Release 188 · Auto elettriche
+
+- Tesla Model Y, Nissan X-Trail e XPENG hanno il suono da auto elettrica, come taxi scelto o prese in giro: elenco in `js/scelte.js` (`ELETTRICHE`), suoni calcolati in `js/motore.js` (`renderElettrico`, `Engine.electric`: sibilo, rotolamento, avviso per i pedoni sotto i 30 km/h). Alla partenza due note al posto del motorino d'avviamento (`js/suono.js`). `free.electric` dice se il mezzo preso è elettrico.

@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=54";
-import {heroReady,showroomCar} from "./cars3d.js?v=29";
+import {dressPerson,PERSON_K} from "./models3d.js?v=56";
+import {heroReady,showroomCar,buildTaxiModel} from "./cars3d.js?v=31";
 
 // Le sale autonome usano materiali standard condivisi dai due renderer.
 let gpu,starting=false,failed=false;
@@ -168,7 +168,7 @@ export function room(place){
     parts.forEach((o,i)=>{o.updateMatrix();batch.setMatrixAt(i,o.matrix);group.remove(o);});
     group.add(batch);
   }
-  let mechanic,time=0,preview,paint;
+  let mechanic,time=0,preview,paint,sign,other,otherId;const coat=new T.Color();
   if(type==="garage"){
     blocks.push([0,-6,6,12]);
   heroReady.then(()=>{
@@ -176,7 +176,7 @@ export function room(place){
       if(!preview)return;
       preview.position.set(0,3.54,-6);
       preview.scale.setScalar(.91);group.add(preview);
-      box(0xe5b633,0,10.22,-6,3,.99,1.34);
+      sign=box(0xe5b633,0,10.22,-6,3,.99,1.34);
     });
     mechanic=new T.Group();mechanic.scale.setScalar(PERSON_K);
     mechanic.position.set(13,.1,-5);mechanic.rotation.y=Math.PI;
@@ -188,7 +188,13 @@ export function room(place){
     if(mechanic){
       if(preview&&paint!==window.TaxiGame.taxiColor()){
         paint=window.TaxiGame.taxiColor();
-        preview.userData.repaint(paint);
+        preview.userData.repaint(paint);coat.set(paint);other?.repaint(coat);
+      }
+      // Sul ponte c'è il modello scelto.
+      if(preview&&otherId!==window.GttScelte.taxi){
+        const id=otherId=window.GttScelte.taxi;if(other){group.remove(other.group);other=null;}
+        preview.visible=id==="classico";if(sign)sign.visible=preview.visible;
+        if(id!=="classico")buildTaxiModel(id,{tint:coat,fixed:true}).then(m=>{if(otherId!==id)return;other=m;m.group.position.copy(preview.position);m.group.scale.copy(preview.scale);m.group.rotation.y=-Math.PI/2;group.add(m.group);}).catch(()=>{preview.visible=true;});
       }
       mechanic.userData.brace=.34+.21*Math.sin(time*2);
       mechanic.userData.greet=.6+.45*Math.sin(time*4);
