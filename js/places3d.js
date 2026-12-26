@@ -65,8 +65,8 @@ export function initPlaces({ THREE, scene, M, G, camera }) {
         c.clearRect(0, 0, w, h);
         if (o.clover) { clover(c, 92, h * 0.5, 52); clover(c, w - 92, h * 0.5, 52); }
         c.fillStyle = "#f3ead3"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.font = "bold " + (o.clover ? 78 : 100) + "px Georgia, serif"; c.fillText(o.title, w / 2, o.sub ? h * 0.38 : h * 0.5);
-        if (o.sub) { c.fillStyle = "#ffd96b"; c.font = "italic bold 56px Georgia, serif"; c.fillText(o.sub, w / 2, h * 0.8); }
+        c.font = "bold " + (o.clover ? 78 : 84) + "px Georgia, serif"; c.fillText(o.title, w / 2, o.sub ? h * 0.3 : h * 0.5);
+        if (o.sub) { c.fillStyle = "#ffd96b"; c.font = "italic bold 50px Georgia, serif"; c.fillText(o.sub, w / 2, h * 0.64); }
       });
       sprite(g, signTex, Math.min(W * 0.95, 38), Math.min(W * 0.95, 38) * 240 / 1024, 0, 14.6, 1.75);
       // lavagna con le pizze e insegna "APERTO"
@@ -99,44 +99,10 @@ export function initPlaces({ THREE, scene, M, G, camera }) {
     }
   }
   pizzeria(world(46.06518, 13.24272), "Pizzeria Al Quadrifoglio", { sign: "#1f6b3a", awning: "#c4262e", title: "PIZZERIA AL QUADRIFOGLIO", sub: "", clover: true, totem: "Al Quadrifoglio" });
-  pizzeria(world(46.0436256, 13.2547015), "Pizzeria da Mario", { sign: "#8a1c1c", awning: "#2f7a3c", title: "PIZZERIA DA MARIO", sub: "Via Baldasseria Bassa", clover: false, totem: "Da Mario" });
+  // Da Mario: il punto della mappa cade sullo spigolo e la facciata finiva dentro i muri; così sta sul lato di Via Baldasseria.
+  pizzeria({ x: 13617, y: 13425 }, "Pizzeria da Mario", { sign: "#8a1c1c", awning: "#2f7a3c", title: "PIZZERIA DA MARIO", sub: "Via Baldasseria Bassa", clover: false, totem: "Da Mario" });
 
-  // ====================== CASA DI MARCO · VIA LAUZACCO 11 ======================
-  {
-    const AT = world(46.0425466, 13.2558565);
-    const F = facade(AT, "Casa di Marco");
-    if (F) {
-      const { g } = F;
-      const wall = std("#e9d9b6"), roofMat = std("#9a4a34"), wood = std("#6b4226"), dark = std("#2a2420"), stone = std("#9c9a93"), hedge = std("#3f7a3a");
-      const warm = std("#ffd9a0", { emissive: "#ffb84d", emissiveIntensity: 0.15 }); nightMats.push(warm);
-      // portoncino, soglia e porticato
-      box(g, stone, 0, 0.5, 2.6, 16, 1.0, 5.4);
-      box(g, wood, 0, 5.2, 0.7, 4.6, 9.6, 0.5);
-      box(g, warm, 0, 7.6, 0.98, 2.4, 3.2, 0.2);
-      box(g, wall, 0, 11.0, 3.6, 12, 0.7, 6.6);
-      box(g, roofMat, 0, 11.8, 3.6, 13, 0.7, 7.4);
-      for (const x of [-5.4, 5.4]) put(g, cylGeo, wall, x, 5.8, 6.2, 0.6, 10.6, 0.6);
-      // finestre ai lati della porta con persiane
-      for (const x of [-9.5, 9.5]) { box(g, warm, x, 6.8, 0.55, 5.2, 5.4, 0.3); box(g, hedge, x - 3.3, 6.8, 0.8, 1.2, 5.6, 0.3); box(g, hedge, x + 3.3, 6.8, 0.8, 1.2, 5.6, 0.3); }
-      // targa col numero civico e campanello "MARCO"
-      sprite(g, tex(128, 64, (c, w, h) => { c.fillStyle = "#1c4fa0"; c.fillRect(0, 0, w, h); c.fillStyle = "#fff"; c.font = "bold 22px Arial"; c.textAlign = "center"; c.fillText("VIA LAUZACCO", w / 2, 24); c.font = "bold 30px Arial"; c.fillText("11", w / 2, 54); }), 4.4, 2.2, 4.4, 8.6, 1.0);
-      sprite(g, tex(128, 48, (c, w, h) => { c.fillStyle = "#f3ead3"; c.fillRect(0, 0, w, h); c.strokeStyle = "#6b4226"; c.lineWidth = 3; c.strokeRect(2, 2, w - 4, h - 4); c.fillStyle = "#2a2420"; c.font = "bold 26px Georgia"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("MARCO", w / 2, h / 2); }), 3.4, 1.3, -4.4, 6.6, 1.0);
-      // insegna in alto, leggibile dalla strada
-      box(g, wood, 0, 17.4, 2.4, 22, 5.2, 0.8);
-      sprite(g, tex(1024, 240, (c, w, h) => {
-        c.fillStyle = "#f3ead3"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.font = "bold 130px Georgia, serif"; c.fillText("Casa di Marco", w / 2, h * 0.5);
-      }), 21, 4.9, 0, 17.4, 2.85);
-      // siepe, cancelletto, cassetta delle lettere e bici appoggiata
-      for (const x of [-11, 11]) box(g, hedge, x, 2, 8.5, 8, 4, 3);
-      box(g, dark, 0, 2.2, 10.5, 7, 0.5, 0.5);
-      for (const x of [-3.2, -1.6, 0, 1.6, 3.2]) box(g, dark, x, 1.4, 10.5, 0.3, 2.8, 0.3);
-      box(g, red(), 13.5, 4.2, 10.5, 1.8, 1.2, 1.2); box(g, dark, 13.5, 2.0, 10.5, 0.4, 4, 0.4);
-      // un vaso con le piante sulla soglia
-      put(g, cylGeo, std("#a8553a"), -6.8, 1.6, 4.5, 1.1, 1.8, 1.1); put(g, sphGeo, std("#4f8f3d"), -6.8, 3.6, 4.5, 1.6, 1.6, 1.6);
-      scene.add(g); entries.push(g);
-    }
-  }
+  // La casa di Marco è in js/luoghi3d.js.
 
   // ====================== BAR TABACCHERIA MANHATTAN (Viale Palmanova 89) ======================
   {

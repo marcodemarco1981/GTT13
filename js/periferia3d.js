@@ -120,7 +120,7 @@ export function createSuburbs({T,M,mobile,areaOf}){
   const tone=(name,k)=>panels[name][k%panels[name].length];
   // STILI: muretto + ringhiera, siepe, rete + siepe, legno, muretto + siepe.
   const STYLES=[["muretto","ringhiera"],["siepe"],["rete"],["legno"],["muretto","siepe"]];
-  const homesNear=(x,z,r)=>M.buildings.filter(b=>Math.abs(b.cx-x)<r&&Math.abs(b.cy-z)<r&&home(b)?.open).map(b=>home(b));
+  const homesNear=(x,z,r)=>M.buildings.filter(b=>!M.rebuilt(b.cx,b.cy)&&Math.abs(b.cx-x)<r&&Math.abs(b.cy-z)<r&&home(b)?.open).map(b=>home(b));
   // Passi carrai: punti in cui il cordolo si interrompe.
   function gates(x,z){
     const cells=new Map(),key=(a,b)=>Math.floor(a/24)*8192+Math.floor(b/24);
@@ -148,7 +148,7 @@ export function createSuburbs({T,M,mobile,areaOf}){
       }
       return false;
     };
-    const free=(px,pz,r)=>!covered(px,pz,null,8.5)&&!M.collideBuildings(px,pz,r)&&Terrain.heightAt(px,pz)<=0;
+    const free=(px,pz,r)=>!M.rebuilt(px,pz)&&!covered(px,pz,null,8.5)&&!M.collideBuildings(px,pz,r)&&Terrain.heightAt(px,pz)<=0;
     let n=0;
     for(const h of list){
       if(++n%5===0)yield;

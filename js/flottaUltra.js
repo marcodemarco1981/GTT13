@@ -230,7 +230,7 @@ function makeKit(scene) {
         v.speed=T.MathUtils.damp(v.speed,speed,14,dt);
         v.last.copy(here);
       }
-      if(here.distanceToSquared(cam)>150**2)continue;
+      if(v.own||here.distanceToSquared(cam)>150**2)continue; // own: ruote e fari sono già nel modello
       base.multiplyMatrices(group.matrixWorld,offset);
       const parked=group.userData.parked;
       details(base,fit,v.angle,!parked&&v.stop>0,group.id,parked?0:v.turn,v.hit,group.userData.indicator);

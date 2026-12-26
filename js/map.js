@@ -85,6 +85,8 @@
   }
 
   // ---------------- edifici ----------------
+  // Muretti, pilastri e arco davanti a casa di Marco: solidi come gli edifici, li disegna js/luoghi3d.js.
+  const walls = [[13811.0, 13764.6, 13828.5, 13760.6, 13828.8, 13761.8, 13811.3, 13765.9], [13827.4, 13764.0, 13831.4, 13771.7, 13832.3, 13771.3, 13828.3, 13763.6], [13835.7, 13780.3, 13842.3, 13793.0, 13843.3, 13792.5, 13836.7, 13779.8], [13842.8, 13760.4, 13839.3, 13761.9, 13840.0, 13763.5, 13843.5, 13761.9]].map((flat) => D.buildings.push(["muro", 1, flat]) - 1);
   const buildings = D.buildings.map(([kind, seed, flat], i) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let k = 0; k < flat.length; k += 2) {
@@ -523,7 +525,11 @@
     }
     return false;
   }
+  // Zone rifatte dal vero (js/luoghi3d.js): qui niente recinti, siepi e giardini generici.
+  const REBUILT = [[13680,13797,13779,13758,13811,13757,13846,13749,13874,13741,13946,13899,13914,13917,13876,13862,13862,13852,13833,13846,13812,13855,13790,13856,13730,13841,13697,13849], [13587,13360,13655,13510,13606,13532,13538,13382]];
+  const rebuilt = (x, y) => x > 13530 && x < 13950 && y > 13350 && y < 13920 && REBUILT.some((f) => pointInPoly(x, y, f));
   function waterAt(x, y, pad = 7) {
+    if (window.Terrain?.deckAt(x, y)?.small) return null; // ponticello di Mario
     let hit = null, best = Infinity;
     for (const s of wetGrid.get(wkey(Math.floor(x / WCELL), Math.floor(y / WCELL))) || []) {
       const r = segDist2(x, y, s.ax, s.ay, s.bx, s.by);
@@ -536,7 +542,7 @@
 
   window.GameMap = {
     manin,
-    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, waters: D.waters.concat((D.lakes || []).map((l) => l.flat)), lakes: D.lakes || [], waterAt, waterways: D.waterways || [],
+    D, W, H, X0, Y0, X1, Y1, roads, buildings, trees: D.trees, roundabouts: D.roundabouts, parks: D.parks, walls, rebuilt, waters: D.waters.concat((D.lakes || []).map((l) => l.flat)), lakes: D.lakes || [], waterAt, waterways: D.waterways || [],
     ztl: D.ztl, gates: D.gates, locs, randomAddress,
     nodeX, nodeY, N,
     nearestRoad, isOnRoad, nearestNode, aStar, dijkstra, routeTo, polyLength,

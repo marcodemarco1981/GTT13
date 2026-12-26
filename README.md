@@ -1289,3 +1289,27 @@ python3 tools/osm/bake_map.py
 - `assets/models/mezzi/auto_marco.glb` e versione leggera `_l` per il telefono: modello fornito dal proprietario (`GTT-Prova-Blender/mezzi/x1/originale.glb`), alleggerito da `x1/prepara.py`. Senza targa. Porta lo stemma del marchio: per toglierlo si elimina il materiale `blu`.
 - È un'auto in sosta come le altre (`MARCO_CAR` in `js/view3d.js`, id `marco`), sempre nello stallo davanti a Casa di Marco: si ruba con G, si guida, si danneggia e resta dove la si lascia. Prestazioni in `PERF.marco` (`js/mobilita.js`).
 - In `PARKED_MODELS` sta per ultima e `PARKED_COMMON` la esclude dal sorteggio delle altre auto in sosta: lasciarla in fondo.
+
+## Release 182 · Casa di Marco, Pizzeria da Mario e auto nuove
+- `js/luoghi3d.js`: luoghi rifatti dal vero in Blender, **gli stessi modelli della versione Unreal**. Casa di Marco in Via Lauzacco (dalle foto: casa bianca nel cortile col garage, edificio lungo, casetta rustica, arco in pietra, muretto, cancello, ghiaia) e piazzale della Pizzeria da Mario con 15 stalli, ponticello sulla roggia e cartello. Modelli in `assets/models/luoghi`, texture in `assets/textures/casa`; si caricano entro 1500 unità.
+- Gli edifici generici 27478, 27479 e 27480 sono sostituiti (`REPLACED`). `GameMap.walls`: muretti solidi aggiunti da `map.js`. `GameMap.rebuilt(x,y)`: zone senza recinti e siepi generici.
+- **Pizzeria da Mario**: la facciata finiva dentro i muri, ora è sul lato di Via Baldasseria Bassa (`places3d.js`).
+- 15 auto nuove parcheggiate da Mario (`N_*.glb`, versione `_l` per il telefono e le auto lontane), da rubare con G nel giro libero. `EXTRA[...].lazy` in `cars3d.js`: si scaricano solo vicino al piazzale, non all'avvio. `PARKED_COMMON` è l'indice della BMW di Marco: i modelli dopo quello non finiscono fra le auto in sosta a caso.
+- Ponticello: voce `small` in `Terrain.BRIDGES`; sopra non ci si bagna (`waterAt`).
+- La porta di Casa di Marco e la BMW sono nel cortile; la grigliata è sul praticello dietro il muretto.
+- Ultra ed Extreme: la BMW di Marco e le auto nuove non ricevono più le ruote generiche sopra le proprie.
+- Autori dei modelli (CC BY 4.0): in "Come si gioca" e in `assets/models/mezzi/CREDITI-AUTO.txt`.
+- I modelli si rigenerano da `GTT-Prova-Unreal/strumenti`: `nuove_blender.py`, `mario_blender.py`, `marco_texture.py`, `marco_blender.py`, poi `web_blender.py`.
+
+## Release 183 · Platani in viale Palmanova e guardrail sui ponti
+
+- `js/viali.js` (generato da `tools/osm/bake_viali.py`): 437 platani alti, uno ogni 20 metri sui due lati di viale Palmanova, da piazzale D'Annunzio fino in fondo, più il verde delle due rotonde del piazzale. Salta incroci, edifici e il distributore; toglie gli alberi generici troppo vicini. `view3d.js` li aggiunge a `PLATANI`, quindi valgono per tutti i livelli grafici.
+- `js/levels3d.js`: guardrail d'acciaio con montanti davanti ai parapetti di ponti e cavalcavia.
+- In Unreal gli stessi alberi arrivano con `strumenti/viali.py`: se si rigenera `viali.js`, rilanciare anche quello.
+
+## Release 184 · Le auto di Marco in giro per la città
+
+- `js/cars3d.js`: coupé, gt, utilitaria, suv e pickup non si usano più (i file restano in `assets/models/mezzi`). Al loro posto le auto `N_*`: in sosta quattordici combinazioni modello e colore (`PARKED_MODELS`), in marcia `MODELS` (sports, suv, hatch, pickup). `paint` è la vernice di partenza del modello: i materiali vicini a quel colore si ridipingono, `#ffffff` lascia i colori originali. Le varianti condividono la forma.
+- Si caricano in sottofondo dopo l'avvio (`CITY_CARS` in `view3d.js`) o quando servono (`loadLazy`). Il telefono usa le versioni `_l`.
+- `js/flottaUltra.js`: niente ruote e fari generici sulle auto che li hanno già (`own`).
+- **`sw.js`**: dalla release 175 il filtro che elimina le cache vecchie conteneva il numero della versione, quindi non cancellava niente. Deve restare `startsWith("taxi-udine-")`: cambiando versione si tocca solo `CACHE`.

@@ -7,7 +7,7 @@ import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 import { detailTaxi } from "./autoUltra.js?v=10";
-import { fleetFrame, measureCar } from "./flottaUltra.js?v=6";
+import { fleetFrame, measureCar } from "./flottaUltra.js?v=7";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
@@ -18,9 +18,13 @@ const KINDS = {
 const HERO = "beige-sedan-car";
 const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 21, "compact-cargo-van": 23 };
 export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car",
-  "sports#b01f28", "sports2#2b3138", "hatch#d9d2c2", "suv#3f5e4e",
-  "marco#566171"]; // l'ultima è l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
-export const PARKED_COMMON = PARKED_MODELS.length - 1;   // tipo#colore: modelli di assets/models/mezzi
+  // Al posto dei modelli piu' semplici, le auto di chi gioca in tinte diverse: si caricano in sottofondo (CITY_CARS).
+  "yaris#b3201f", "pandina#e8e6df", "clio#2f62ad", "i10#8fb4cf", "stilo#9aa0a5", "troc#1f4f86", "volvo850#23272b", "mini#2e6b45",
+  "yaris#3d4349", "pandina#d98a1f", "clio#dcdcd8", "stilo#7a1f24", "i10#e0a526", "q3#c9ccd0",
+  "marco#566171", // l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
+  // Le auto portate da chi gioca, nel piazzale della Pizzeria da Mario (js/luoghi3d.js): si caricano quando ci si avvicina.
+  "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff"];
+export const PARKED_COMMON = PARKED_MODELS.indexOf("marco#566171");   // tipo#colore: modelli di assets/models/mezzi
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
 export const carPaints = [carMaterial];
 let ultra = false, finish = false, details = null, makeDetails = null;
@@ -77,7 +81,7 @@ function track(group,geometry,name,mesh,lod,car,running){
     if(lod)vehicles.push({group,lod,car,running});
     return;
   }
-  vehicles.push({group,fit:measureCar(geometry,name),mesh,lod,car,running,angle:0,speed:0,stop:0,last:null});
+  vehicles.push({group,own:!!EXTRA[name]?.lazy,fit:measureCar(geometry,name),mesh,lod,car,running,angle:0,speed:0,stop:0,last:null});
   if(mesh && ultra)mesh.material=movingMaterial;
   if(lod && ultra)lod.levels[1].distance=205;
 }
@@ -322,6 +326,7 @@ export function dressCar(group, kind, color, hide, variant = 0) {
   else{
     if(!pending.has(asset))pending.set(asset,[]);
     pending.get(asset).push(job);
+    if(EXTRA[asset]?.lazy)loadLazy(asset);
   }
 }
 // Geometria leggera per le auto in sosta, rivolta verso +x.
@@ -387,7 +392,7 @@ export function parkedDetail(name,max,reduced=false){
   if(color){
     const geo=extraGeometry(kind,"#"+color,reduced),mesh=new THREE.InstancedMesh(geo,parkedOwn,max);
     mesh.userData.longitudinal=true;
-    if(!reduced)mesh.userData.fit=measureCar(geo,kind);
+    if(!reduced&&kind!=="marco"&&!EXTRA[kind].lazy)mesh.userData.fit=measureCar(geo,kind); // chi ha già ruote e fari propri non riceve quelli generici
     return mesh;
   }
   const car=cars.get(name);
@@ -401,11 +406,25 @@ export function parkedDetail(name,max,reduced=false){
 const EXTRA = {
   bus: { file: "bus", len: 45 }, ambulance: { file: "ambulanza", len: 26 }, fire: { file: "pompieri", len: 35 }, police: { file: "polizia", len: 21.5 },
   truck: { file: "furgonato", len: 34, paint: true }, truck2: { file: "ribaltabile", len: 33, paint: true }, truck3: { file: "cisterna", len: 41, paint: true },
-  sports: { file: "coupe", len: 20.5, paint: true }, sports2: { file: "gt", len: 21, paint: true },
-  suv: { file: "suv", len: 21, paint: true }, hatch: { file: "utilitaria", len: 18.5, paint: true }, pickup: { file: "pickup", len: 23.5, paint: true },
   marco: { file: "auto_marco", len: 21.3 }, // l'auto di Marco, colori già nel modello
+  wrangler: { file: "N_wrangler", len: 20.3, lazy: true, paint: [1,1,1] },
+  x5: { file: "N_x5", len: 23.4, lazy: true, paint: [1,1,1] },
+  glb: { file: "N_glb", len: 22.0, lazy: true, paint: [.25,.27,.305] },
+  q3: { file: "N_q3", len: 21.3, lazy: true, paint: [.02,.11,.41] },
+  rs6: { file: "N_rs6", len: 23.6, lazy: true, paint: [.04,.13,.19] },
+  modely: { file: "N_modely", len: 22.5, lazy: true, paint: [.58,.01,.01] },
+  xpeng: { file: "N_xpeng", len: 22.0, lazy: true },
+  volvo850: { file: "N_volvo850", len: 22.2, lazy: true, paint: [.01,.05,.03] },
+  troc: { file: "N_troc", len: 20.0, lazy: true, paint: [.9,.91,.94] },
+  clio: { file: "N_clio", len: 19.1, lazy: true, paint: [.81,.14,.01] },
+  mini: { file: "N_mini", len: 18.1, lazy: true, paint: [.68,.01,.01] },
+  pandina: { file: "N_pandina", len: 17.5, lazy: true, paint: [.99,.52,.01] },
+  yaris: { file: "N_yaris", len: 18.6, lazy: true, paint: [.9,.91,.94] },
+  i10: { file: "N_i10", len: 17.4, lazy: true, paint: [.26,.27,.3] },
+  stilo: { file: "N_stilo", len: 21.4, lazy: true, paint: [.87,.89,.9] },
 };
-const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["sports", "sports2"] };
+const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely"], suv: ["q3", "troc", "glb"], hatch: ["yaris", "clio", "stilo", "mini"], pickup: ["wrangler", "x5"] };
+export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3"];
 const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
 const extras = new Map(), extraPaint = new Map();
 const lights = new Map(), PARKED_OWN = new Set(PARKED_MODELS.filter(n => n.includes("#")).map(n => n.split("#")[0]));
@@ -421,7 +440,7 @@ async function readExtra(kind, url) {
   const geos = [], tally = new Map();
   gltf.scene.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, body = /^paint/.test(o.material.name || "");
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, near = Array.isArray(def.paint) && Math.hypot(...["r", "g", "b"].map((k, i) => Math.sqrt(c[k]) - Math.sqrt(def.paint[i]))) < 0.1, body = near && !/light/.test(o.material.name || "") || /^paint/.test(o.material.name || "");
     const col = new Float32Array(n * 3), flag = new Float32Array(n);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; flag[i] = body ? 1 : 0; }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(flag, 1));
@@ -441,15 +460,23 @@ async function readExtra(kind, url) {
 }
 function extraGeometry(kind, color, low = false) {
   const geo = low && lights.get(kind) || extras.get(kind);
-  if (!geo || !color || !EXTRA[kind].paint) return geo;
+  if (!geo || !color || !EXTRA[kind].paint || color.toLowerCase() === "#ffffff" && EXTRA[kind].lazy) return geo; // bianco pieno: i colori del modello
   const key = kind + color + low;
   if (!extraPaint.has(key)) {
-    const g = geo.clone(), c = g.getAttribute("color"), f = g.getAttribute("body"), t = new THREE.Color(color);
+    // Le varianti di colore condividono forma e normali: cambia solo il colore.
+    const g = new THREE.BufferGeometry(); for (const k of Object.keys(geo.attributes)) g.setAttribute(k, k === "color" ? geo.attributes[k].clone() : geo.attributes[k]); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;
+    const c = g.getAttribute("color"), f = g.getAttribute("body"), t = new THREE.Color(color);
+    if (EXTRA[kind].lazy) { for (let i = 0; i < c.count; i++) if (f.getX(i) > 0.5) c.setXYZ(i, t.r, t.g, t.b); extraPaint.set(key, g); return g; }
     for (let i = 0; i < c.count; i++) if (f.getX(i) > 0.5) { const hi = Math.max(c.getX(i), c.getY(i), c.getZ(i), 0.35); c.setXYZ(i, t.r * hi * 1.15, t.g * hi * 1.15, t.b * hi * 1.15); }
     extraPaint.set(key, g);
   }
   return extraPaint.get(key);
 }
+// Modelli caricati solo quando servono.
+export const isLazy = name => !!EXTRA[name.split("#")[0]]?.lazy;
+export const parkedLoaded = name => !isLazy(name) || extras.has(name.split("#")[0]);
+const asking = new Map();
+export const loadLazy = kind => { if (!asking.has(kind)) asking.set(kind, loadVehicle(kind, true)); return asking.get(kind); };
 async function loadVehicle(name,extra=false){
   const base=new URL(extra?"../assets/models/mezzi/":"../assets/models/reali/",import.meta.url).href;
   try{
@@ -464,7 +491,7 @@ async function loadVehicle(name,extra=false){
 export const heroReady=loadVehicle(HERO);
 export const carsReady=Promise.all([heroReady,
   ...[...new Set(Object.values(KINDS).flat())].filter(n=>n!==HERO).map(n=>loadVehicle(n)),
-  ...Object.keys(EXTRA).map(n=>loadVehicle(n,true))
+  ...Object.keys(EXTRA).filter(n=>!EXTRA[n].lazy).map(n=>loadVehicle(n,true))
 ]);
 
 // Il taxi del giocatore: berlina ridipinta, con insegna, scritte e stop.

@@ -7,7 +7,7 @@ export function initLevels({ THREE, scene, shadows = true }) {
   const T = window.Terrain, L = window.LEVELS || { bridges: [], tunnels: [] };
   const group = new THREE.Group(); scene.add(group);
   const std = (color, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, envMapIntensity: 0.5 });
-  const concrete = std("#b5b0a4"), asphalt = std("#555b62", 0.8), parapet = std("#a39e93"), paint = std("#e6dfc7"), pillar = std("#9b978c"), tunnelConcrete = std("#b5b0a4");
+  const concrete = std("#b5b0a4"), asphalt = std("#555b62", 0.8), parapet = std("#a39e93"), paint = std("#e6dfc7"), pillar = std("#9b978c"), steel = new THREE.MeshStandardMaterial({ color: "#b9bfc3", roughness: 0.42, metalness: 0.65, envMapIntensity: 0.8 }), tunnelConcrete = std("#b5b0a4");
   const box = new THREE.BoxGeometry(1, 1, 1);
   const structures = [];   // una voce per ponte/sottopasso: così la visibilità scarta quelle lontane
   let lists = new Map();
@@ -37,6 +37,7 @@ export function initLevels({ THREE, scene, shadows = true }) {
   // ---- ponti ----
   const roofs = [];
   T.BRIDGES.forEach((b) => {
+    if (b.small) return;
     begin();
     const P = samples(b.pts, b.cum, b.len, (s) => T.deckHeight(b, s));
     let sinceDash = 0, sincePier = 40;
@@ -49,6 +50,10 @@ export function initLevels({ THREE, scene, shadows = true }) {
       for (const side of [-1, 1]) {
         piece(parapet, cx, h, cz, dx, dh, dz, len3, 1.0, 1.1, side * (b.w / 2 + 1.7), 1.0);
         if (h > 3) piece(parapet, cx, h, cz, dx, dh, dz, len3, 0.5, 1.4, side * (b.w / 2 + 1.7), 2.3);
+        // Guardrail d'acciaio davanti al parapetto: lama a due onde e montanti ogni 2 metri circa.
+        for (const [up, thick, out] of [[2.28, 0.34, 0.5], [1.94, 0.34, 0.68], [1.6, 0.34, 0.5]]) piece(steel, cx, h, cz, dx, dh, dz, len3, thick, 0.16, side * (b.w / 2 + out), up);
+        const posts = Math.max(1, Math.round(run / 6));
+        for (let k = 0; k < posts; k++) { const u = (k + 0.5) / posts - 0.5; piece(steel, cx + dx * u, h + dh * u, cz + dz * u, dx, dh, dz, 0.3, 2.4, 0.34, side * (b.w / 2 + 0.86), 1.2); }
       }
       sinceDash += run; sincePier += run;
       if (sinceDash >= 25) { sinceDash = 0; piece(paint, cx, h, cz, dx, dh, dz, 9, 0.12, 0.65, 0, 0.3); }

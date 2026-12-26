@@ -7,14 +7,7 @@ export function initGrigliata({ THREE, scene, M, G, createPersonFigure, personK 
   const loc = M.locs.find((l) => /^Casa di Marco/.test(l.name));
   if (!loc) return { update() {} };
   const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0];
-  // posto libero da edifici e strade, vicino alla casa
-  let spot = { x: loc.x + 22, y: loc.y + 8 }, best = -1;
-  for (let i = 0; i < 400; i++) {
-    const a = Math.random() * 6.283, r = 14 + Math.random() * 34, x = loc.x + Math.cos(a) * r, y = loc.y + Math.sin(a) * r;
-    if (M.collideBuildings(x, y, 11)) continue;
-    const rd = M.nearestRoad(x, y), d = rd ? Math.hypot(rd.x - x, rd.y - y) : 99;
-    if (d > best) { best = d; spot = { x, y }; }
-  }
+  const spot = { x: 13820, y: 13779 }; // il praticello fra il muretto e la casa
   const root = new THREE.Group(); root.position.set(spot.x, 0, spot.y); root.visible = false; scene.add(root);
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); root.add(o); return o; };

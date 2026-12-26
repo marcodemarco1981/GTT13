@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=50";
-import {heroReady,showroomCar} from "./cars3d.js?v=25";
+import {dressPerson,PERSON_K} from "./models3d.js?v=52";
+import {heroReady,showroomCar} from "./cars3d.js?v=27";
 
 // Le sale autonome usano materiali standard condivisi dai due renderer.
 let gpu,starting=false,failed=false;
@@ -39,6 +39,7 @@ export function entrances(map){
     ["Eurospar Udine Est","Supermercato","market"],["Centro Commerciale Panorama","Supermercato","market"],
     ["Casa di Marco · Via Lauzacco 11","Casa di Marco","casa"],["Tabacchi Fratelli Radio Marelli","Tabaccheria","tabacchi"]
   ].map(([location,name,type])=>({...map.locs.find(l=>l.name===location),name,type}));
+  Object.assign(places.find(p=>p.type==="casa"),{x:13819.6,y:13797.6}); // il portoncino nel cortile
   for(const s of window.TaxiStations)places.push({...s,name:s.name+" · Officina",type:"garage"});
   return places;
 }

@@ -15,35 +15,36 @@ import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=5";
-import { createSuburbs, SMALL } from "./periferia3d.js?v=4";
+import { createSuburbs, SMALL } from "./periferia3d.js?v=5";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=44";
+import { freePlay } from "./libera.js?v=46";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
-import { initLevels } from "./levels3d.js?v=3";
+import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=99";
-import { createStreetLife } from "./vitaUltra.js?v=35";
+import { initBars } from "./bars3d.js?v=101";
+import { createStreetLife } from "./vitaUltra.js?v=37";
 import { createDirector } from "./regiaUltra.js?v=11";
 import { createFittings } from "./infissi3d.js?v=3";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
-import { createExtreme } from "./extreme.js?v=37";
-import {drawRoom} from "./interni.js?v=27";
+import { createExtreme } from "./extreme.js?v=39";
+import {drawRoom} from "./interni.js?v=29";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
 import { createExtras } from "./extras3d.js?v=2";
-import { initPlaces } from "./places3d.js?v=7";
+import { initPlaces } from "./places3d.js?v=8";
 import { initShopfronts } from "./shopfronts3d.js?v=25";
 import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=50";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=52";
 import { createCityDetails } from "./cittaUltra.js?v=9";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON } from "./cars3d.js?v=25";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS } from "./cars3d.js?v=27";
+import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=2";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -1064,6 +1065,7 @@ for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLAT
   }
   PLATANI.push(...pts);
 })();
+PLATANI.push(...(window.VIALI?.platani || [])); // viale Palmanova e piazzale D'Annunzio (js/viali.js)
 const levels = initLevels({ THREE, scene });
 const rail = initRail({ THREE, scene, M });
 const SHARED_GEOMETRIES = () => [casing,sharedBox,facadeBox, ...Object.values(ARREDO), ...Object.values(ALBERI), archGeometry, trunkGeometry, ...suburbs.panels];
@@ -1096,7 +1098,7 @@ scene.add(loggiato.group);
 const edifici=createBuildings({T:THREE,scene,M,renderer,facades,terrain:Terrain,mobile:MOBILE,snow:snowCover,
   hide:(site,on)=>{if(site==="stadio"){const s=extras.group.getObjectByName("Stadio Friuli");if(s)s.visible=!on;}liberta.conceal(site,on);landmarks.conceal(site,on);},arcade:liberta.arcade[1]});
 edifici.setQuality(profile);
-const replacedBuildings=new Set([...edifici.solid,...liberta.replaced,...landmarks.replaced,...extras.replaced,loggiato.id]);
+const replacedBuildings=new Set([...edifici.solid,...liberta.replaced,...landmarks.replaced,...extras.replaced,loggiato.id,...REPLACED]);
 // Rotonde: riconosce i way anulari, calcola centro/raggio e disegna un unico disco
 // d'asfalto con cordolo e isola verde, eliminando le fessure tra i ribbon.
 function findRoundabouts(){
@@ -1747,7 +1749,7 @@ function suburbHouse(b,seed,area){
   }
   return true;
 }
-const MARCO_CAR={id:"marco",x:13901.9,z:13725.8,yaw:.345,model:PARKED_COMMON,color:10};
+const MARCO_CAR={id:"marco",x:13832,z:13796,yaw:.651,model:PARKED_COMMON,color:10};
 const ZONE = 520; // lato delle zone in cui si dividono i gruppi pesanti
 function* citySteps(x, z) {
   const shared=new Set(SHARED_GEOMETRIES());
@@ -1924,7 +1926,9 @@ function* citySteps(x, z) {
       }
     }
   }
-  // L'auto di Marco, nello stallo davanti a Casa di Marco: si può rubare come le altre.
+  // Il piazzale della Pizzeria da Mario.
+  for(const a of MARIO_CARS)if(Math.abs(a.x-x)<localRadius&&Math.abs(a.z-z)<localRadius&&!G.run?.free?.taken.has(a.id))parkedCars.push({...a,s:CAR_SCALE});
+  // L'auto di Marco, nel cortile di casa sua: si può rubare come le altre.
   if(Math.abs(MARCO_CAR.x-x)<localRadius&&Math.abs(MARCO_CAR.z-z)<localRadius&&!G.run?.free?.taken.has("marco"))parkedCars.push({...MARCO_CAR,s:CAR_SCALE});
   // Stesso limite per rendering e collisioni: privilegia i mezzi vicini.
   if(parkedCars.length>PARKED_MAX){
@@ -2909,10 +2913,11 @@ const parkedModels = new Map();
 const turnParked = new THREE.Matrix4().makeRotationY(Math.PI/2);
 let parkedReady = false;
 modelsReady.then(() => {
-  parkedReady = PARKED_MODELS.every(n => parkedGeometry(n));
+  parkedReady = PARKED_MODELS.every(n => isLazy(n) || parkedGeometry(n));
   if (parkedReady) updateGroundPropsCars();
 });
 carsReady.then(() => trafficCarPaints.push(...carPaints));
+carsReady.then(async () => { for (const n of CITY_CARS) { await loadLazy(n); parkedDirty = true; } });
 function updateGroundPropsCars() { updateParkedModels(Math.min(parkedCars.length, PARKED_MAX)); }
 // In Extreme separa il lotto lontano: fuori dalla cascata vicina bastano
 // le ombre di contatto. Nel retrovisore conserva anche le auto alle spalle.
@@ -2958,6 +2963,7 @@ function updateParkedLOD() {
     if (d2 > PARKED_FAR2) continue;
     if (d2 < near2) {
       const model = PARKED_MODELS[pc.model];
+      if (!parkedLoaded(model)) continue;
       const distant=optimize&&d2>230**2;
       if(distant&&!rear){
         const dy=4+Terrain.heightAt(pc.x,pc.z)-camera.position.y;
@@ -3288,6 +3294,7 @@ const waterFx = createWater({ T: THREE, scene, M, mobile: MOBILE, time: roadUnif
 T.hooks.onSplash = (x, y, where, power, vx, vy) => waterFx.splash(x, y, where, power, vx, vy);
 const shops = initShops({ THREE, scene, M, G, T, camera });
 const places = initPlaces({ THREE, scene, M, G, camera });
+const luoghi = createLuoghi({ scene, mobile: MOBILE, occluders, ready: () => { parkedDirty = true; updateGroundPropsCars(); } });
 initPedZones({ THREE, scene, terraces });
 initStations({ THREE, scene,slab:stationSlab });
 const shopfronts = initShopfronts({ THREE, scene, M, G, camera, avoid: () => places.entries });
@@ -5025,6 +5032,7 @@ renderer.setAnimationLoop(stamp=>{
   renderFleet(scene,camera,dt,parkedModels.values());
   shops.update();
   places.update();
+  luoghi.update(camera.position.x,camera.position.z,!!G.nightTint);
   shopfronts.update(dt);
   crash.step(dt,parkedMoving.size?[...parkedMoving].map(i=>parkedCars[i]).filter(Boolean):[]);
   if(detailsX){if(detailsX.rebuilds!==looseSeen){looseSeen=detailsX.rebuilds;crash.resetLoose();}crash.loose(detailsX.loose);}

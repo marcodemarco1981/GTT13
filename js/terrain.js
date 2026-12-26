@@ -63,6 +63,8 @@ ${HILLS.map((k) => `  { vec2 dd = p - vec2(${f(k.x)}, ${f(k.y)}); float ri = len
     const len = cum[cum.length - 1];
     return { name: b.n, w: b.w, pts, cum, len, top: Math.min(21, 0.045 * len), minX: minX - b.w, minY: minY - b.w, maxX: maxX + b.w, maxY: maxY + b.w };
   });
+  // Ponticello sulla roggia davanti alla Pizzeria da Mario: lo disegna js/luoghi3d.js.
+  BRIDGES.push({ name: "Ponticello di Mario", small: true, w: 17, pts: [{ x: 13553.6, y: 13478.4 }, { x: 13584.6, y: 13464.4 }], cum: [0, 34], len: 34, top: 1.35, minX: 13536.6, minY: 13447.4, maxX: 13601.6, maxY: 13495.4 });
   const ramp = (t) => { const u = Math.min(1, Math.min(t, 1 - t) / 0.4); return u * u * (3 - 2 * u); };
   const deckHeight = (b, s) => b.top * ramp(Math.max(0, Math.min(1, s / b.len)));
   // Punto del ponte più vicino a (x, y), se è dentro la carreggiata. `only`: indice del solo ponte da guardare.
@@ -78,7 +80,7 @@ ${HILLS.map((k) => `  { vec2 dd = p - vec2(${f(k.x)}, ${f(k.y)}); float ri = len
         const cx = a.x + dx * t, cy = a.y + dy * t, d = Math.hypot(x - cx, y - cy);
         if (d > b.w / 2 + 1 || (best && d >= best.d)) continue;
         const l = Math.sqrt(l2), s = b.cum[k] + t * l;
-        best = { id: i, d, cx, cy, w: b.w, h: deckHeight(b, s), dhds: (deckHeight(b, s + 1) - deckHeight(b, s - 1)) / 2, tx: dx / l, ty: dy / l };
+        best = { id: i, small: b.small, d, cx, cy, w: b.w, h: deckHeight(b, s), dhds: (deckHeight(b, s + 1) - deckHeight(b, s - 1)) / 2, tx: dx / l, ty: dy / l };
       }
     }
     return best;
