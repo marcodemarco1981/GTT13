@@ -10,3 +10,9 @@ Mini London by navix11 | https://sketchfab.com/models/197e9c3d1d424f4dada87725cf
 Mercedes GLB AMG by RADMATTER12 | https://sketchfab.com/models/8e5418418908427b997e429e02dfafc4 | adapted dimensions, orientation, materials and geometry
 Renault-clio by Sxi.Sai | https://sketchfab.com/models/67b8d2229a474282959af3358e2e44e7 | adapted dimensions, orientation, materials and geometry
 Tesla Model Y 2021 by 763468712 | https://sketchfab.com/models/c0a86cac582d4b33aba0fb1b1912d970 | adapted dimensions, orientation, materials and geometry
+Alfa Romeo Giulietta 2010 by 3DDomino | https://sketchfab.com/models/32a03e40a00443b98d096662df0724af | adapted dimensions, orientation, materials, livery and geometry
+Free-porsche-911-carrera-4s by lukas.ohmer | https://sketchfab.com/models/ceda9810395e4cceb696fa2f8ab64af4 | adapted dimensions, orientation, materials, livery and geometry
+Porsche 911 Turbo S by SeKali | https://sketchfab.com/3d-models/68d8ef218d7e42adbd4425dc43629705 | converted to an open cabriolet, modified geometry and materials
+fiat_uno_70s by Soy3D | https://sketchfab.com/3d-models/4768cb2f248d4deca2566b90d2ba2047 | modified geometry and materials
+2023 Nissan X-Trail 4x4-i by Ddiaz Design (also crediting NURIEZARCH, 3D Warehouse) | https://sketchfab.com/3d-models/2023-nissan-x-trail-4x4-i-f9f2cbdacac74ee7acfe1c731195ccaa | rescaled and recolored
+Peugeot 205 Gti by la_freizz | https://sketchfab.com/3d-models/b52c8e5e8070463ab1485039246f527c | modified geometry and materials

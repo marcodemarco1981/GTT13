@@ -20,17 +20,18 @@ const LENGTH = { "blue-hatchback-car": 18, "blue-city-car": 17, "compact-suv": 2
 export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv", "red-sedan-car", "blue-hatchback-car", "black-sedan-car",
   // Al posto dei modelli piu' semplici, le auto di chi gioca in tinte diverse: si caricano in sottofondo (CITY_CARS).
   "yaris#b3201f", "pandina#e8e6df", "clio#2f62ad", "i10#8fb4cf", "stilo#9aa0a5", "troc#1f4f86", "volvo850#23272b", "mini#2e6b45",
-  "yaris#3d4349", "pandina#d98a1f", "clio#dcdcd8", "stilo#7a1f24", "i10#e0a526", "q3#c9ccd0",
+  "yaris#3d4349", "pandina#d98a1f", "clio#dcdcd8", "stilo#7a1f24", "i10#e0a526", "q3#c9ccd0", "superb#39434f", "superb#dcdcd6", "p911#c8ccd0", "cayenne#1c2026",
   "marco#566171", // l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
   // Le auto portate da chi gioca, nel piazzale della Pizzeria da Mario (js/luoghi3d.js): si caricano quando ci si avvicina.
-  "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff"];
+  "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff",
+  "uno#ffffff", "xtrail#ffffff", "p205#ffffff", "p911cab#ffffff"];
 export const PARKED_COMMON = PARKED_MODELS.indexOf("marco#566171");   // tipo#colore: modelli di assets/models/mezzi
-export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2 });
+export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });
 export const carPaints = [carMaterial];
 let ultra = false, finish = false, details = null, makeDetails = null;
 const lightLevel = { value: 0 };
 const vehicles = [];
-const movingMaterial = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.29});
+const movingMaterial = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.29,side:THREE.DoubleSide});
 // Le parti dei mezzi di servizio vengono fuse in una sola mesh; conserva
 // il materiale d'origine per distinguere cristalli, pneumatici ed elementi luminosi.
 movingMaterial.onBeforeCompile=shader=>{
@@ -284,6 +285,7 @@ function put({ group, kind, color, hide, variant }) {
     hide.visible = false;
     const m = shadowed(new THREE.Mesh(geo, carMaterial));
     const holder = new THREE.Group(); holder.rotation.y = Math.PI / 2 * (EXTRA[kind].flip ? -1 : 1); holder.position.y = -0.5; holder.add(m);
+    const skin = livery(kind); if (skin) holder.add(skin);
     group.add(holder);
     track(group,geo,kind,m,null);
     return;
@@ -421,10 +423,29 @@ const EXTRA = {
   pandina: { file: "N_pandina", len: 17.5, lazy: true, paint: [.99,.52,.01] },
   yaris: { file: "N_yaris", len: 18.6, lazy: true, paint: [.9,.91,.94] },
   i10: { file: "N_i10", len: 17.4, lazy: true, paint: [.26,.27,.3] },
+  p911: { file: "N_p911", len: 21.2, lazy: true, paint: [.76,.06,.01] },
+  cayenne: { file: "N_cayenne", len: 23.3, lazy: true, paint: [.12,.16,.19] },
+  superb: { file: "N_superb", len: 23.0, lazy: true, paint: [.18,.51,.02] },
+  // Queste quattro stanno solo da Mario, con i loro colori.
+  uno: { file: "N_uno", len: 17.2, lazy: true }, xtrail: { file: "N_xtrail", len: 22.1, lazy: true },
+  p205: { file: "N_p205", len: 17.5, lazy: true }, p911cab: { file: "N_p911cab", len: 21.4, lazy: true },
+  // Forze dell'ordine: la carrozzeria ha la sua immagine (liveries), il resto e' come le altre auto.
+  ps_giulia: { file: "N_ps_giulia", len: 21.9, lazy: true }, ps_giulietta: { file: "N_ps_giulietta", len: 20.5, lazy: true },
+  cc_giulia: { file: "N_cc_giulia", len: 21.9, lazy: true }, cc_giulietta: { file: "N_cc_giulietta", len: 20.5, lazy: true },
+  gdf_defender: { file: "N_gdf_defender", len: 18.7, lazy: true },
   stilo: { file: "N_stilo", len: 21.4, lazy: true, paint: [.87,.89,.9] },
 };
-const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely"], suv: ["q3", "troc", "glb"], hatch: ["yaris", "clio", "stilo", "mini"], pickup: ["wrangler", "x5"] };
-export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3"];
+const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely", "p911"], suv: ["q3", "troc", "glb", "cayenne"], hatch: ["yaris", "clio", "stilo", "mini", "superb"], pickup: ["wrangler", "x5"] };
+export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3", "superb", "p911", "cayenne"];
+// Pattuglie: lampeggianti [avanti, alto, di lato, lungo, spesso, largo] nelle misure di gioco.
+const GIULIA = [-1.84, 6.77, 1.18, 1.15, .42, 2.3], GIULIETTA = [-1.35, 6.89, 1.18, 1.2, .44, 2.3];
+export const PATROLS = { ps_giulia: GIULIA, ps_giulietta: GIULIETTA, cc_giulia: GIULIA, cc_giulietta: GIULIETTA, gdf_defender: [-.5, 9.25, 2.4, .8, .8, .8], police: [-.73, 7.35, 1.77, 1.35, .6, 2.2] };
+export const CHASERS = ["ps_giulia", "cc_giulia", "ps_giulietta", "cc_giulietta"];
+const liveries = new Map();
+function livery(kind) {
+  const l = liveries.get(kind); if (!l) return null;
+  return shadowed(new THREE.Mesh(l.geo, l.material));
+}
 const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
 const extras = new Map(), extraPaint = new Map();
 const lights = new Map(), PARKED_OWN = new Set(PARKED_MODELS.filter(n => n.includes("#")).map(n => n.split("#")[0]));
@@ -437,9 +458,10 @@ async function loadExtra(kind, base) {
 async function readExtra(kind, url) {
   const def = EXTRA[kind], gltf = await loader.loadAsync(url);
   gltf.scene.updateMatrixWorld(true);
-  const geos = [], tally = new Map();
+  const geos = [], tally = new Map(); let skin = null;
   gltf.scene.traverse(o => {
     if (!o.isMesh) return;
+    if (o.material.map) { skin = { geo: o.geometry.clone().applyMatrix4(o.matrixWorld), map: o.material.map }; return; }
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.getAttribute("position").count, c = o.material.color, near = Array.isArray(def.paint) && Math.hypot(...["r", "g", "b"].map((k, i) => Math.sqrt(c[k]) - Math.sqrt(def.paint[i]))) < 0.1, body = near && !/light/.test(o.material.name || "") || /^paint/.test(o.material.name || "");
     const col = new Float32Array(n * 3), flag = new Float32Array(n);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; flag[i] = body ? 1 : 0; }
@@ -454,8 +476,13 @@ async function readExtra(kind, url) {
   });
   const geo = mergeGeometries(geos);
   geo.computeBoundingBox();
-  const box = geo.boundingBox, k = def.len / (box.max.z - box.min.z);
-  geo.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2).scale(k, k, k);
+  const box = geo.boundingBox; if (skin) { skin.geo.computeBoundingBox(); box.union(skin.geo.boundingBox); }
+  const k = def.len / (box.max.z - box.min.z), mid = [-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2];
+  geo.translate(...mid).scale(k, k, k);
+  if (skin && !liveries.has(kind)) {
+    skin.geo.translate(...mid).scale(k, k, k); skin.map.anisotropy = MOBILE ? 2 : 8;
+    liveries.set(kind, { geo: skin.geo, material: new THREE.MeshStandardMaterial({ map: skin.map, metalness: .22, roughness: .3, side: THREE.DoubleSide }) });
+  }
   return geo;
 }
 function extraGeometry(kind, color, low = false) {

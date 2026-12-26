@@ -42,7 +42,7 @@
 
   // ---- messaggi: ogni avviso diventa un fumetto con il nome di chi parla ----
   const queue = []; let now = null, timer = 0;
-  const WHO = [[/^📻/u, "Radio Taxi", "#ffc93c"], [/^🚨|vigili|multa|ZTL/iu, "Vigili urbani", "#5aa9ff"], [/^(🔧|⛽)/u, "Officina", "#b9c2c9"], [/^📞/u, "Telefono", "#7be495"]];
+  const WHO = [[/^📻/u, "Radio Taxi", "#ffc93c"], [/pattugli|posto di blocco/iu, "Centrale operativa", "#5aa9ff"], [/^🚨|vigili|multa|ZTL/iu, "Vigili urbani", "#5aa9ff"], [/^(🔧|⛽)/u, "Officina", "#b9c2c9"], [/^📞/u, "Telefono", "#7be495"]];
   function sender(text, cls) {
     // chi parla è il cliente della corsa: nome suo e fumetto suo
     const name = window.TaxiGame?._debug?.G?.call?.who?.[0], plain = text.replace(/^[^\p{L}«]+/u, "");

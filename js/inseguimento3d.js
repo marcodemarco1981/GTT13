@@ -1,10 +1,12 @@
+import {CHASERS} from "./cars3d.js?v=29";
 import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
-// Vigili della guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono
+// Polizia e carabinieri inseguono, la guardia di finanza sta ai posti di blocco (la polizia locale fa solo le multe dei turni).
+// Guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono
 // sfondare, e la possibilità di seminarli restando fuori vista. Le coordinate della simulazione sono x,y.
 export function pursuit({T,root,G,game,unit,part,confiscate,save}){
   const M=window.GameMap,distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mobile=!!window.TAXI_TOUCH;
   const FINE=[0,10,40,90,180,350],UNITS=[0,1,1,2,3,4],patrols=[],barriers=[];
-  let hint=false;
+  let hint=false,corps=Math.random()*4|0;
   // Vista libera fra pattuglia e giocatore: un campione ogni 14 unità, i muri la interrompono.
   function sees(a,p){
     const d=distance(a,p),reach=G.onFoot?150:260;if(d>reach||G.onFoot&&G.walker?.hiding&&d>16)return false;
@@ -13,7 +15,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
   }
   function start(where,blast){
     const angle=where.angle||0,back=blast?.grace>5?620:blast?260:65,from=blast||where;
-    return {free:true,t:0,stars:0,still:0,siren:0,trail:[],age:0,unseen:0,seen:true,look:0,blocks:[],blockT:5,units:[],grace:blast?.grace||0,
+    return {free:true,model:CHASERS[corps=(corps+1)%4],t:0,stars:0,still:0,siren:0,trail:[],age:0,unseen:0,seen:true,look:0,blocks:[],blockT:5,units:[],grace:blast?.grace||0,
       x:from.x-back*Math.cos(from.angle??angle),y:from.y-back*Math.sin(from.angle??angle),angle:from.angle??angle};
   }
   const need=q=>7+q.stars*3+(q.filmed?5:0);            // secondi fuori vista per far perdere le tracce
@@ -23,14 +25,14 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     const fence=new T.Group();g.add(fence);
     for(let k=-3;k<=3;k++)part(fence,k%2?0xf9eedc:0xed3b25,0,2.4,k*1.8,.75,1.8,1.8);
     for(const k of [-5,5])part(fence,0x353639,0,1.45,k,1.2,3,1);
-    return barriers[i]={g,fence,cars:[unit("police"),unit("police")],vy:0,spin:0};
+    return barriers[i]={g,fence,cars:[unit("gdf_defender"),unit(i%2?"ps_giulia":"cc_giulia")],vy:0,spin:0};
   }
   function clear(){for(const u of patrols)u?.(null);for(const b of barriers){b.g.visible=false;for(const c of b.cars)c(null);}}
   function lose(q,text){G.police=null;clear();game.toast(text,"good",4200);}
   // Nascosto in un locale: il tempo per far perdere le tracce corre lo stesso, se non ti hanno visto entrare.
   function hidden(dt){
     const q=G.police;if(!q?.free)return;
-    q.unseen+=dt*(q.seen?.6:1.6);if(q.unseen>need(q))lose(q,"Ti sei nascosto bene · i vigili se ne vanno");
+    q.unseen+=dt*(q.seen?.6:1.6);if(q.unseen>need(q))lose(q,"Ti sei nascosto bene · le pattuglie se ne vanno");
   }
   function chase(dt,s,p){
     const q=G.police;
@@ -75,7 +77,7 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
       const u={x:h.x-27*i*Math.cos(h.angle)*.4-side*Math.sin(h.angle),y:h.y-27*i*Math.sin(h.angle)*.4+side*Math.cos(h.angle),angle:h.angle};
       q.units.push(u);
       // Una vettura nuova per fotogramma, per non fermare il gioco.
-      if(i&&q.age>i*.4){patrols[i]??=unit("police");patrols[i](u,q.age);}
+      if(i&&q.age>i*.4){patrols[i]??=unit(CHASERS[i%4]);patrols[i](u,q.age);}
     }
     // ---- posti di blocco ----
     if(q.stars>=3&&!G.onFoot&&q.seen&&(q.blockT-=dt)<=0){

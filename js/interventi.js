@@ -1,4 +1,5 @@
-import {pursuit} from "./inseguimento3d.js?v=8";
+import {PATROLS} from "./cars3d.js?v=29";
+import {pursuit} from "./inseguimento3d.js?v=10";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -12,12 +13,12 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
   }
   const solids=G.services=new Map(); // mezzi di servizio in strada: solidi per chi è a piedi
   function unit(kind){
-    const car=vehicle(kind==="fire"?"#c93219":kind==="police"?"#eef2f5":"#f5f8ee",false,kind);
+    const beam=PATROLS[kind],car=vehicle(kind==="fire"?"#c93219":beam?"#eef3f5":"#f5f8ee",false,kind);
     root.add(car);car.name="Intervento · "+kind;
-    const lamps=[-1,1].map(i=>part(car,0x369cff,...(kind==="police"?[-.73,7.35,i*1.77,1.35,.6,2.2]:kind==="fire"?[12.1,12.65,i*2.85,2,.85,2.8]:[3.3,11.1,i*1.97,1.3,.6,2.5]),true));
+    const lamps=[-1,1].map(i=>part(car,0x369cff,...(beam?[beam[0],beam[1],i*beam[2],...beam.slice(3)]:kind==="fire"?[12.1,12.65,i*2.85,2,.85,2.8]:[3.3,11.1,i*1.97,1.3,.6,2.5]),true));
     return (p,time)=>{
       car.visible=!!p;if(!p){solids.delete(car);return;}
-      p=window.GttMobility.avoid(G,p);solids.set(car,{x:p.x,y:p.y,angle:p.angle,type:kind});
+      p=window.GttMobility.avoid(G,p);solids.set(car,{x:p.x,y:p.y,angle:p.angle,type:beam?"police":kind});
       car.position.set(p.x,.5,p.y);car.rotation.y=-p.angle;
       lamps[0].visible=time%.48<.24;lamps[1].visible=!lamps[0].visible;
     };
@@ -51,7 +52,7 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
       q.quiet=q.age+7;
       game.audio.mix?.effect("radio",.21,where,"world");
       game.audio.mix?.talk(blast.wanted?"Centrale alle pattuglie, ricercato in fuga su un taxi.":blast.fire?"Centrale alle pattuglie, segnalato un incendio doloso.":"Centrale alle pattuglie, segnalata un'esplosione.",false,"central");
-      game.toast(blast.wanted?"Vi hanno riconosciuti · seminali!":(blast.fire?"Incendio segnalato":"Esplosione segnalata")+" · arrivano i vigili","bad");
+      game.toast(blast.wanted?"Vi hanno riconosciuti · seminali!":(blast.fire?"Incendio segnalato":"Esplosione segnalata")+" · arrivano le pattuglie","bad");
       return;
     }
     if(G.police?.free){arrive(points,where,null);game.toast("Un altro reato: +"+points+" ★","bad");return;}
@@ -78,7 +79,7 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
     const q=arrive(c.points,c.at,null);q.filmed=c.films>0;
     game.audio.mix?.effect("radio",.21,c.at,"world");
     game.audio.mix?.talk("Centrale alle pattuglie, "+(c.w?"richiesta di intervento.":"segnalato un furto."),false,"central");
-    game.toast("I vigili stanno arrivando · fermati o seminali"+(q.filmed?" · ti hanno filmato: ci vorrà di più":""),"bad");
+    game.toast("Le pattuglie stanno arrivando · fermati o seminali"+(q.filmed?" · ti hanno filmato: ci vorrà di più":""),"bad");
   }
   // Percorso locale sul perimetro di Largo del Teatro.
   const route=GameMap.roads[GameMap.nearestRoad(site.x+8,site.y-4).ri];
@@ -91,7 +92,7 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
   }
   let rescue;
   function dispatch(){
-    const vehicles=["fire","ambulance","police"].map(unit);
+    const vehicles=["fire","ambulance","ps_giulietta"].map(unit);
     const dome=new T.SphereGeometry(.5,16,8,0,Math.PI*2,0,Math.PI*.56);
     const vest=new T.CylinderGeometry(.46,.51,1,16);
     const brim=new T.CylinderGeometry(.5,.5,1,16);

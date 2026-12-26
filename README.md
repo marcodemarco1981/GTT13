@@ -1313,3 +1313,16 @@ python3 tools/osm/bake_map.py
 - Si caricano in sottofondo dopo l'avvio (`CITY_CARS` in `view3d.js`) o quando servono (`loadLazy`). Il telefono usa le versioni `_l`.
 - `js/flottaUltra.js`: niente ruote e fari generici sulle auto che li hanno già (`own`).
 - **`sw.js`**: dalla release 175 il filtro che elimina le cache vecchie conteneva il numero della versione, quindi non cancellava niente. Deve restare `startsWith("taxi-udine-")`: cambiando versione si tocca solo `CACHE`.
+
+## Release 185 · Polizia, carabinieri, guardia di finanza e auto senza buchi
+
+- Nuove pattuglie `N_ps_*`, `N_cc_*`, `N_gdf_defender` in `assets/models/mezzi`. In `js/cars3d.js`: `PATROLS` (misure dei lampeggianti), `CHASERS` (chi insegue), `liveries` (la carrozzeria con la sua immagine è una seconda mesh, il resto resta a colori per vertice).
+- Guida libera: inseguono polizia e carabinieri (`G.police.model`), ai posti di blocco una Defender della finanza e una volante. La vecchia auto della polizia locale resta per le multe dei turni. Nel traffico gira qualche pattuglia, senza lampeggianti accesi.
+- **Tutte le auto `N_*` rifatte**: la versione leggera (`_l`, usata in Bassa, sul telefono e per le auto lontane) aveva buchi perché ogni colore era sfoltito da solo. Ora l'auto resta saldata e ha 6.500-15.000 triangoli. I materiali delle auto disegnano anche il retro delle facce (`DoubleSide`): non toglierlo, alcuni modelli hanno facce rovesciate.
+- Crediti: aggiunta la Giulietta di 3DDomino (CC BY 4.0) in "Come si gioca" e `CREDITI-AUTO.txt`.
+
+## Release 186 · Altre sette auto
+
+- In giro (sosta e traffico, vari colori, poco frequenti): Porsche 911 Carrera 4S (`p911`), Porsche Cayenne (`cayenne`), Skoda Superb RS (`superb`).
+- Solo nel piazzale della Pizzeria da Mario, con i loro colori: Fiat Uno Sting, Nissan X-Trail, Peugeot 205 GTI, Porsche 911 Turbo S Cabrio (`uno`, `xtrail`, `p205`, `p911cab`). Il piazzale ha due stalli in più ai capi della fila e due posti lungo il marciapiede (`EXTRA` in `mario_blender.py`, `PARK` in `js/luoghi3d.js`).
+- Crediti CC BY 4.0 aggiunti in "Come si gioca" e `CREDITI-AUTO.txt`.

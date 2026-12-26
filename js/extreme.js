@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=52";
-import {dressCar} from "./cars3d.js?v=27";
+import {dressPerson,PERSON_K} from "./models3d.js?v=54";
+import {dressCar} from "./cars3d.js?v=29";
 import {takenBy} from "./infissi3d.js?v=3";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.

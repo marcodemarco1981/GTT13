@@ -18,19 +18,19 @@ import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=5";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=46";
+import { freePlay } from "./libera.js?v=48";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=101";
-import { createStreetLife } from "./vitaUltra.js?v=37";
+import { initBars } from "./bars3d.js?v=103";
+import { createStreetLife } from "./vitaUltra.js?v=39";
 import { createDirector } from "./regiaUltra.js?v=11";
 import { createFittings } from "./infissi3d.js?v=3";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
-import { createExtreme } from "./extreme.js?v=39";
-import {drawRoom} from "./interni.js?v=29";
+import { createExtreme } from "./extreme.js?v=41";
+import {drawRoom} from "./interni.js?v=31";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -41,10 +41,10 @@ import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=52";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=54";
 import { createCityDetails } from "./cittaUltra.js?v=9";
-import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS } from "./cars3d.js?v=27";
-import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=2";
+import { dressCar, dressHeroTaxi, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=29";
+import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=4";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -2489,15 +2489,19 @@ const rivalCars=[];
 const TRAFFIC_COLORS=["#c9534c","#4a7cc4","#43935f","#d3cec2","#d48a3a","#8468a8","#a8524b","#4a9a96","#c6b355"];
 // Ogni auto della simulazione tiene il proprio modello finché esiste; i modelli liberi si riusano.
 const trafficMeshes=new Map(), freeCars=new Map();
-let policeCar=null;
+let policeCar=null; const policeCars=new Map();
 function updatePoliceCar() {
   const q=G.police;
   if(!q) { if(policeCar) policeCar.visible=false; return; }
+  const model=q.model||"police"; // chi insegue (polizia, carabinieri) o la polizia locale delle multe
+  if(policeCar&&policeCar!==policeCars.get(model))policeCar.visible=false;
+  policeCar=policeCars.get(model);
   if(!policeCar) {
-    policeCar=car("#eef2f5");
-    policeCar.userData.lights=["#2f7bff","#ff3b30"].map((c,i)=>{
+    const b=PATROLS[model];
+    policeCars.set(model,policeCar=car(q.model?"#eef3f5":"#eef2f5",false,q.model||"sedan"));
+    policeCar.userData.lights=["#2f7bff",q.model?"#2f7bff":"#ff3b30"].map((c,i)=>{
       const lamp=new THREE.Mesh(sharedBox,new THREE.MeshBasicMaterial({color:c,toneMapped:false}));
-      lamp.position.set(-.73,7.35,i?1.77:-1.77);lamp.scale.set(1.35,0.6,2.2);policeCar.add(lamp);return lamp;
+      lamp.position.set(b[0],b[1],i?b[2]:-b[2]);lamp.scale.set(b[3],b[4],b[5]);policeCar.add(lamp);return lamp;
     });
   }
   policeCar.visible=true; policeCar.position.set(q.x,0.5,q.y); policeCar.rotation.y=-q.angle;
@@ -2555,8 +2559,9 @@ function updateTrafficCars() {
       const service=c.routeBus;
       const type=c.kind?c.kind:service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
       const color=type==="van"&&roll<0.7?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
-      const key=type+color;
-      entry={key,type,mesh:freeCars.get(key)?.pop()||car(color,false,type)};
+      const patrol=!c.kind&&!service&&!c.localCar&&type==="sedan"&&Math.random()<.16?[...CHASERS,"gdf_defender"][Math.random()*5|0]:null; // qualche pattuglia in giro
+      const key=patrol||type+color;
+      entry={key,type,mesh:freeCars.get(key)?.pop()||car(patrol?"#eef3f5":color,false,patrol||type)};
       trafficMeshes.set(c,entry);
     }
     entry.mesh.userData.dent=c.dent;
@@ -2917,7 +2922,7 @@ modelsReady.then(() => {
   if (parkedReady) updateGroundPropsCars();
 });
 carsReady.then(() => trafficCarPaints.push(...carPaints));
-carsReady.then(async () => { for (const n of CITY_CARS) { await loadLazy(n); parkedDirty = true; } });
+carsReady.then(async () => { for (const n of [...CITY_CARS, ...Object.keys(PATROLS).filter(isLazy)]) { await loadLazy(n); parkedDirty = true; } });
 function updateGroundPropsCars() { updateParkedModels(Math.min(parkedCars.length, PARKED_MAX)); }
 // In Extreme separa il lotto lontano: fuori dalla cascata vicina bastano
 // le ombre di contatto. Nel retrovisore conserva anche le auto alle spalle.

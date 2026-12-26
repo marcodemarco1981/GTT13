@@ -1,7 +1,7 @@
-import {driveCar,PARKED_MODELS} from "./cars3d.js?v=27";
+import {driveCar,PARKED_MODELS} from "./cars3d.js?v=29";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=17";
+import {interventi} from "./interventi.js?v=19";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=11";
 import {createJobs} from "./lavori3d.js?v=5";
@@ -403,7 +403,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   function back(){
     const s=state,ok=s.over.ok;
     return {title:ok?"Missione compiuta":"Missione fallita",target:s.ride?s.taxi:G.onFoot?G.player:null,
-      text:G.police?.free?"Semina i vigili, poi torna al taxi":s.ride?"Lascia il mezzo e torna al taxi":"Torna al taxi: il turno riprende"};
+      text:G.police?.free?"Semina le pattuglie, poi torna al taxi":s.ride?"Lascia il mezzo e torna al taxi":"Torna al taxi: il turno riprende"};
   }
   // Obiettivo di una missione: titolo, frase breve, punto da raggiungere.
   function aim(id){
