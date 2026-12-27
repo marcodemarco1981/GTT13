@@ -8,7 +8,7 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
-import { createBuildings } from "./edifici3d.js?v=12";
+import { createBuildings } from "./edifici3d.js?v=13";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=4";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
@@ -18,19 +18,19 @@ import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=7";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=51";
+import { freePlay } from "./libera.js?v=52";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=111";
-import { createStreetLife } from "./vitaUltra.js?v=42";
+import { initBars } from "./bars3d.js?v=112";
+import { createStreetLife } from "./vitaUltra.js?v=43";
 import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=5";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=3";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=4";
-import { createExtreme } from "./extreme.js?v=46";
-import {drawRoom} from "./interni.js?v=34";
+import { createExtreme } from "./extreme.js?v=47";
+import {drawRoom} from "./interni.js?v=35";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -41,11 +41,11 @@ import { initPedZones } from "./pedzones3d.js?v=9";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=57";
+import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=58";
 import { createCityDetails } from "./cittaUltra.js?v=11";
-import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=32";
-import { inPiazzetta, saltaArredo, varcoPiazzetta, piazzeVicine } from "./piazzetta3d.js?v=5";
-import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=7";
+import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=33";
+import { inPiazzetta, saltaArredo, varcoPiazzetta, piazzeVicine } from "./piazzetta3d.js?v=6";
+import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=8";
 import { createWetGround } from "./bagnato3d.js?v=1";
 import { AirPass } from "./aria3d.js?v=1";
 import { createCarProbe } from "./riflessitaxi3d.js?v=1";
@@ -1153,6 +1153,7 @@ function addRoundabout(rb){
   ring.setIndex(keep);
   const outerCurb=new THREE.Mesh(ring,curbMat);
   outerCurb.rotation.x=-Math.PI/2;outerCurb.position.set(rb.x,0.3,rb.y);outerCurb.receiveShadow=true;city.add(outerCurb);
+  if(Math.hypot(rb.x-15562,rb.y-3038)<12)return; // isola modellata (viale Forze Armate)
   const island=new THREE.Mesh(new THREE.CircleGeometry(rb.island,40),grassMat);
   island.rotation.x=-Math.PI/2;island.position.set(rb.x,0.36,rb.y);island.receiveShadow=true;city.add(island);
   const islandCurb=new THREE.Mesh(new THREE.RingGeometry(rb.island,rb.island+2.1,40),curbMat);
@@ -1161,6 +1162,7 @@ function addRoundabout(rb){
 let centerX = Infinity, centerY = Infinity;
 const localRadius = MOBILE ? 760 : 1050;
 const plazaStart={x:9172,y:6834};
+const bidoneMat=mat("#5b4433",{roughness:.7}),bidoneGrigio=mat("#5d6266",{roughness:.7}),bidoneCoperchio=mat("#8b9195",{roughness:.7}),binWheel=mat("#1c1d1f",{roughness:.9});
 let plazaRoads=null;
 let rebuildFrame = 0;
 const sharedBox = new THREE.BoxGeometry(1, 1, 1);
@@ -1528,7 +1530,7 @@ function parkingSlots(r,ri,i,covered,cx,cz){
 // ---------- arredo urbano alle posizioni reali ----------
 const benches=[],terraces=[],stores=[],fittings=[],lights=[]; // lights: teste dei semafori in scena
 function clearTrees(x,z){
-  if(inPiazzetta(x,z))return true;
+  if(inPiazzetta(x,z)||Math.hypot(x-15562,z-3038)<12)return true; // il cespuglio della rotonda è nel modello
   return ((x-11243)/205)**2+((z-6065)/297)**2<1||Math.hypot(x-11219,z-5377)<53;
 }
 // Ogni oggetto conserva le proprie parti nei batch della città.
@@ -1938,8 +1940,15 @@ function* citySteps(x, z) {
   for(const a of MARIO_CARS)if(Math.abs(a.x-x)<localRadius&&Math.abs(a.z-z)<localRadius&&!G.run?.free?.taken.has(a.id))parkedCars.push({...a,s:CAR_SCALE});
   // Piazze modellate (js/piazzetta3d.js): auto negli stalli blu, alberi, ostacoli, luci dei lampioni.
   for(const P of piazzeVicine(x,z,localRadius)){
-    for(const {h,...a} of P.auto)if(!G.run?.free?.taken.has(a.id))parkedCars.push({...a,model:(h>>>12)%PARKED_COMMON,color:(h>>>3)%PARKED_COLORS.length,s:CAR_SCALE});
+    for(const {h,modello,...a} of P.auto)if(!G.run?.free?.taken.has(a.id))parkedCars.push({...a,model:modello?PARKED_MODELS.indexOf(modello):(h>>>12)%PARKED_COMMON,color:(h>>>3)%PARKED_COLORS.length,s:CAR_SCALE});
     for(const [px,pz] of P.lampioni)lampPools.push(px,pz);
+    // Bidoncini della raccolta: si rovesciano come i cestini.
+    for(const [px,pz,yaw,tipo] of P.bidoni){
+      const u=crash.unit("cestino",px,pz,yaw),c=Math.cos(yaw),s=Math.sin(yaw),mats=tipo==="umido"?[bidoneMat,bidoneMat]:[bidoneGrigio,bidoneCoperchio];
+      for(const [m,lx,y,lz,w,h,d] of [[mats[0],0,1.55,0,1.5,2.7,1.6],[mats[1],0,3,.1,1.7,.26,1.85],[binWheel,0,.35,-.8,1.6,.62,.5]]){
+        const o=box(city,m,px+lx*c+lz*s,y,pz-lx*s+lz*c,w,h,d);attachProp(o,u,lx,y,lz,w,h,d);o.rotation.y=yaw;
+      }
+    }
     for(const [px,pz,yaw,hx,hz] of season===3?[...P.ostacoli,...P.inverno]:P.ostacoli)crash.unit("monumento",px,pz,yaw,{hx,hz});
     for(const [px,pz,k,kind] of P.alberi){const rosso=kind==="rosso",hash=Math.abs((px*13+pz*7)|0);addTree(rosso?"platano2":kind,px,pz,k,rosso?faggioMat:kind==="cedro"?cedroMat:kind==="ulivo"?ulivoMat:LEAVES[hash%4],(hash%31)/5,null);}
   }

@@ -11,6 +11,8 @@
   const CELL = 256;
 
   // ---------------- strade ----------------
+  // Traversa privata di via Adria: manca in OpenStreetMap. Senza traffico (living_street), l'asfalto è nel modello (js/edifici3d.js).
+  D.roads.push(["Via Adria", "living_street", 18, 0, [12518, 18099, 12506, 18068, 12493, 18030, 12479, 17990, 12465, 17950, 12452, 17911, 12443, 17884, 12437, 17858], 0]);
   const roads = D.roads.map(([name, cls, w, oneway, flat, lvl], ri) => {
     const pts = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, len = 0;
@@ -527,8 +529,9 @@
     return false;
   }
   // Zone rifatte dal vero (js/luoghi3d.js): qui niente recinti, siepi e giardini generici.
-  const REBUILT = [[13680,13797,13779,13758,13811,13757,13846,13749,13874,13741,13946,13899,13914,13917,13876,13862,13862,13852,13833,13846,13812,13855,13790,13856,13730,13841,13697,13849], [13587,13360,13655,13510,13606,13532,13538,13382]];
-  const rebuilt = (x, y) => x > 13530 && x < 13950 && y > 13350 && y < 13920 && REBUILT.some((f) => pointInPoly(x, y, f));
+  const REBUILT = [[13680,13797,13779,13758,13811,13757,13846,13749,13874,13741,13946,13899,13914,13917,13876,13862,13862,13852,13833,13846,13812,13855,13790,13856,13730,13841,13697,13849], [13587,13360,13655,13510,13606,13532,13538,13382],
+    [12395,18100,12345,18060,12340,17850,12370,17735,12550,17715,12610,17850,12605,17955,12585,18030,12480,18072], [15770,3340,15995,3320,15995,3650,15770,3655], [15220,2770,15530,2850,15530,3030,15320,3095,15220,3000]];
+  const rebuilt = (x, y) => x > 12340 && x < 15995 && y > 2770 && y < 18100 && REBUILT.some((f) => pointInPoly(x, y, f));
   function waterAt(x, y, pad = 7) {
     if (window.Terrain?.deckAt(x, y)?.small) return null; // ponticello di Mario
     let hit = null, best = Infinity;

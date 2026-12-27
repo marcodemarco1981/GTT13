@@ -1432,6 +1432,17 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - Sorgenti: `GTT-Prova-Blender/edifici/h.py`, poi `piazzetta_js.py`; da non pubblicare. Forma da OpenStreetMap, adattata alle strade del gioco; numero e posto di alberi, cubi e lampioni sono stimati dalle foto.
 - Ancora da fare sul lato ovest: il dehors con l'ombrellone e la fila dei bidoni colorati.
 
+## Release 196 · Ospedale Vecchio, San Francesco, piazza Venerio, viale Forze Armate, via Riccardo di Giusto, via Adria
+
+- **Largo Ospedale Vecchio**: `ospedale.glb` sostituisce l'edificio 9618; `ospedalevia.glb` contiene sagrato, prato con la statua, stalli, paracarri con la catena e la facciata bianca davanti a 9683. Il retro della scuola Manzoni è in `manzoni.glb`. Una pattuglia è ferma negli stalli (`modello` nella voce `auto` di `PIAZZE`).
+- **San Francesco e piazza Venerio**: `sanfrancesco.glb` (3130, 3053) e `venerio.glb` (9691, 3220, 3221, 3223). I graffiti sono inventati.
+- **Rotonda di viale Forze Armate**: `forzearmate.glb` (chiesa 11399, campanile 12614, prato, isola della rotonda, cartelli). Qui `addRoundabout` disegna solo asfalto e cordolo esterno.
+- **Via Riccardo di Giusto**: `giusto.glb` (12262, 12261) con il parcheggio.
+- **Traversa di via Adria**: `adria.glb` (26043, 26045-26050, 26053, 26048, 26248). La strada manca in OpenStreetMap: la aggiunge `js/map.js` in fondo a `D.roads`, come `living_street`, quindi senza traffico. L'asfalto è nel modello.
+- **`js/piazzetta3d.js`**: campo nuovo `bidoni` [x, z, giro, tipo]; si rovesciano come i cestini. `M.rebuilt` ha tre zone in più, senza recinti e giardini generici.
+- Materiale nuovo `Asfalto` in `js/edifici3d.js`. Fianchi, retri e case non visibili nelle foto sono stimati; non ci sono numeri civici né nomi veri.
+- Sorgenti in `GTT-Prova-Blender/edifici`: `posti.py` (attrezzi), `q.py` e `qv.py` (ospedale), `r.py` (San Francesco), `rv.py` (Venerio), `s.py` (rotonda), `t.py` (di Giusto), `u.py` (Adria).
+
 ## Release 195 · Piazza Garibaldi, Largo Bardelli, via Rialto
 
 - **Scuola Manzoni**: `assets/models/edifici/manzoni.glb`, voce `manzoni` in `SITES`: sostituisce l'edificio 9617. Fronte dalla foto; fianchi, retro e tetto stimati.

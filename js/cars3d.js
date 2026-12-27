@@ -25,7 +25,8 @@ export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv",
   "marco#566171", // l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
   // Le auto portate da chi gioca, nel piazzale della Pizzeria da Mario (js/luoghi3d.js): si caricano quando ci si avvicina.
   "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff",
-  "uno#ffffff", "xtrail#ffffff", "p205#ffffff", "p911cab#ffffff"];
+  "uno#ffffff", "xtrail#ffffff", "p205#ffffff", "p911cab#ffffff",
+  "police#ffffff"]; // la pattuglia ferma in largo Ospedale Vecchio (js/piazzetta3d.js)
 export const PARKED_COMMON = PARKED_MODELS.indexOf("marco#566171");   // tipo#colore: modelli di assets/models/mezzi
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });
 export const carPaints = [carMaterial];
@@ -395,7 +396,7 @@ export function parkedDetail(name,max,reduced=false){
   if(color){
     const geo=extraGeometry(kind,"#"+color,reduced),mesh=new THREE.InstancedMesh(geo,parkedOwn,max);
     mesh.userData.longitudinal=true;
-    if(!reduced&&kind!=="marco"&&!EXTRA[kind].lazy)mesh.userData.fit=measureCar(geo,kind); // chi ha già ruote e fari propri non riceve quelli generici
+    if(!reduced&&kind!=="marco"&&kind!=="police"&&!EXTRA[kind].lazy)mesh.userData.fit=measureCar(geo,kind); // chi ha già ruote e fari propri non riceve quelli generici
     return mesh;
   }
   const car=cars.get(name);

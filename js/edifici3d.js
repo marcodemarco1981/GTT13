@@ -47,6 +47,15 @@ const SITES={
   rialto:{x:8899,z:7022,nx:.67312,nz:.73953,b:3190,also:[9703,9702],h:42,all:true},
   natale:{x:8936,z:7041,nx:0,nz:1,skin:true,inverno:true}, // albero di Natale di via Rialto
   rialtovia:{x:8899,z:7022,nx:.67312,nz:.73953,skin:true},
+  // largo Ospedale Vecchio, San Francesco, piazza Venerio
+  ospedale:{x:9148,z:7944,nx:-.868243,nz:.496139,b:9618,h:40},
+  ospedalevia:{x:9148,z:7944,nx:-.868243,nz:.496139,skin:true},
+  sanfrancesco:{x:9130,z:7702,nx:-.881785,nz:.471652,b:3130,also:[3053],h:85},
+  venerio:{x:9474,z:7606,nx:-.65019,nz:-.759772,b:9691,also:[3220,3221,3223],h:56},
+  // rotonda di viale Forze Armate con la chiesa; via Riccardo di Giusto; traversa privata di via Adria
+  forzearmate:{x:15366,z:2876,nx:.907959,nz:-.419058,b:11399,also:[12614],h:40},
+  giusto:{x:15832,z:3436,nx:-.97968,nz:.200565,b:12262,also:[12261],h:30,all:true},
+  adria:{x:12493,z:18030,nx:.321903,nz:.946773,b:26048,also:[26043,26045,26046,26047,26049,26050,26248,26053],h:20,all:true},
   aquileia:{x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
   antonini:{x:8700,z:5803,nx:-.9933,nz:.1155,b:3054,h:48},
   belgrado:{x:10299,z:6902.5,nx:-.7197,nz:.6943,b:4016,h:44},
@@ -57,7 +66,7 @@ const SITES={
 };
 // tipo -> foto dei muri, metri coperti, rilievo, ruvidità
 const WALLS={Mattoni:["mattoni",2.17,.9],Intonaco:["intonaco",5,.5],Rovinato:["rovinato",6.3,.8],Pietra:["pietra",3.2,.35],Cemento:["cemento",4.7,.7],Coppi:["coppi",4.2,.9],Lamiera:["lamiera",2.3,.6]};
-const OWN={Marmo:["marmo",2.4,.66,[.73,.695,.62]],Piombo:["piombo",2.4,.5,[.166,.197,.216]],Rame:["piombo",2.4,.6,[.166,.197,.216]],Legno:["legno",1.6,.75,[.107,.039,.015]],Pavimento:["pavimento",4.4,.42,[1,1,1]],Prato:["prato",3.5,.95,[1,1,1]],Porfido:["../ultra/porfido-color",1.3,.92,[.25,.17,.145]],Lastre:["../ultra/lastre-color",2.6,.75,[.411,.379,.33]]};
+const OWN={Marmo:["marmo",2.4,.66,[.73,.695,.62]],Piombo:["piombo",2.4,.5,[.166,.197,.216]],Rame:["piombo",2.4,.6,[.166,.197,.216]],Legno:["legno",1.6,.75,[.107,.039,.015]],Pavimento:["pavimento",4.4,.42,[1,1,1]],Prato:["prato",3.5,.95,[1,1,1]],Porfido:["../ultra/porfido-color",1.3,.92,[.25,.17,.145]],Lastre:["../ultra/lastre-color",2.6,.75,[.411,.379,.33]],Asfalto:["../ultra/asfalto-color",4,.95,[.18,.185,.2]]};
 const PLAIN={Vetro:["#1d2a33",.12,.35],VetroAcceso:["#333c42",.16,.3],Scuro:["#15171a",.6,0],Ferro:["#23262a",.5,.6],Bianco:["#f0f0ec",.6,0],Insegna:["#888888",.45,0]};
 const BASE={Coppi:"#b2654c",Lamiera:"#8a9298",Piombo:"#6b7478",Rame:"#86c0a4",Legno:"#6b4a32",Mattoni:"#b07a5e",Marmo:"#e2ddd0",Pavimento:"#ffffff",Prato:"#ffffff"};
 // La Loggia del Lionello ha uv e nomi propri: foto (CC BY-SA, vedi assets/textures/LICENSE.txt) e fasce di pietra.
@@ -104,7 +113,7 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
     else if(WALLS[type]){walls.push({m,set:WALLS[type]});if(type==="Coppi")m.roughness=.9;}
     else if(OWN[type]&&mobile)m.roughness=OWN[type][2]; // sul telefono solo la tinta
     else if(OWN[type]){const [file,size,rough,mean]=OWN[type];m.map=texture(file,false,size);m.roughness=rough;m.color.setRGB(1/mean[0],1/mean[1],1/mean[2]);
-      if(type==="Porfido"||type==="Lastre"){m.normalMap=texture(file.replace("color","normal"),false,size);m.normalMap.colorSpace=T.NoColorSpace;m.normalScale.setScalar(.6);}}
+      if(type==="Porfido"||type==="Lastre"||type==="Asfalto"){m.normalMap=texture(file.replace("color","normal"),false,size);m.normalMap.colorSpace=T.NoColorSpace;m.normalScale.setScalar(.6);}}
     else if(type==="Vetro"||type==="VetroAcceso"){
       m.roughness=.14;m.metalness=.35;m.envMapIntensity=1.1;
       if(type==="VetroAcceso"){m.emissive.set("#ffb066");m.emissiveIntensity=.5*Math.max(0,dusk);lit.push([m,.5]);}
