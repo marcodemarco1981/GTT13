@@ -1350,7 +1350,7 @@ python3 tools/osm/bake_map.py
 
 ## Per OpenCode · stato al 27 dicembre 2026
 
-**Versione web: queste note riguardano la release 189.** Le novità web successive sono nella sezione "Release 190", più sotto. `CACHE` in `sw.js` è ora `taxi-udine-190`: va alzata a ogni modifica del gioco.
+**Versione web: queste note riguardano la release 189.** Le novità web successive sono nella sezione "Release 190", più sotto. `CACHE` in `sw.js` è ora `taxi-udine-191`: va alzata a ogni modifica del gioco.
 
 Il lavoro del 26 (sera) e del 27 dicembre è **solo nella versione Unreal**, che sta fuori da questo repository (cartella `GTT-Prova-Unreal`, accanto a questa) e non va pubblicata su GitHub. Le istruzioni complete sono nel suo `LEGGIMI.md`: leggerlo prima di toccarla.
 
@@ -1399,3 +1399,11 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - Specchietti dell'abitacolo letti senza attesa (`readRenderTargetPixelsAsync`): prima fermavano la scheda grafica.
 - `tests/iphone.cjs` fallisce anche con la release 189: cerca `.speed-panel`, che non risulta visibile.
 - Falliscono allo stesso modo con la 189 anche `tests/strada.cjs` ("Nessun arredo mobile vicino") e `tests/extreme.cjs` (elenco degli edifici storici alla riga 64; saltata quella, l'ingresso in "Casa di Marco" alla riga 90). Quello che viene dopo quei punti non è verificato.
+
+## Release 191 · Notte più vuota
+
+- `js/game.js`, costante `NOTTE` e funzioni `quiet`, `lively`, `trafficNow`: di notte (dalle 22 alle 5:30, sfumando dalle 20 e fino alle 7) le auto calano del 70%, le bici da 14 a 3, i passanti stanno solo in centro (dentro la ZTL) o dove c'è un evento, più al massimo 3 in giro altrove. Dalle 2 alle 5:30 anche il centro si svuota. La gente davanti ai locali resta quella di `js/crowd3d.js`.
+- Senza ora scelta vale il turno: Movida e Partita allo Stadio sono di notte. Vicino a un evento il calo delle auto è dimezzato.
+- In Unreal le regole sono le stesse (`OreQuiete` e costanti in `Traffico.h`, `Quanti` in `Folla.cpp`): si cambiano insieme. In più, di notte stazione e stadio restano quasi vuoti se non c'è un evento.
+- Unreal: la pagina "Scegli il tuo taxi" ha l'aspetto di quella web e si apre prima di ogni turno, giro libero e visita (`ChiediTaxi`); un turno ripreso tiene il suo taxi. Nel web si apre la prima volta e poi da Opzioni. Prova: `prove.sh notte`.
+- `tests/libera.cjs`, `tests/citta.cjs` e `tests/mobilita.cjs` fallivano già con la 190, negli stessi punti.

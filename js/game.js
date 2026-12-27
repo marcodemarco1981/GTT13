@@ -691,7 +691,7 @@
     setState("playing");
     if (resume) toast("↩ Turno ripreso dall'ultima corsa: " + G.run.fares + (G.run.fares === 1 ? " consegna, " : " consegne, ") + fmtEur0(G.run.income) + " incassati, " + fmtTime(G.run.timeLeft) + " rimasti.", "good", 6000);
     else toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + " in " + fmtTime(shift.time), "info");
-    spawnTraffic(shift.traffic);
+    spawnTraffic(trafficNow());
     updateHUD();
     return true;
   }
@@ -1509,6 +1509,17 @@
     toast("Semaforo rosso con telecamera: multa di " + fmtEur(multa(8)) + ".", "bad");
   }
   // ---------------- traffico ambientale ----------------
+  // Notte: strade quasi vuote, gente solo in centro (dentro la ZTL), dove c'è un evento e nei locali (js/crowd3d.js).
+  // Stesse regole in Unreal: ATrafficoUdine::OreQuiete, Traffico.cpp. Si cambiano insieme.
+  const NOTTE = { auto: .7, bici: 3, centro: 18, tardi: 6, sparsi: 3 };
+  const nightHour = () => window.taxi3d?.hour ?? (G.nightTint ? 22.5 : 11);
+  // 0 di giorno, 1 a notte fatta; sfuma tra le 20 e le 22 e tra le 5:30 e le 7.
+  function quiet() { const h = nightHour(); return h >= 7 && h < 20 ? 0 : h >= 20 && h < 22 ? (h - 20) / 2 : h >= 5.5 && h < 7 ? (7 - h) / 1.5 : 1; }
+  const lively = (x, y) => M.pointInZTL(x, y) || cityBusy(x, y);
+  function trafficNow() {
+    const me = eye(), busy = cityBusy(me.x, me.y);
+    return Math.max(2, Math.round((G.run.shift.traffic + (busy ? 5 : 0)) * (1 - NOTTE.auto * quiet() * (busy ? .5 : 1))));
+  }
   function spawnOneTraffic(force) {
     const run = G.run, p = eye(), s = run.shift;
     for (let tries = 0; tries < 26; tries++) {
@@ -1558,7 +1569,13 @@
     G.trafficSpawnT -= dt;
     if (G.trafficSpawnT <= 0) {
       G.trafficSpawnT = 0.6;
-      spawnTraffic(run.shift.traffic + (cityBusy(me.x, me.y) ? 5 : 0));
+      const wanted = trafficNow();
+      spawnTraffic(wanted);
+      // Si fa notte: le auto di troppo spariscono quando sono lontane.
+      if (quiet() > 0) for (let i = G.traffic.length - 1; i >= 0 && G.traffic.length > wanted; i--) {
+        const c = G.traffic[i];
+        if (!c.line && !c.routeBus && !c.abandoned && Math.hypot(c.x - me.x, c.y - me.y) > 1300) G.traffic.splice(i, 1);
+      }
     }
     if(arcadePlus)G.traffic.forEach((car,i)=>{car.order=i;});
     for (let i = G.traffic.length - 1; i >= 0; i--) {
@@ -1751,7 +1768,11 @@
     const p = G.player, me = eye();
     const city=window.GttArcade.cityEnabled();
     G.pedSpawnT -= dt;
-    if (G.pedSpawnT <= 0 && G.peds.length < (cityBusy(me.x, me.y) ? 42 : G.nightTint ? 28 : 30)) {
+    const calm = quiet(), late = calm >= 1 && nightHour() >= 2 && nightHour() < 5.5;
+    const pedCap = calm > .5 ? (late ? NOTTE.tardi : NOTTE.centro) + NOTTE.sparsi : cityBusy(me.x, me.y) ? 42 : 30;
+    let stray = 0, inside = 0;
+    if (calm > .5) for (const q of G.peds) if (lively(q.x, q.y)) inside++; else stray++;
+    if (G.pedSpawnT <= 0 && G.peds.length < pedCap) {
       G.pedSpawnT = 0.35;
       const crossings=city&&window.GttMobility.walks.size?[...window.GttMobility.walks]:null;
       for (let tries = 0; tries < 14; tries++) {
@@ -1767,6 +1788,7 @@
         const pos = pointAtRoad(r, s, dir, lat);
         const d = Math.hypot(pos.x - me.x, pos.y - me.y);
         if (d < 150 || d > 900) continue;
+        if (calm > .5 && (lively(pos.x, pos.y) ? inside >= pedCap - NOTTE.sparsi : stray >= NOTTE.sparsi)) continue;
         let close = false;
         for (const q of G.peds) if (Math.hypot(q.x - pos.x, q.y - pos.y) < 26) { close = true; break; }
         if (close) continue;
@@ -1835,7 +1857,7 @@
         }
         }
       }
-      if (Math.hypot(pd.x - me.x, pd.y - me.y) > 1350) G.peds.splice(i, 1);
+      if (Math.hypot(pd.x - me.x, pd.y - me.y) > (calm > .5 && stray > NOTTE.sparsi && !lively(pd.x, pd.y) ? 700 : 1350)) { if (calm > .5 && !lively(pd.x, pd.y)) stray--; G.peds.splice(i, 1); }
     }
   }
 
@@ -1844,7 +1866,7 @@
   const BIKE_R = 5.6;
   function updateBikes(dt) {
     const p = G.player, run = G.run, me = eye();
-    const maxBikes = (G.nightTint ? 7 : 14) * (cityBusy(me.x, me.y) ? 1.4 : 1);
+    const maxBikes = (14 + (NOTTE.bici - 14) * quiet()) * (cityBusy(me.x, me.y) ? 1.4 : 1);
     G.bikeSpawnT -= dt;
     if (G.bikeSpawnT <= 0 && G.bikes.length < maxBikes) {
       G.bikeSpawnT = G.bikes.length < maxBikes * 0.5 ? 0.12 : 0.8;
@@ -1916,7 +1938,7 @@
           }
         }
       }
-      if (Math.hypot(b.x - me.x, b.y - me.y) > 1400) G.bikes.splice(i, 1);
+      if (Math.hypot(b.x - me.x, b.y - me.y) > (G.bikes.length > maxBikes + 1 ? 700 : 1400)) G.bikes.splice(i, 1);
     }
   }
 
