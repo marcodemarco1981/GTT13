@@ -1,6 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=58";
-import {dressCar} from "./cars3d.js?v=33";
+import {dressPerson,PERSON_K} from "./models3d.js?v=62";
+import {dressCar} from "./cars3d.js?v=36";
 import {takenBy} from "./infissi3d.js?v=5";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
@@ -127,7 +127,6 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
           for(let j=0;j<3;j++)local(moving,0xb38b5b,-10,1+j*1.71,2.3,2.7,1.66,2.35);
         }
       }
-      if(type==="ambulance"||type==="fire")local(beacons,t%.4<.2?0x379bff:0x183553,type==="fire"?9.7:2.65,type==="fire"?10.75:9.6,0,.8,.5,3.4);
     }
     for(const g of crowd)g.visible=false;
     ambulance.visible=false;
@@ -137,7 +136,6 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
       const {age:u,x:ax,y:az,angle:a,patient}=aid;
       const cs=Math.cos(a),sn=Math.sin(a);
       ambulance.position.set(ax,.5,az);ambulance.rotation.y=-a;ambulance.visible=true;
-      put(beacons,t%.4<.2?0x279eff:0x1b3661,ax,8.7,az,1,.62,4,-a);
       if(u>2.6&&u<9){
         if(!crew.length)for(const model of [7,10]){
           const g=new T.Group();g.name="Soccorritore";g.userData.streetWalker=true;
@@ -179,7 +177,6 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
         if(!aid){
           ambulance.rotation.y=0;
           ambulance.visible=true;ambulance.position.set(px,.5,pz);
-          put(beacons,t%.6<.3?0x2d98ff:0x152048,px+6,8.7,pz,1,.62,4);
         }
       }else{
         for(let i=0;i<18;i++){
@@ -356,8 +353,8 @@ export function createExtreme(scene,stores,map,bars,roadDetails){
     if(f&&Math.hypot(f.x-x,f.y-z)<230&&(!night||season===3)){
       for(let j=0;j<4;j++){
         const px=f.x-21+j*14,pz=f.y+22;
-        put(hard,0x865333,px,2,pz,11,3.5,4.7);
-        for(const s of [-1,1])put(hard,0x674832,px+5*s,4.7,pz,.28,9,.28);
+        put(hard,0x865333,px,1.87,pz,11,3.76,4.7); // fino a terra: prima restava una fessura sotto il banco
+        for(const s of [-1,1])put(hard,0x674832,px+5*s,4.6,pz,.28,9.2,.28);
         for(let i=-5;i<=5;i++)put(hard,i%2?0xffebcb:season===3?0x34604c:0xb14530,px+i*1.1,9,pz,1.11,.32,7,0,0,-.14);
         // Quattro cassette per banco, ognuna con un solo tipo di frutta, inclinate verso il cliente.
         const goods=[[0xe8871e,.92,.88],[0xb3271f,.9,.86],[0x86a637,.88,.9],[0xe9c02f,.8,1.12],[0x5d2a55,.74,.86],[0xd8542b,.94,.84]];

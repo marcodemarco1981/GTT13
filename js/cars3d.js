@@ -6,8 +6,8 @@
 import * as THREE from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { detailTaxi } from "./autoUltra.js?v=10";
-import { fleetFrame, measureCar } from "./flottaUltra.js?v=7";
+import { detailTaxi } from "./autoUltra.js?v=12";
+import { fleetFrame, measureCar } from "./flottaUltra.js?v=8";
 
 const MOBILE = !!window.TAXI_TOUCH;
 const KINDS = {
@@ -22,11 +22,13 @@ export const PARKED_MODELS = ["beige-sedan-car", "blue-city-car", "compact-suv",
   "yaris#b3201f", "pandina#e8e6df", "clio#2f62ad", "i10#8fb4cf", "stilo#9aa0a5", "troc#1f4f86", "volvo850#23272b", "mini#2e6b45",
   "yaris#3d4349", "pandina#d98a1f", "clio#dcdcd8", "stilo#7a1f24", "i10#e0a526", "q3#c9ccd0", "superb#39434f", "superb#dcdcd6", "p911#c8ccd0", "cayenne#1c2026",
   "e9#b5201c", "integra#d9b021", "m5#23365c", "q3b#8d949a", "x5b#20242a", "courier#e9e9e6", "yu7#2f6b4a", "abarth#a3182c", "m5#c9ccd0", "courier#3d5f8f",
+  "sandero#dcdcd8", "sandero#2f62ad", "giulia#a3182c", "giulia#23272b", "giulietta#9aa0a5", "giulietta#7a1f24", "smart#dcdcd6", "omoda9#3d4349", "discovery#c9ccd0", "rrs#20242a", "g900#3b4038", "w190#ffffff", "gle63#7d8288", "vclass#ffffff",
   "marco#566171", // l'auto di Marco: una sola, davanti a casa sua (js/view3d.js)
   // Le auto portate da chi gioca, nel piazzale della Pizzeria da Mario (js/luoghi3d.js): si caricano quando ci si avvicina.
   "wrangler#ffffff", "x5#ffffff", "glb#ffffff", "q3#ffffff", "rs6#ffffff", "modely#ffffff", "xpeng#ffffff", "volvo850#ffffff", "troc#ffffff", "clio#ffffff", "mini#ffffff", "pandina#ffffff", "yaris#ffffff", "i10#ffffff", "stilo#ffffff",
   "uno#ffffff", "xtrail#ffffff", "p205#ffffff", "p911cab#ffffff",
-  "police#ffffff"]; // la pattuglia ferma in largo Ospedale Vecchio (js/piazzetta3d.js)
+  "police#ffffff",
+  "smart#ffffff"]; // la pattuglia ferma in largo Ospedale Vecchio (js/piazzetta3d.js)
 export const PARKED_COMMON = PARKED_MODELS.indexOf("marco#566171");   // tipo#colore: modelli di assets/models/mezzi
 export const carMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide });
 export const carPaints = [carMaterial];
@@ -36,11 +38,11 @@ const vehicles = [];
 const movingMaterial = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.29,side:THREE.DoubleSide});
 // Le parti dei mezzi di servizio vengono fuse in una sola mesh; conserva
 // il materiale d'origine per distinguere cristalli, pneumatici ed elementi luminosi.
-movingMaterial.onBeforeCompile=shader=>{
-  shader.uniforms.uCarLights=lightLevel;
+movingMaterial.onBeforeCompile=function(shader){
+  shader.uniforms.uCarLights=lightLevel;shader.uniforms.uBrake={value:this.userData?.brake?1:0};shader.uniforms.uFlash={value:this.userData?.flash||0};
   shader.vertexShader="attribute float partId; varying float vPart; varying vec3 vPanel;\n"+shader.vertexShader.replace(
     "#include <begin_vertex>","#include <begin_vertex>\nvPart=partId;vPanel=position;");
-  shader.fragmentShader="uniform float uCarLights; varying float vPart; varying vec3 vPanel;\n"+shader.fragmentShader.replace(
+  shader.fragmentShader="uniform float uCarLights,uBrake,uFlash; varying float vPart; varying vec3 vPanel;\n"+shader.fragmentShader.replace(
     "#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
     if(vPart<.5){
       diffuseColor.rgb*=.72+.28*smoothstep(1.,5.,vPanel.y);
@@ -59,46 +61,82 @@ movingMaterial.onBeforeCompile=shader=>{
       bool front=vPart<4.5;
       diffuseColor.rgb=front?vec3(.38,.47,.54):vec3(.34,.004,.002);
       float led=.44+.56*smoothstep(.35,.47,fract(vPanel.y*3.));
-      totalEmissiveRadiance+=(front?vec3(.94,.97,1.):vec3(1.,.017,.005))*led*(.17+uCarLights*(front?2.45:.83));
-    }else{
+      totalEmissiveRadiance+=(front?vec3(.94,.97,1.):vec3(1.,.017,.005))*led*(.17+uCarLights*(front?2.45:.83)+(front?0.:uBrake*2.2));
+    }else if(vPart<6.5){
       roughnessFactor=.16;totalEmissiveRadiance+=diffuseColor.rgb*(.25+uCarLights*.65);
+    }else{
+      // Lampeggianti: si accende la barra del modello, una metà alla volta.
+      float on=uFlash<.5?0.:(uFlash<1.5?step(vPanel.x,0.):step(0.,vPanel.x));
+      diffuseColor.rgb=vec3(.012,.05,.26);roughnessFactor=.12;metalnessFactor=0.;
+      totalEmissiveRadiance+=vec3(.10,.42,3.6)*on;
     }`);
 };
+// Copie dello stesso materiale con stop accesi o una metà dei lampeggianti accesa: cambia solo un numero, il programma è lo stesso.
+const lit=new Map();
+export function serviceMaterial(flash,brake){
+  const k=flash+(brake?3:0);if(!k)return movingMaterial;
+  if(!lit.has(k)){const m=movingMaterial.clone();m.onBeforeCompile=movingMaterial.onBeforeCompile;m.userData={flash,brake};lit.set(k,m);}
+  return lit.get(k);
+}
+export const flashPhase=(period=.48)=>performance.now()*.001%period<period/2?1:2;
+const stopOn=new WeakMap();
+function braking(material){
+  if(!material.userData.traffic)return material;
+  if(!stopOn.has(material)){
+    const m=material.clone();m.defines={...material.defines};m.onBeforeCompile=material.onBeforeCompile;m.customProgramCacheKey=material.customProgramCacheKey;
+    m.userData={traffic:true,brake:true};stopOn.set(material,m);carPaints.push(m);
+  }
+  return stopOn.get(material);
+}
 const parkedLow=carMaterial.clone();
 parkedLow.defines={...carMaterial.defines,GTT_PARKED:1};
 export function renderFleet(scene,camera,dt,parked=[]) {
   for(const v of vehicles){
-    if(!v.lod||!v.group.visible)continue;
-    const stopped=!!v.group.userData.parked;
-    if(stopped===!!v.stopped)continue;
-    v.stopped=stopped;
+    if(!v.group.visible)continue;
+    if(v.mesh){
+      const f=v.group.userData.flash,want=f||ultra&&v.stop>0?serviceMaterial(f?flashPhase(f):0,ultra&&v.stop>0):ultra?movingMaterial:carMaterial;
+      if(v.mesh.material!==want)v.mesh.material=want;
+      continue;
+    }
+    if(!v.lod)continue;
+    const stopped=!!v.group.userData.parked,stop=!stopped&&ultra&&v.stop>0;
+    if(stopped===!!v.stopped&&stop===!!v.stopOn)continue;
+    v.stopped=stopped;v.stopOn=stop;
     for(const level of v.lod.levels){
       const low=level.object.geometry===v.car.low;
-      level.object.material=low?(stopped?parkedLow:carMaterial):(stopped?parkedMaterial(v.car):v.running);
+      level.object.material=low?(stopped?parkedLow:carMaterial):(stopped?parkedMaterial(v.car):stop?braking(v.running):v.running);
     }
   }
   if(!MOBILE)fleetFrame(scene,camera,dt,ultra,vehicles,parked);
 }
 function track(group,geometry,name,mesh,lod,car,running){
   if(MOBILE){
-    if(lod)vehicles.push({group,lod,car,running});
+    vehicles.push({group,mesh,lod,car,running});
     return;
   }
   vehicles.push({group,own:!!EXTRA[name]?.lazy,fit:measureCar(geometry,name),mesh,lod,car,running,angle:0,speed:0,stop:0,last:null});
   if(mesh && ultra)mesh.material=movingMaterial;
   if(lod && ultra)lod.levels[1].distance=205;
 }
-// Solo sulle auto vicine: usa posizione e colore delle lenti della texture originale.
-function trafficFinish(material, length) {
+// Solo sulle auto vicine.
+const lampMasks = new Map();
+function lampMask(name) {
+  if (!lampMasks.has(name)) {
+    const t = new THREE.TextureLoader().load(new URL("../assets/models/reali/fanali/fanali-" + name + ".png", import.meta.url).href);
+    t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; lampMasks.set(name, t);
+  }
+  return lampMasks.get(name);
+}
+function trafficFinish(material, length, name) {
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = function(shader, renderer) {
     compile.call(this,shader,renderer);
     if (!this.defines.GTT_TRAFFIC) return;
-    shader.uniforms.uCarLights = lightLevel;
+    shader.uniforms.uCarLights = lightLevel; shader.uniforms.uBrake = { value: this.userData.brake ? 1 : 0 }; shader.uniforms.uLampMask = { value: lampMask(name) };
     shader.vertexShader = "varying vec3 vVehicle;\n" + shader.vertexShader.replace("#include <begin_vertex>",
       `#include <begin_vertex>\nvVehicle = position / ${length.toFixed(1)};`);
-    shader.fragmentShader = "varying vec3 vVehicle; uniform float uCarLights;\n" + shader.fragmentShader.replace(
+    shader.fragmentShader = "varying vec3 vVehicle; uniform float uCarLights,uBrake; uniform sampler2D uLampMask;\n" + shader.fragmentShader.replace(
       "#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
       float topGlass = smoothstep(.20,.245,vVehicle.y) * (1.-smoothstep(.06,.22,dot(diffuseColor.rgb,vec3(.333))));
       float rubber = 1.-smoothstep(.065,.14,vVehicle.y);
@@ -127,20 +165,15 @@ function trafficFinish(material, length) {
         float belt=1.-smoothstep(.002,.005,abs(driver.x+.026+driver.y*.54));
         diffuseColor.rgb*=1.-.41*belt*shoulder*topGlass;
       #endif
-      float edge = smoothstep(.38,.435,abs(vVehicle.z))*smoothstep(.075,.112,abs(vVehicle.x));
-      float band = edge * (1.-smoothstep(.015,.039,abs(vVehicle.y-.168)));
-      vec3 rgb = diffuseColor.rgb;
-      float lens=band*(1.-smoothstep(.028,.046,abs(abs(vVehicle.x)-.142)));
+      // I fanali sono quelli disegnati sulla carrozzeria: la maschera dice dove (R davanti, G dietro).
+      vec2 lampMask=texture2D(uLampMask,vMapUv).rg;
+      float glassy=.35+.9*clamp(dot(diffuseColor.rgb,vec3(.4)),0.,1.);
       #ifdef GTT_PARKED
-        diffuseColor.rgb=mix(rgb,vVehicle.z<0.?vec3(.13,.006,.006):vec3(.08,.095,.105),lens*.86);
-        roughnessFactor=mix(roughnessFactor,.49,lens);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.006,.006)*(.5+glassy),lampMask.g*.86);
         totalEmissiveRadiance=vec3(0.);
       #else
-      float strip=1.-smoothstep(.003,.008,abs(vVehicle.y-.162));
-      if(vVehicle.z<0.) {
-        diffuseColor.rgb=mix(rgb,vec3(.28,.003,.004),lens*.8);
-        totalEmissiveRadiance += vec3(1.,.026,.012)*lens*(.2+strip)*(.27+uCarLights);
-      }else totalEmissiveRadiance += vec3(1.,.94,.83)*lens*(strip*.42+uCarLights*1.7);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.28,.004,.004)*(.4+glassy),lampMask.g*.86);
+        totalEmissiveRadiance+=vec3(1.,.026,.012)*lampMask.g*glassy*(.06+uCarLights*.9+uBrake*2.4)+vec3(1.,.94,.83)*lampMask.r*glassy*(.05+uCarLights*2.2);
       #endif`);
   };
   material.customProgramCacheKey = () => key + ":traffic:" + length;
@@ -250,7 +283,7 @@ async function load(name, base) {
   for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) shrink(material[key], key === "map" ? Math.max(size, MOBILE ? 512 : 1024) : size);
   if (material.map) material.map.anisotropy = MOBILE ? 2 : 8;
   const length = LENGTH[name] || 22;
-  if (!MOBILE) trafficFinish(material, length);
+  if (!MOBILE) trafficFinish(material, length, name);
   cars.set(name, { geometry, material, ...simplify(geometry, material.map.image, length / (MOBILE ? 30 : 36)), length });
   carPaints.push(material);
 }
@@ -302,7 +335,7 @@ function put({ group, kind, color, hide, variant }) {
   if (kind === "taxi") {
     if (!tinted.has(name)) {
       const p = paintable(car.material, car.geometry, car.length);
-      if (!MOBILE) trafficFinish(p.material, car.length);
+      if (!MOBILE) trafficFinish(p.material, car.length, name);
       p.tint.set("#2f6fd6");
       const geo = car.low.clone(), colors = geo.getAttribute("color"), blue = new THREE.Color("#2f6fd6");
       for (let i = 0; i < colors.count; i++) {
@@ -389,7 +422,7 @@ function parkedMaterial(car){
   return car.parked;
 }
 const parkedOwn=movingMaterial.clone();
-parkedOwn.onBeforeCompile=shader=>{movingMaterial.onBeforeCompile(shader);shader.uniforms.uCarLights={value:-.17};};
+parkedOwn.onBeforeCompile=shader=>{movingMaterial.onBeforeCompile.call(parkedOwn,shader);shader.uniforms.uCarLights={value:-.17};};
 parkedOwn.customProgramCacheKey=()=>"mezzi-in-sosta";
 export function parkedDetail(name,max,reduced=false){
   const [kind,color]=name.split("#");
@@ -436,6 +469,21 @@ const EXTRA = {
   courier: { file: "N_courier", len: 20.5, lazy: true, paint: [1,1,1] },
   yu7: { file: "N_yu7", len: 23.6, lazy: true, paint: [0,.275,.05] },
   abarth: { file: "N_abarth", len: 17.3, lazy: true, paint: [.445,.005,.033] },
+  smart: { file: "N_smart", len: 12.7, lazy: true, paint: [.86,.86,.85] },
+  // Le auto del 27 dicembre; la corriera e l'ambulanza Vito hanno il loro mestiere.
+  giulia: { file: "N_giulia", len: 21.9, lazy: true, paint: [.40,.008,.012] },
+  giulietta: { file: "N_giulietta", len: 20.5, lazy: true, paint: [.36,.37,.39] },
+  sandero: { file: "N_sandero", len: 19.3, lazy: true, paint: [.02,.24,.36] },
+  discovery: { file: "N_discovery", len: 23.5, lazy: true, paint: [.8,.8,.81] },
+  omoda9: { file: "N_omoda9", len: 22.6, lazy: true, paint: [.62,.59,.52] },
+  rrs: { file: "N_rrs", len: 23.0, lazy: true, paint: [.04,.085,.20] },
+  g900: { file: "N_g900", len: 23.0, lazy: true, paint: [.1,.105,.08] },
+  w190: { file: "N_w190", len: 20.9, lazy: true },
+  sprinter: { file: "N_sprinter", len: 32.8, lazy: true, paint: [.64,.64,.64] },
+  vclass: { file: "N_vclass", len: 24.3, lazy: true },
+  gle63: { file: "N_gle63", len: 23.3, lazy: true, paint: [.10,.005,.005] },
+  vitoamb: { file: "N_vitoamb", len: 26.4, lazy: true },
+  ena: { file: "N_ena", len: 45, lazy: true },
   // Queste quattro stanno solo da Mario, con i loro colori.
   uno: { file: "N_uno", len: 17.2, lazy: true }, xtrail: { file: "N_xtrail", len: 22.1, lazy: true },
   p205: { file: "N_p205", len: 17.5, lazy: true }, p911cab: { file: "N_p911cab", len: 21.4, lazy: true },
@@ -445,19 +493,22 @@ const EXTRA = {
   gdf_defender: { file: "N_gdf_defender", len: 18.7, lazy: true },
   stilo: { file: "N_stilo", len: 21.4, lazy: true, paint: [.87,.89,.9] },
 };
-const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely", "p911", "m5", "integra", "e9"], suv: ["q3", "troc", "glb", "cayenne", "x5b", "q3b", "yu7"], hatch: ["yaris", "clio", "stilo", "mini", "superb", "abarth", "courier"], pickup: ["wrangler", "x5"] };
+const MODELS = { truck: ["truck", "truck2", "truck3"], sports: ["rs6", "modely", "p911", "m5", "integra", "e9"], sedan: ["sedan", "giulia", "sedan", "sandero", "giulietta", "w190", "sedan"], van: ["van", "sprinter", "vclass"], bus: ["bus", "ena"], ambulance: ["vitoamb"], suv: ["q3", "troc", "discovery", "cayenne", "omoda9", "glb", "yu7", "rrs", "x5b", "gle63", "q3b", "g900"], hatch: ["yaris", "clio", "stilo", "mini", "superb", "abarth", "courier"], pickup: ["wrangler", "x5"] };
 export const CITY_CARS = ["yaris", "pandina", "clio", "i10", "stilo", "troc", "volvo850", "mini", "q3", "superb", "p911", "cayenne",
-  "e9", "integra", "m5", "q3b", "x5b", "courier", "yu7", "abarth"];
+  "e9", "integra", "m5", "q3b", "x5b", "courier", "yu7", "abarth",
+  "sandero", "giulia", "giulietta", "smart", "omoda9", "discovery", "rrs", "g900", "w190", "gle63", "vclass", "sprinter", "ena", "vitoamb"];
 // Pattuglie: lampeggianti [avanti, alto, di lato, lungo, spesso, largo] nelle misure di gioco.
 const GIULIA = [-1.84, 6.77, 1.18, 1.15, .42, 2.3], GIULIETTA = [-1.35, 6.89, 1.18, 1.2, .44, 2.3];
 export const PATROLS = { ps_giulia: GIULIA, ps_giulietta: GIULIETTA, cc_giulia: GIULIA, cc_giulietta: GIULIETTA, gdf_defender: [-.5, 9.25, 2.4, .8, .8, .8], police: [-.73, 7.35, 1.77, 1.35, .6, 2.2] };
+// Lampeggianti dei mezzi di soccorso, nelle stesse misure.
+export const SERVICE = { ...PATROLS, fire: [12.1, 12.65, 2.85, 2, .85, 2.8], ambulance: [.46, 11.9, 2.1, 1.3, .6, 2.5] };
 export const CHASERS = ["ps_giulia", "cc_giulia", "ps_giulietta", "cc_giulietta"];
 const liveries = new Map();
 function livery(kind) {
   const l = liveries.get(kind); if (!l) return null;
   return shadowed(new THREE.Mesh(l.geo, l.material));
 }
-export const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 7 % l.length] : kind; };
+export const modelOf = (kind, color) => { const l = MODELS[kind]; return l ? l[(parseInt(String(color).slice(1), 16) || 0) % 41 % l.length] : kind; };
 const extras = new Map(), extraPaint = new Map();
 const lights = new Map(), PARKED_OWN = new Set(PARKED_MODELS.filter(n => n.includes("#")).map(n => n.split("#")[0]));
 async function loadExtra(kind, base) {
@@ -478,9 +529,9 @@ async function readExtra(kind, url) {
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; flag[i] = body ? 1 : 0; }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("body", new THREE.BufferAttribute(flag, 1));
     for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "body"].includes(k)) g.deleteAttribute(k);
-    if(!MOBILE){
+    {
       const id=({windows:1,tires:2,wheels:3,headlights:4,"rear lights":5})[o.material.name] ??
-        (/flashers|amber/.test(o.material.name)?6:0);
+        (/flashers/.test(o.material.name)?7:/amber/.test(o.material.name)?6:0);
       g.setAttribute("partId",new THREE.BufferAttribute(new Float32Array(n).fill(id),1));
     }
     geos.push(g.index ? g.toNonIndexed() : g);
@@ -606,7 +657,7 @@ function taxiWord() {
 export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTex }) {
   const car = cars.get(HERO);
   if (!car) return null;
-  const paint = paintable(car.material, car.geometry, car.length);
+  const paint = paintable(car.material, car.geometry, car.length); paint.material.lampMask = lampMask(HERO);
   const holder = new THREE.Group();
   const body = shadowed(new THREE.Mesh(car.geometry, paint.material));
   body.rotation.y = Math.PI / 2;
@@ -628,8 +679,6 @@ export function dressHeroTaxi({ group, brakeMat, amberMat, trim, signTex, doorTe
     const door = add(new THREE.PlaneGeometry(4.0, 1.25), new THREE.MeshBasicMaterial({ map: doorTex, transparent: true }), -1.5, roof * 0.46, side.z + s * 0.08);
     doors.add(door);
     if (s < 0) word.rotation.y = door.rotation.y = Math.PI;
-    const tail = hit([-40, roof * 0.55, s * 2.5], [1, 0, 0]);
-    if (tail) add(new THREE.BoxGeometry(0.16, 0.32, 1.0), brakeMat, tail.x + 0.02, tail.y, tail.z);
   }
   const originals = holder.children.filter(o => o !== body && !doors.has(o));
   makeDetails = () => detailTaxi(holder, body, originals);

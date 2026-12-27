@@ -8,15 +8,15 @@ import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
 import { createUse } from "./usa3d.js?v=2";
 import { initErrands } from "./errands3d.js?v=5";
-import { entrances,room } from "./interni.js?v=35";
-import { dressPerson, PERSON_K, strike } from "./models3d.js?v=58";
+import { entrances,room } from "./interni.js?v=39";
+import { dressPerson, PERSON_K, MATTIA, strike } from "./models3d.js?v=62";
 import { createDecor } from "./arredi3d.js?v=5";
 import { initZombi } from "./zombi3d.js?v=1";
 import { initCrowd } from "./crowd3d.js?v=64";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=2";
 import { initBrasil } from "./brasil3d.js?v=4";
-import { initGrigliata } from "./grigliata3d.js?v=3";
+import { initGrigliata } from "./grigliata3d.js?v=4";
 import { initPadel3d } from "./padel3d.js?v=1";
 import { createRooms, STANZE } from "./stanze3d.js?v=2";
 import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=6";
@@ -1521,7 +1521,7 @@ export function initBars(ctx) {
     const water=M.waterAt(foot.x,foot.y);
     if(water&&!foot.water&&playing){
       T.splash(foot.x,foot.y,water,water.deep?.42:.16);
-      if(water.deep)showToast(water.lake?"Splash! Sei finito nel laghetto.":"Splash! Sei finito nel Ledra.","info");
+      if(water.deep)showToast(water.lake?"Splash! Sei finito nel laghetto.":"Splash! Sei finito nel canale.","info");
     }
     foot.water=water;
     foot.sink=(foot.sink||0)+((water?water.deep?5-water.level:1.2-water.level:0)-(foot.sink||0))*(1-Math.exp(-dt*9));
@@ -1717,7 +1717,7 @@ export function initBars(ctx) {
 
   const station = initStation({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
   const padel3d = initPadel3d({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K });
-  const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, foot, toast: showToast, say: (t) => T.say(t, true) });
+  const grigliata = initGrigliata({ THREE, scene, M, G, createPersonFigure, personK: PERSON_K, mattia: MATTIA, foot, toast: showToast, say: (t) => T.say(t, true) });
   const crowd = initCrowd({ THREE, scene, M, G, T, BARS, createPersonFigure, personK: PERSON_K });
   const zombi = initZombi({ THREE, scene, M, G, T, foot, toast: showToast, guard: () => performance.now() < guardUntil });
   function addBlock(b){const all=[{...b},{...b,hw:b.hw+.8,hd:b.hd+.8}];footprints.push(all[0]);camBoxes.push(all[1]);return on=>{for(const v of all)v.x=on?b.x:1e9;};}

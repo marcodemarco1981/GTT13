@@ -2,7 +2,7 @@
 // Gli stessi modelli della versione Unreal (GTT-Prova-Unreal/strumenti: mario_blender.py, marco_blender.py, web_blender.py). Si caricano quando ci si avvicina.
 import * as T from "./vendor/three/three.module.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { loadLazy, PARKED_MODELS } from "./cars3d.js?v=33";
+import { loadLazy, PARKED_MODELS } from "./cars3d.js?v=36";
 
 // Edifici generici sostituiti (indici di MAPDATA.buildings); i muretti aggiunti da map.js si disegnano qui.
 export const REPLACED = [27478, 27479, 27480, ...window.GameMap.walls];
@@ -19,12 +19,14 @@ export function createLuoghi({ scene, mobile, ready, occluders }) {
   const base = new URL("../assets/", import.meta.url).href, images = new T.TextureLoader(), nights = [], seen = new Map();
   const texture = (name) => { const t = images.load(base + "textures/casa/" + name + ".jpg"); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = mobile ? 2 : 8; return t; };
   const MAPS = { cartello: "cartello", civico: "civico", passo: "passo", intonaco: "intonaco", coppi: "coppi", sassi: "sassi", vecchio: "vecchio", ghiaia: "ghiaia", prato: "prato" };
+  const asfalto = (file, colore) => { const t = images.load(base + "textures/ultra/asfalto-" + file + ".jpg"); if (colore) t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = mobile ? 2 : 8; return t; };
   function material(name, site) {
     const key = site + name.replace(/[._]?\d+$/, "");
     if (seen.has(key)) return seen.get(key);
     const kind = key.slice(site.length), m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     if (kind === "luce") { m.emissive.set("#ffc873"); nights.push(m); }
     else if (site === "piazzale" && kind === "cartello") m.map = texture("parcheggio");
+    else if (kind === "asfalto") { m.map = asfalto("color", true); m.color.set("#a4a7ab"); m.normalMap = asfalto("normal"); m.normalScale.setScalar(.7); m.vertexColors = false; }
     else if (MAPS[kind]) m.map = texture(MAPS[kind]);
     seen.set(key, m);
     return m;

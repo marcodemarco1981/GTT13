@@ -8,29 +8,29 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
-import { createBuildings } from "./edifici3d.js?v=13";
+import { createBuildings } from "./edifici3d.js?v=17";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=4";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
-import { createWater } from "./acqua3d.js?v=1";
+import { createWater } from "./acqua3d.js?v=2";
 import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=5";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=7";
 import { createLoggiato } from "./loggiato3d.js?v=1";
-import { createCyclists } from "./ciclisti3d.js?v=1";
-import { freePlay } from "./libera.js?v=52";
+import { createCyclists } from "./ciclisti3d.js?v=2";
+import { freePlay } from "./libera.js?v=55";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
-import { initLevels } from "./levels3d.js?v=5";
+import { initLevels } from "./levels3d.js?v=6";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=112";
-import { createStreetLife } from "./vitaUltra.js?v=43";
+import { initBars } from "./bars3d.js?v=116";
+import { createStreetLife } from "./vitaUltra.js?v=47";
 import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=5";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=3";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=4";
-import { createExtreme } from "./extreme.js?v=47";
-import {drawRoom} from "./interni.js?v=35";
+import { createExtreme } from "./extreme.js?v=52";
+import {drawRoom} from "./interni.js?v=39";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
@@ -41,11 +41,11 @@ import { initPedZones } from "./pedzones3d.js?v=9";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
-import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=58";
+import { dressPerson, updateModels, modelsReady, PERSON_K, REAL, setPeopleQuality } from "./models3d.js?v=62";
 import { createCityDetails } from "./cittaUltra.js?v=11";
-import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=33";
-import { inPiazzetta, saltaArredo, varcoPiazzetta, piazzeVicine } from "./piazzetta3d.js?v=6";
-import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=8";
+import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=36";
+import { inPiazzetta, saltaArredo, varcoPiazzetta, piazzeVicine } from "./piazzetta3d.js?v=9";
+import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=11";
 import { createWetGround } from "./bagnato3d.js?v=1";
 import { AirPass } from "./aria3d.js?v=1";
 import { createCarProbe } from "./riflessitaxi3d.js?v=1";
@@ -965,7 +965,7 @@ function cutLedra(x,z){
   canalMask.repeat.set(M.W/span,M.H/span);
   canalMask.offset.set(.5+(M.X0-x)/span,.5+(z-M.Y0-M.H)/span);canalMask.needsUpdate=true;
 }
-ground.rotation.x = -Math.PI / 2; ground.position.set(M.X0 + M.W / 2, -0.6, M.Y0 + M.H / 2);
+ground.rotation.x = -Math.PI / 2; ground.position.set(M.X0 + M.W / 2, -0.2, M.Y0 + M.H / 2);
 ground.receiveShadow = true; scene.add(ground);
 // Vignettatura leggera per un look da gioco di guida.
 const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-overlay";document.getElementById("app").append(gradeOverlay);
@@ -973,7 +973,7 @@ const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-o
   const sh = new THREE.Shape(M.ztl.map(([x, y]) => new THREE.Vector2(x, -y)));
   // Il porfido del centro è un'unica forma: va suddiviso dove sale il colle (x locale = x, z = -y locale).
   const centre = new THREE.Mesh(tessellate(new THREE.ShapeGeometry(sh), 16, (a, b, c) => Terrain.overlaps(Math.min(a[0], b[0], c[0]), -Math.max(a[1], b[1], c[1]), Math.max(a[0], b[0], c[0]), -Math.min(a[1], b[1], c[1]))), porfidoMat);
-  centre.rotation.x = -Math.PI / 2; centre.position.y = -0.38; centre.receiveShadow = true; scene.add(centre);
+  centre.rotation.x = -Math.PI / 2; centre.position.y = -0.06; centre.receiveShadow = true; scene.add(centre);
 }
 let city = new THREE.Group(); scene.add(city); // "let": durante la costruzione a fette punta al gruppo in preparazione
 // Platani del parco di Piazza Primo Maggio: filari lungo il perimetro, rientrati dalla strada.
@@ -1071,7 +1071,7 @@ for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLAT
   }
   PLATANI.push(...pts);
 })();
-PLATANI.push(...(window.VIALI?.platani || [])); // viale Palmanova e piazzale D'Annunzio (js/viali.js)
+PLATANI.push(...(window.VIALI?.platani || []).filter(([x, z]) => !inPiazzetta(x, z))); // viale Palmanova e piazzale D'Annunzio (js/viali.js)
 const levels = initLevels({ THREE, scene });
 const rail = initRail({ THREE, scene, M });
 const SHARED_GEOMETRIES = () => [casing,sharedBox,facadeBox, ...Object.values(ARREDO), ...Object.values(ALBERI), archGeometry, trunkGeometry, ...suburbs.panels];
@@ -1153,7 +1153,7 @@ function addRoundabout(rb){
   ring.setIndex(keep);
   const outerCurb=new THREE.Mesh(ring,curbMat);
   outerCurb.rotation.x=-Math.PI/2;outerCurb.position.set(rb.x,0.3,rb.y);outerCurb.receiveShadow=true;city.add(outerCurb);
-  if(Math.hypot(rb.x-15562,rb.y-3038)<12)return; // isola modellata (viale Forze Armate)
+  if(Math.hypot(rb.x-15562,rb.y-3038)<12||Math.hypot(rb.x-7551,rb.y-7858)<125)return; // isole modellate (viale Forze Armate, piazzale XXVI Luglio)
   const island=new THREE.Mesh(new THREE.CircleGeometry(rb.island,40),grassMat);
   island.rotation.x=-Math.PI/2;island.position.set(rb.x,0.36,rb.y);island.receiveShadow=true;city.add(island);
   const islandCurb=new THREE.Mesh(new THREE.RingGeometry(rb.island,rb.island+2.1,40),curbMat);
@@ -1760,6 +1760,7 @@ function suburbHouse(b,seed,area){
   return true;
 }
 const MARCO_CAR={id:"marco",x:13832,z:13796,yaw:.651,model:PARKED_COMMON,color:10};
+const I10_CAR={id:"i10marco",x:13833.5,z:13746.6,yaw:.346,model:PARKED_MODELS.indexOf("i10#ffffff"),color:0}; // grigia metallizzata, sulla strada davanti a casa di Marco
 const ZONE = 520; // lato delle zone in cui si dividono i gruppi pesanti
 function* citySteps(x, z) {
   const shared=new Set(SHARED_GEOMETRIES());
@@ -1775,7 +1776,7 @@ function* citySteps(x, z) {
   occluders.push(...liberta.group.children,...landmarks.group.children,...extras.group.children,...loggiato.group.children,...levels.occluders,...edifici.occluders);
   for(const [,flat] of M.parks) {
     if(!flat.some((v,i)=>i%2===0 && Math.abs(v-x)<localRadius && Math.abs(flat[i+1]-z)<localRadius)) continue;
-    polygon(flat,0,grassMat).position.y=-0.2;
+    polygon(flat,0,grassMat).position.y=0.04;
   }
   for(const rb of roundabouts.list) {
     if(Math.abs(rb.x-x)>localRadius+rb.outer||Math.abs(rb.y-z)>localRadius+rb.outer) continue;
@@ -1799,15 +1800,17 @@ function* citySteps(x, z) {
   // Rogge e canali (Ledra, Roggia di Udine, Cormor…): sotto strade e marciapiedi, così dove li incrociano sembrano tombati.
   for (const wy of WATERWAYS) {
     if (wy.maxX < x-localRadius || wy.minX > x+localRadius || wy.maxY < z-localRadius || wy.minY > z+localRadius) continue;
-    if(/ledra/i.test(wy.name)){
-      ribbon(wy.pts,wy.w+4,canalMat,-4.4);
+    if(/ledra|milleacque/i.test(wy.name)){
+      // Muri di sponda fino al fondo: un metro e mezzo per il Ledra, quattro per la Roggia Milleacque.
+      const down=/milleacque/i.test(wy.name)?12:4.4,wall=down+.85;
+      ribbon(wy.pts,wy.w+4,canalMat,-down);
       for(let i=1;i<wy.pts.length;i++){
         const a=wy.pts[i-1],b=wy.pts[i],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
         if(!len)continue;
         const yaw=-Math.atan2(dz,dx);
         for(const s of [-1,1]){
           const off=s*(wy.w*.5+.35),cx=(a.x+b.x)/2-dz/len*off,cz=(a.y+b.y)/2+dx/len*off;
-          box(city,stoneMat,cx,-2.62,cz,len+1.6,5.25,1.7).rotation.y=yaw;
+          box(city,stoneMat,cx,-wall/2,cz,len+1.6,wall,1.7).rotation.y=yaw;
           if(!covered(cx,cz,null,7))box(city,trimMat,cx,.27,cz,len+.5,.55,2.1).rotation.y=yaw;
         }
       }
@@ -1954,6 +1957,7 @@ function* citySteps(x, z) {
   }
   // L'auto di Marco, nel cortile di casa sua: si può rubare come le altre.
   if(Math.abs(MARCO_CAR.x-x)<localRadius&&Math.abs(MARCO_CAR.z-z)<localRadius&&!G.run?.free?.taken.has("marco"))parkedCars.push({...MARCO_CAR,s:CAR_SCALE});
+  if(Math.abs(I10_CAR.x-x)<localRadius&&Math.abs(I10_CAR.z-z)<localRadius&&!G.run?.free?.taken.has(I10_CAR.id))parkedCars.push({...I10_CAR,s:CAR_SCALE});
   // Stesso limite per rendering e collisioni: privilegia i mezzi vicini.
   if(parkedCars.length>PARKED_MAX){
     const distance2=a=>(a.x-x)**2+(a.z-z)**2;
@@ -2521,16 +2525,10 @@ function updatePoliceCar() {
   if(policeCar&&policeCar!==policeCars.get(model))policeCar.visible=false;
   policeCar=policeCars.get(model);
   if(!policeCar) {
-    const b=PATROLS[model];
     policeCars.set(model,policeCar=car(q.model?"#eef3f5":"#eef2f5",false,q.model||"sedan"));
-    policeCar.userData.lights=["#2f7bff",q.model?"#2f7bff":"#ff3b30"].map((c,i)=>{
-      const lamp=new THREE.Mesh(sharedBox,new THREE.MeshBasicMaterial({color:c,toneMapped:false}));
-      lamp.position.set(b[0],b[1],i?b[2]:-b[2]);lamp.scale.set(b[3],b[4],b[5]);policeCar.add(lamp);return lamp;
-    });
+    policeCar.userData.flash=.32; // si accende la barra del modello
   }
-  policeCar.visible=true; policeCar.position.set(q.x,0.5,q.y); policeCar.rotation.y=-q.angle;
-  const blink=Math.floor(performance.now()/160)%2;
-  policeCar.userData.lights.forEach((l,i)=>l.visible=i===blink);
+  policeCar.visible=true; policeCar.position.set(q.x,0.5+(q.lift||0),q.y); policeCar.rotation.y=-q.angle;
 }
 // Auto annerita da un'esplosione: copie scure dei materiali, create una volta sola e condivise.
 const burntMaterials=new WeakMap();
@@ -2586,6 +2584,7 @@ function updateTrafficCars() {
       const patrol=!c.kind&&!service&&!c.localCar&&type==="sedan"&&Math.random()<.16?[...CHASERS,"gdf_defender"][Math.random()*5|0]:null; // qualche pattuglia in giro
       const key=patrol||type+color;
       entry={key,type,mesh:freeCars.get(key)?.pop()||car(patrol?"#eef3f5":color,false,patrol||type)};
+      entry.mesh.userData.flash=type==="ambulance"||type==="fire"?.4:0; // in servizio: lampeggiante acceso
       trafficMeshes.set(c,entry);
     }
     entry.mesh.userData.dent=c.dent;
@@ -2973,7 +2972,8 @@ const _wh = new THREE.Color("#ffffff"), _dk = new THREE.Color("#2e2926"), _tint 
 function placeParked(mesh, idx, pc) {
   const dmg = pc.dmg || 0;
   _pce.set(pc.roll || 0, pc.yaw, pc.pitch || 0, "YZX"); _pcq.setFromEuler(_pce);
-  _pcp.set(pc.x, 0.25 * pc.s, pc.z);
+  // Le auto urtate restano un po' storte: si alzano quanto basta perché le ruote più basse non finiscano sotto l'asfalto.
+  _pcp.set(pc.x, (0.25 + 2.6 * Math.abs(pc.roll || 0) + 4.5 * Math.abs(pc.pitch || 0)) * pc.s, pc.z);
   _pcs.set(pc.s * (1 - 0.1 * dmg), pc.s, pc.s);
   rigidMatrix(_pcm.compose(_pcp, _pcq, _pcs),"suolo");
   if(mesh.userData.longitudinal)_pcm.multiply(turnParked);
@@ -3101,8 +3101,8 @@ function crashParked(i, pc, nx, ny, approach, cx, cy) {
   if (res === null) return; // urto troppo ravvicinato al precedente
   pc.dmg = Math.min(1, (pc.dmg || 0) + Math.min(0.5, Math.max(0.04, (approach - 24) / 230)));
   const lim = (v, m) => Math.max(-m, Math.min(m, v));
-  pc.roll = lim((pc.roll || 0) + (Math.random() - 0.5) * 0.12 * (1 + approach / 90), 0.2);
-  pc.pitch = lim((pc.pitch || 0) + (Math.random() - 0.5) * 0.1 * (1 + approach / 90), 0.14);
+  pc.roll = lim((pc.roll || 0) + (Math.random() - 0.5) * 0.12 * (1 + approach / 90), 0.09);
+  pc.pitch = lim((pc.pitch || 0) + (Math.random() - 0.5) * 0.1 * (1 + approach / 90), 0.05);
   if (pc.dmg > 0.28) { pc.smoke = 8 + pc.dmg * 8; parkedSmoking.add(i); }
   parkedDirty = true;
   const n = Math.min(28, 8 + approach / 6);
@@ -3218,7 +3218,9 @@ function spawnPedFigure(color,model){
   const variant=model??(pedCount++)*5+1;
   g.userData.streetWalker=true;
   // Sui marciapiedi scegli abiti da città al posto del modello da spiaggia.
-  dressPerson(g,variant%14===1 ? 2 : variant);return g;
+  // Un passante su tre è una figura Microsoft: anziani, il ragazzo pelato con la barba e qualche altro.
+  const real=[1,0,2,3,6,4,5,7,8],n=pedCount;
+  dressPerson(g,model===undefined&&n%3===0?REAL+real[(n/3-1)%real.length]:variant%14===1 ? 2 : variant);return g;
 }
 const gateMeshes=[];
 const arrowShape=new THREE.Shape([
@@ -3405,8 +3407,8 @@ function blastParked(x,z,radius){
     const f=1-d/radius,push=50+190*f,k=d||1;
     pc.vx=(pc.vx||0)+dx/k*push;pc.vz=(pc.vz||0)+dz/k*push;pc.w=(pc.w||0)+(Math.random()-.5)*9*f;
     pc.dmg=Math.min(1,(pc.dmg||0)+.25+.9*f);
-    pc.roll=Math.max(-.2,Math.min(.2,(pc.roll||0)+(Math.random()-.5)*.4*f));
-    pc.pitch=Math.max(-.14,Math.min(.14,(pc.pitch||0)+(Math.random()-.5)*.28*f));
+    pc.roll=Math.max(-.09,Math.min(.09,(pc.roll||0)+(Math.random()-.5)*.4*f));
+    pc.pitch=Math.max(-.05,Math.min(.05,(pc.pitch||0)+(Math.random()-.5)*.28*f));
     pc.smoke=10+14*f;parkedSmoking.add(i);wakeParked(i);
   });
 }
@@ -5041,6 +5043,7 @@ renderer.setAnimationLoop(stamp=>{
     fig.scale.setScalar(PERSON_K*(.91+(i*7%11)*.016));
     fig.userData.umbrella=rainAmt>=.22+(i%5)*.09;
     if(pd){
+      if(!(pd.down>0)&&!(pd.fright>0)&&pd.sp<15)if(fig.userData.senior){if(pd.sp>5.5)pd.sp=4.4+pd.sp%1;}else if(pd.sp<6)pd.sp=8+pd.sp; // gli anziani vanno piano
       fig.position.set(pd.x,0.35,pd.y);
       const delta=-pd.angle-fig.rotation.y;
       fig.rotation.y=fig.userData.ped===pd&&Math.cos(delta)>0 ? fig.rotation.y+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-15*dt)) : -pd.angle;

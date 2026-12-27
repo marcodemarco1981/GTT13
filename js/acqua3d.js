@@ -20,39 +20,57 @@ export function createWater({T,scene,M,mobile,time,puff,bank,gravel}){
     const i=at++%N,d=drops[i];d.life=2.2;d.vx=vx;d.vy=vy;d.vz=vz;d.floor=floor;
     pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;size[i]=s;
   }
-  // ---- cerchi e schiuma ----
-  const ringMap=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d");
-    for(const [r,w,a] of [[56,5,.95],[43,3,.6],[29,3,.4]]){g.strokeStyle=`rgba(255,255,255,${a})`;g.lineWidth=w;g.beginPath();g.arc(64,64,r,0,7);g.stroke();}
-    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;})();
+  // ---- schiuma e colonna d'acqua ----
+  // Le stesse tavole della versione Unreal: 8x8 fotogrammi di uno spruzzo simulato a gocce, e la schiuma vista dall'alto.
+  const tavola=f=>{const t=new T.TextureLoader().load("./assets/textures/acqua/"+f);t.colorSpace=T.SRGBColorSpace;t.anisotropy=mobile?1:4;return t;};
+  const ringMap=tavola("schiuma.webp"),jetMap=tavola("spruzzo.webp");
   const rings=Array.from({length:mobile?6:14},()=>{
     const m=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:ringMap,transparent:true,depthWrite:false,opacity:0}));
     m.visible=false;m.renderOrder=3;scene.add(m);return {m,life:0,max:1,to:10};
   });
   let ringAt=0;
-  function ring(x,y,z,to,life){const r=rings[ringAt++%rings.length];r.life=r.max=life;r.to=to;r.m.position.set(x,y+.12,z);r.m.scale.setScalar(1);r.m.visible=true;}
+  function ring(x,y,z,to,life){const r=rings[ringAt++%rings.length];r.life=r.max=life;r.to=to;r.m.position.set(x,y+.12,z);r.m.rotation.y=Math.random()*6.283;r.m.scale.setScalar(1);r.m.visible=true;}
+  // Cartelli ritti che girano verso la telecamera attorno alla verticale; due fotogrammi sfumati fra loro.
+  const jetGeo=new T.PlaneGeometry(1,1).translate(0,.465,0);
+  const jets=Array.from({length:mobile?4:9},()=>{
+    const u={uMap:{value:jetMap},uF:{value:0},uA:{value:1},uLight:{value:1},uFlip:{value:1}};
+    const m=new T.Mesh(jetGeo,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:u,
+      vertexShader:`varying vec2 vU;uniform float uFlip;void main(){vU=uv;vec3 c=modelMatrix[3].xyz,d=cameraPosition-c;d.y=0.;d=normalize(d);vec3 r=vec3(d.z,0.,-d.x)*uFlip;
+        float s=length(modelMatrix[1].xyz);gl_Position=projectionMatrix*viewMatrix*vec4(c+r*position.x*s+vec3(0.,position.y*s,0.),1.);}`,
+      fragmentShader:`uniform sampler2D uMap;uniform float uF,uA,uLight;varying vec2 vU;
+        vec4 q(float f){f=min(f,63.);vec2 c=vec2(mod(f,8.),floor(f/8.)),u=clamp(vU,.006,.994);return texture2D(uMap,vec2((c.x+u.x)/8.,1.-(c.y+1.-u.y)/8.));}
+        void main(){float f=floor(uF);vec4 t=mix(q(f),q(f+1.),uF-f);float a=t.a*uA;if(a<.01)discard;gl_FragColor=vec4(t.rgb*uLight,a);
+          #include <colorspace_fragment>
+        }`}));
+    m.visible=false;m.frustumCulled=false;m.renderOrder=19;scene.add(m);return {m,u,t:0,wait:0,max:1,a:1};
+  });
+  let jetAt=0;
+  function jet(x,y,z,size,life,wait,a){const j=jets[jetAt++%jets.length];j.t=0;j.max=life;j.wait=wait;j.a=a;j.u.uFlip.value=Math.random()<.5?-1:1;j.m.position.set(x,y,z);j.m.scale.setScalar(size);j.m.visible=false;alive=Math.max(alive,life+wait+.2);}
   // w: risultato di waterAt; power 0..1; (vx,vz): direzione del tuffo.
   function splash(x,z,w,power,vx=0,vz=0){
-    const y=w.level+lift(x,z),n=Math.round((mobile?34:190)*(.06+.94*power)),speed=Math.hypot(vx,vz)||1,k=Math.min(26,speed*.22);
+    const y=w.level+lift(x,z),n=Math.round((mobile?50:300)*(.06+.94*power)),speed=Math.hypot(vx,vz)||1,k=Math.min(26,speed*.22);
     for(let i=0;i<n;i++){
       const a=Math.random()*6.283,crown=i%3!==0,out=(crown?10+22*Math.random():4*Math.random())*(.35+.65*power),up=(crown?20+26*Math.random():34+34*Math.random())*(.4+.6*power);
-      drop(x+Math.cos(a)*2.5*power,y+.2,z+Math.sin(a)*2.5*power,Math.cos(a)*out+vx/speed*k,up,Math.sin(a)*out+vz/speed*k,(.09+Math.random()*Math.random()*.36)*(.6+.5*power),y);
+      drop(x+Math.cos(a)*2.5*power,y+.2,z+Math.sin(a)*2.5*power,Math.cos(a)*out+vx/speed*k,up,Math.sin(a)*out+vz/speed*k,(.07+Math.random()*Math.random()*.26)*(.6+.5*power),y);
     }
-    // Il corpo dello spruzzo è vapore bianco; le gocce ne disegnano il bordo.
-    if(power>.1)for(let i=0,m=Math.round((mobile?5:16)*power);i<m;i++){
-      const a=Math.random()*6.283,r=power*4*Math.random();
-      puff(x+Math.cos(a)*r,w.level+1+Math.random()*3*power,z+Math.sin(a)*r,{size:1.6+2.6*power,grow:2.3,life:.45+.35*power,up:16+26*power*Math.random(),spread:9+16*power,color:"#e9f5f9",opacity:.5});
+    // Il corpo dello spruzzo: una colonna e tre ricadute attorno, poi un velo di nebbiolina.
+    if(power>.1){
+      const h=Math.sqrt(power);jet(x,y,z,38*power,1.9*h,0,1);
+      if(power>.3)for(let i=0;i<(mobile?1:3);i++){const a=Math.random()*6.283,r=4*power;jet(x+Math.cos(a)*r,y,z+Math.sin(a)*r,(20+8*Math.random())*power,(1.2+.5*Math.random())*h,.1+.08*i,.7);}
+      for(let i=0,m=Math.round((mobile?2:5)*power);i<m;i++){const a=Math.random()*6.283,r=power*5*Math.random();puff(x+Math.cos(a)*r,w.level+2+Math.random()*5*power,z+Math.sin(a)*r,{size:3+4*power,grow:2.2,life:.9+.5*power,up:7+9*power*Math.random(),spread:7+9*power,color:"#e9f5f9",opacity:.13});}
     }
-    ring(x,w.level,z,8+20*power,1+.7*power);if(power>.5)ring(x,w.level,z,16,2.3);
-    alive=2.4;
+    ring(x,y,z,9+24*power,1.4+2.4*power);if(power>.5)ring(x,y,z,22,3.2);
+    alive=Math.max(alive,2.4);
   }
   function frame(dt,night,height){
     mat.uniforms.uLight.value=night?.42:1;mat.uniforms.uScale.value=height*.9;
     for(const r of rings)if(r.life>0){
       r.life-=dt;if(r.life<=0){r.m.visible=false;continue;}
-      const t=1-r.life/r.max;r.m.scale.setScalar(1+(r.to-1)*(1-(1-t)*(1-t)));r.m.material.opacity=(night?.3:.72)*(1-t);
+      const t=1-r.life/r.max;r.m.scale.setScalar(1+(r.to-1)*(1-(1-t)*(1-t)));r.m.material.opacity=(night?.3:.95)*Math.min(1,t*14)*(1-t);r.m.material.color.setScalar(night?.5:1);
     }
-    if(alive<=0){cloud.visible=false;return;}
+    if(alive<=0){if(cloud.visible){cloud.visible=false;for(const j of jets)j.m.visible=false;}return;}
     alive-=dt;cloud.visible=true;
+    for(const j of jets)if(j.t<j.max){j.wait-=dt;if(j.wait>0)continue;j.t+=dt;j.m.visible=j.t<j.max;j.u.uF.value=j.t/j.max*63;j.u.uA.value=j.a;j.u.uLight.value=night?.42:1;}
     for(let i=0;i<N;i++){
       const d=drops[i];if(d.life<=0)continue;
       d.life-=dt;d.vy-=78*dt;

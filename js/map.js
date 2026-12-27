@@ -103,6 +103,7 @@
   const manin={x:9760.5,y:6581,yaw:Math.atan2(14,27),half:9,depth:14};
   const bldGrid = new Map();
   buildings.forEach((b, i) => {
+    if (i === 3227 || i === 1588 || i === 2126) return; // Monumento alla Resistenza, blocco e pensilina dell'autostazione: ci si passa sotto, gli ostacoli sono in js/piazzetta3d.js
     for (let gy = Math.floor(b.y0 / CELL); gy <= Math.floor(b.y1 / CELL); gy++) {
       for (let gx = Math.floor(b.x0 / CELL); gx <= Math.floor(b.x1 / CELL); gx++) {
         const k = gkey(gx, gy);
@@ -506,11 +507,11 @@
 
   // ---------------- acqua ----------------
   // Restituisce il corso d'acqua o il laghetto sotto il punto, oppure null (anche dove la strada lo copre).
-  // deep: Ledra e laghetti, dove si affonda; level: quota della superficie nella vista 3D; angle: direzione della corrente.
+  // deep: Ledra, Roggia Milleacque (quattro metri sotto il ciglio) e laghetti, dove si affonda; level: quota della superficie nella vista 3D; angle: direzione della corrente.
   const streams = [];
   for (const [name, kind, flat] of D.waterways || []) {
-    const deep = /ledra/i.test(name), w = kind === "river" ? 40 : /cormor/i.test(name) ? 24 : /ledra|palma|udine/i.test(name) ? 12 : 9;
-    for (let i = 2; i < flat.length; i += 2) streams.push({ name: name || "roggia", deep, w, ax: flat[i - 2], ay: flat[i - 1], bx: flat[i], by: flat[i + 1] });
+    const deep = /ledra|milleacque/i.test(name), w = kind === "river" ? 40 : /cormor/i.test(name) ? 24 : /ledra|palma|udine/i.test(name) ? 12 : 9;
+    for (let i = 2; i < flat.length; i += 2) streams.push({ name: name || "roggia", deep, level: /milleacque/i.test(name) ? -12 : deep ? -4.4 : -1.7, w, ax: flat[i - 2], ay: flat[i - 1], bx: flat[i], by: flat[i + 1] });
   }
   const WCELL = 200, wetGrid = new Map(), wkey = (x, y) => x * 4099 + y;
   for (const s of streams) for (let gx = Math.floor((Math.min(s.ax, s.bx) - 20) / WCELL); gx <= Math.floor((Math.max(s.ax, s.bx) + 20) / WCELL); gx++)
@@ -537,7 +538,7 @@
     let hit = null, best = Infinity;
     for (const s of wetGrid.get(wkey(Math.floor(x / WCELL), Math.floor(y / WCELL))) || []) {
       const r = segDist2(x, y, s.ax, s.ay, s.bx, s.by);
-      if (r.d2 < s.w * s.w / 4 && r.d2 < best) { best = r.d2; hit = { name: s.name, deep: s.deep, level: s.deep ? -4.4 : -1.7, x: r.qx, y: r.qy, angle: Math.atan2(s.by - s.ay, s.bx - s.ax) }; }
+      if (r.d2 < s.w * s.w / 4 && r.d2 < best) { best = r.d2; hit = { name: s.name, deep: s.deep, level: s.level, x: r.qx, y: r.qy, angle: Math.atan2(s.by - s.ay, s.bx - s.ax) }; }
     }
     if (hit) return roadCovers(x, y, pad) ? null : hit;
     for (const l of D.lakes || []) if (Math.abs(l.flat[0] - x) < 400 && Math.abs(l.flat[1] - y) < 400 && pointInPoly(x, y, l.flat)) return { name: l.name, deep: true, lake: true, level: 0.42, x, y, angle: null };

@@ -3,7 +3,7 @@
 // di Casa di Marco si anima (griglia con fumo, tavolo con bottiglie, invitati).
 // A piedi, avvicinandosi agli invitati, partono battute da grigliata.
 // ============================================================
-export function initGrigliata({ THREE, scene, M, G, createPersonFigure, personK = 1, foot, toast, say }) {
+export function initGrigliata({ THREE, scene, M, G, createPersonFigure, personK = 1, mattia, foot, toast, say }) {
   const loc = M.locs.find((l) => /^Casa di Marco/.test(l.name));
   if (!loc) return { update() {} };
   const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0];
@@ -42,14 +42,29 @@ export function initGrigliata({ THREE, scene, M, G, createPersonFigure, personK 
   const people = [];
   for (let i = 0; i < 9; i++) {
     const g = GUESTS[i < 4 ? i : 2 + (i % 2)], a = (i / 9) * 6.283 + rnd(-0.2, 0.2), r = rnd(5, 10);
-    const fig = createPersonFigure({ model: (Math.random() * 11) | 0, jacket: pick(JACKETS), pants: pick(["#2b2f3a", "#3a3f4d", "#5a4a3a"]), hair: pick(["#15110e", "#3a2a1a", "#9a9288", "#6a4a2a"]) });
+    const fig = createPersonFigure({ model: g.name === "Mattia" ? mattia : (Math.random() * 11) | 0, jacket: pick(JACKETS), pants: pick(["#2b2f3a", "#3a3f4d", "#5a4a3a"]), hair: pick(["#15110e", "#3a2a1a", "#9a9288", "#6a4a2a"]) });
     fig.scale.setScalar(personK);
     const x = spot.x + Math.cos(a) * r, y = spot.y + Math.sin(a) * r;
     fig.position.set(x, 0.06, y); fig.rotation.y = -(Math.atan2(spot.y - y, spot.x - x)); fig.visible = false; scene.add(fig);
     people.push({ g, fig, x, y, cool: rnd(0, 6), wait: rnd(2, 6) });
   }
+  // Mattia aspetta il taxi sul bordo della strada.
+  const wait = createPersonFigure({ model: mattia, jacket: "#3f6fa6", pants: "#3a4a5a", hair: "#d9a889" });
+  wait.scale.setScalar(personK); wait.visible = false; scene.add(wait);
+  let at = null;
+  function attesa() {
+    const c = G.call, here = c && c.model === "mattia" && (c.phase === "calling" || c.phase === "pickup") ? c.pickup : null;
+    wait.visible = !!here;
+    if (!here || at === here) { if (!here) at = null; return; }
+    at = here;
+    const r = M.nearestRoad(here.x, here.y);
+    let x = here.x, y = here.y;
+    if (r && r.dist < r.w / 2 + 3) { x = r.x - Math.sin(r.angle) * (r.w / 2 + 4); y = r.y + Math.cos(r.angle) * (r.w / 2 + 4); }
+    wait.position.set(x, 0.06, y); wait.rotation.y = r ? -Math.atan2(r.y - y, r.x - x) : 0;
+  }
   let t = 0;
   function update(dt, onFoot) {
+    attesa();
     const active = !!(G.run && G.grigliata === G.run);
     const near = active && Math.hypot(G.camera.x - spot.x, G.camera.y - spot.y) < 520;
     root.visible = near;

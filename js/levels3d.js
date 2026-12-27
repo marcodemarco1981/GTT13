@@ -45,9 +45,10 @@ export function initLevels({ THREE, scene, shadows = true }) {
       const a = P[i], c = P[i + 1], dx = c.x - a.x, dz = c.y - a.y, dh = c.h - a.h, run = Math.hypot(dx, dz);
       if (run < 0.01) continue;
       const len3 = Math.hypot(run, dh) + 0.8, cx = (a.x + c.x) / 2, cz = (a.y + c.y) / 2, h = (a.h + c.h) / 2;
-      piece(concrete, cx, h, cz, dx, dh, dz, len3, 2.4, b.w + 5, 0, -1.35);
+      const flat = a.h < 0.05 && c.h < 0.05; // tratto a raso prima della rampa: solo asfalto, chi incrocia passa libero
+      if (!flat) piece(concrete, cx, h, cz, dx, dh, dz, len3, 2.4, b.w + 5, 0, -1.35);
       piece(asphalt, cx, h, cz, dx, dh, dz, len3, 0.4, b.w, 0, 0.05);
-      for (const side of [-1, 1]) {
+      if (!flat) for (const side of [-1, 1]) {
         piece(parapet, cx, h, cz, dx, dh, dz, len3, 1.0, 1.1, side * (b.w / 2 + 1.7), 1.0);
         if (h > 3) piece(parapet, cx, h, cz, dx, dh, dz, len3, 0.5, 1.4, side * (b.w / 2 + 1.7), 2.3);
         // Guardrail d'acciaio davanti al parapetto: lama a due onde e montanti ogni 2 metri circa.
@@ -56,7 +57,7 @@ export function initLevels({ THREE, scene, shadows = true }) {
         for (let k = 0; k < posts; k++) { const u = (k + 0.5) / posts - 0.5; piece(steel, cx + dx * u, h + dh * u, cz + dz * u, dx, dh, dz, 0.3, 2.4, 0.34, side * (b.w / 2 + 0.86), 1.2); }
       }
       sinceDash += run; sincePier += run;
-      if (sinceDash >= 25) { sinceDash = 0; piece(paint, cx, h, cz, dx, dh, dz, 9, 0.12, 0.65, 0, 0.3); }
+      if (sinceDash >= 25 && !flat) { sinceDash = 0; piece(paint, cx, h, cz, dx, dh, dz, 9, 0.12, 0.65, 0, 0.3); }
       if (h > 3.5 && sincePier >= 70) {
         sincePier = 0;
         for (const side of [-1, 1]) {

@@ -124,7 +124,8 @@ export function createCyclists({THREE:T,scene,dressPerson,personK,rigid,floorOf}
     const shell=paint(new T.SphereGeometry(1,16,9,0,Math.PI*2,0,Math.PI*.52).scale(.172,.15,.142),c),stripe=[-.05,0,.05].map(z=>block(.2,.02,.016,-.01,.137-Math.abs(z)*.3,z,black));
     return mergeGeometries([shell,...stripe,tube([.02,.01,.128],[.05,-.12,.03],.005,black),tube([.02,.01,-.128],[.05,-.12,-.03],.005,black)]);
   });
-  const CROWD=[2,8,4,12,6,11,5,9,3,13,7,0];
+  // In sella le figure Microsoft (js/models3d.js, REAL): anche il ragazzo con la barba e la nonna.
+  const CROWD=[5,6,1,7,0,8,3,2].map(i=>1000+i);
   let made=0;
   function person(model,helmet=true){
     const figure=rigid(new T.Group(),"dritto");figure.userData={rider:true,canSit:true};
@@ -134,7 +135,7 @@ export function createCyclists({THREE:T,scene,dressPerson,personK,rigid,floorOf}
     made++;return r;
   }
   const idle=[];
-  const rider=()=>idle.pop()||person(CROWD[made%CROWD.length],made%4!==1&&![6,7,13].includes(CROWD[made%CROWD.length]));
+  const rider=()=>idle.pop()||person(CROWD[made%CROWD.length],![1000,1001,1003].includes(CROWD[made%CROWD.length]));
   function mount(g,r){
     const u=g.userData;if(u.seat===r)return;
     dismount(g);
@@ -241,7 +242,7 @@ export function createCyclists({THREE:T,scene,dressPerson,personK,rigid,floorOf}
       if(!r.rest){r.rest=new T.Quaternion();o.head.getWorldQuaternion(r.rest).invert();g.getWorldQuaternion(q);r.rest.multiply(q);}
       o.head.getWorldQuaternion(h.quaternion).multiply(r.rest);
       h.scale.setScalar(K);o.head.getWorldPosition(h.position);
-      h.position.addScaledVector(V(0,1,0).applyQuaternion(h.quaternion),.128*K).addScaledVector(V(1,0,0).applyQuaternion(h.quaternion),.006*K);
+      h.position.addScaledVector(V(0,1,0).applyQuaternion(h.quaternion),.09*K).addScaledVector(V(1,0,0).applyQuaternion(h.quaternion),.006*K);
     }
   }
 

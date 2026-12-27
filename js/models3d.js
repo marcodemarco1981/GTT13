@@ -9,12 +9,18 @@ import * as THREE from "./vendor/three/three.module.js";
 import { accessoriesReady, outfitOf, wear } from "./accessori3d.js?v=1";
 import { lighter } from "./risparmio3d.js?v=1";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
-import { carsReady } from "./cars3d.js?v=33";
+import { carsReady } from "./cars3d.js?v=36";
 import { clone } from "./vendor/three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 const PEOPLE = ["man_Suit", "man_Beach", "man_Casual_Hoodie", "man_Casual_2", "man_Punk", "man_Adventurer", "man_Worker", "man_Farmer",
   "woman_Casual", "woman_Suit", "woman_Formal", "woman_Punk", "woman_Adventurer", "woman_Worker"];
+// Figure Microsoft Rocketbox (MIT), alleggerite da persone_web_blender.py: stesse ossa e stessi nomi di movimento, ma con la loro immagine. Si chiedono con REAL + indice.
+export const REAL = 1000;
+const REAL_PEOPLE = ["man_Barba", "woman_Nonna", "man_Nonno", "woman_Nonna2", "man_Nonno2", "woman_Casual", "man_Casual_2", "man_Adventurer", "man_Casual_Hoodie", "man_Mattia"];
+export const MATTIA = REAL + 9; // pelato, barba, occhiali scuri, camicia blu e azzurra: solo lui, non fra i passanti
+export const SENIORS = [1, 2, 3, 4].map(i => REAL + i);
+const nameOf = variant => variant >= REAL ? "R_" + REAL_PEOPLE[(variant - REAL) % REAL_PEOPLE.length] : PEOPLE[variant % PEOPLE.length];
 const PERSON_HEIGHT = 13.6;
 // All'aperto le persone sono ridotte rispetto a questa altezza (auto e città sono in scala più piccola: così la statura è credibile).
 export const PERSON_K = 0.55;
@@ -158,7 +164,7 @@ const clothes=[0xffffff,0xaccff4,0xffba87,0x92e4cc,0xe3b5f3,0xf1dfae,0xf08a7a,0x
 });
 export function setPeopleQuality(value) {
   detailed=desktop && value;
-  for(const f of figures)if(f.mesh)f.mesh.material=detailed?f.outfit:f.simple;
+  for(const f of figures)if(f.mesh&&!f.real)f.mesh.material=detailed?f.outfit:f.simple;
 }
 
 // Varianti anatomiche condivise: i nuovi dettagli seguono lo stesso scheletro.
@@ -309,6 +315,17 @@ function preparePerson(gltf) {
   return { root, skinColor, clips: gltf.animations, scale: PERSON_HEIGHT / Math.max(0.01, box.max.y - box.min.y) };
 }
 
+// Persona con la propria immagine: resta com'è, alta quanto nella realtà.
+function prepareReal(gltf, name) {
+  const root = gltf.scene, mesh = root.getObjectByProperty("isSkinnedMesh", true), map = mesh.material.map;
+  map.anisotropy = desktop ? 4 : 1;
+  mesh.material = new THREE.MeshStandardMaterial({ map, alphaTest: .42, side: THREE.DoubleSide, roughness: .82, envMapIntensity: .65 });
+  mesh.castShadow = true; mesh.frustumCulled = false;
+  root.updateMatrixWorld(true);
+  const old = /Nonn/.test(name); // velocità dei passi registrati, in unità di gioco al secondo
+  return { root, real: true, clips: gltf.animations, scale: PERSON_HEIGHT / 1.82, pace: old ? [3.9, 17.7] : [6.1, 17.7] };
+}
+
 // Corporatura robusta: allarga i vertici attorno all'osso che li muove, così il corpo resta animato e proporzionato.
 // Testa, mani e piedi non cambiano. "dress" ricolora il vestito (il colore più frequente sul busto).
 const FULL = { Hips: 1.82, Abdomen: 1.95, Torso: 1.7, Chest: 1.6, UpperLeg: 1.62, LowerLeg: 1.32, UpperArm: 1.7, LowerArm: 1.35, Shoulder: 1.25 };
@@ -341,8 +358,9 @@ function fullFigure(sm, dress, skinColor) {
 }
 
 function putPerson({ group, variant, skin }) {
-  const model = people.get(PEOPLE[variant % PEOPLE.length]);
+  const model = people.get(nameOf(variant));
   if (!model) return;
+  if (model.real) { skin = null; group.userData.senior = SENIORS.includes(variant); }
   for (const child of group.children) child.visible = false;
   const holder = new THREE.Group(), body = clone(model.root);
   body.scale.multiplyScalar(model.scale);
@@ -360,11 +378,11 @@ function putPerson({ group, variant, skin }) {
     }
   }
   // I passanti portano cappelli, sciarpe, borse: scelti una volta per tutte.
-  if (group.userData.streetWalker) {
+  if (group.userData.streetWalker && !model.real) {
     const sm = body.getObjectByProperty("isSkinnedMesh", true);
     if (sm) sm.geometry = wear(sm.geometry, sm.skeleton.bones, outfitOf(PEOPLE[variant % PEOPLE.length], figures.length).filter(([k]) => !group.userData.seated || !k.startsWith("Wrist")));
   }
-  if (group.userData.full) { const sm = body.getObjectByProperty("isSkinnedMesh", true); if (sm) fullFigure(sm, group.userData.full, model.skinColor); }
+  if (group.userData.full && !model.real) { const sm = body.getObjectByProperty("isSkinnedMesh", true); if (sm) fullFigure(sm, group.userData.full, model.skinColor); }
   holder.add(body); group.add(holder);
   const mixer = new THREE.AnimationMixer(body), actions = {};
   for (const clip of model.clips) actions[clip.name] = mixer.clipAction(clip);
@@ -381,21 +399,23 @@ function putPerson({ group, variant, skin }) {
     const n=figures.length*7+3;
     outfit.userData.pants=new THREE.Color(PANTS[n%PANTS.length]);outfit.userData.hair=new THREE.Color(HAIR[(n>>1)%HAIR.length]);outfit.userData.skin=new THREE.Color(SKINS[(n>>2)%SKINS.length]);
   }
-  outfit.userData.beard=figures.length%4===2&&PEOPLE[variant%PEOPLE.length].startsWith("man");
-  const simple=simpleOutfit(outfit.userData);
-  if(mesh)mesh.material=detailed?outfit:simple;
+  outfit.userData.beard=figures.length%4===2&&nameOf(variant).startsWith("man");
+  if(model.real)outfit.userData.senior=false; // il passo da anziano è già nel movimento
+  const simple=model.real?null:simpleOutfit(outfit.userData);
+  if(mesh&&!model.real)mesh.material=detailed?outfit:simple;
   const phase=figures.length*2.39996;
   const legs=group.userData.seated||group.userData.canSit||group.userData.hip?["UpperLegL","UpperLegR","LowerLegL","LowerLegR"].map(bone):[];
   const feet=legs.length||group.userData.streetWalker?["FootL","FootR"].map(bone).filter(Boolean).map(node=>({node,base:node.position.clone()})):[];
   const animated=["Head","Chest","UpperArmR","LowerArmR","UpperArmL","LowerArmL"].map(bone).concat(legs).filter(Boolean)
     .map(node=>({node,base:node.quaternion.clone()}));
-  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:PEOPLE[variant%PEOPLE.length].startsWith("woman"),outfit,simple, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
+  figures.push({ group, holder, mesh, original:mesh?.geometry,style:figures.length%4,female:nameOf(variant).includes("woman"),real:!!model.real,pace:model.pace,outfit,simple, animated, mixer, actions, current: "Idle", last: new THREE.Vector3(), speed: 0,
     phase,time:phase,previous:false,root:bone("Root"),trunk:group.userData.hip&&bone("Body")?{node:bone("Body"),base:bone("Body").position.clone()}:null,head:bone("Head"),turn:0,yaw:0,carry:0,legs,feet,wrist:bone("WristR"),gesture:0,react:0,
     arms: { ur: bone("UpperArmR"), lr: bone("LowerArmR"), ul: bone("UpperArmL"), ll: bone("LowerArmL"), chest: bone("Chest") } });
 }
 export function dressPerson(group, variant, skin) {
   const job = { group, variant, skin };
-  if (people.has(PEOPLE[variant%PEOPLE.length])) putPerson(job);
+  if (people.has(nameOf(variant))) putPerson(job);
+  else if(variant>=REAL){pendingFigures.push(job);loadReal(nameOf(variant));}
   else if(!peopleSettled)pendingFigures.push(job);
 }
 
@@ -442,7 +462,7 @@ export function updateModels(frameDt) {
       if(every>1&&(turn+n)%every){f.debt=Math.min(.15,(f.debt||0)+frameDt);f.group.userData.still=true;continue;}
       f.group.userData.still=false;
       // Lontano bastano meno triangoli; una riduzione nuova al massimo per fotogramma.
-      if(f.mesh&&!f.hero){
+      if(f.mesh&&!f.hero&&!f.real){
         const cell=d2>FAR2?.055:d2>MID2?.03:0,had=f.mesh.geometry.userData.light?f.cell:0;
         if(cell!==had&&!(cell&&had&&Math.abs(d2-FAR2)<FAR2*.1)&&!(!cell&&d2>MID2*.88)&&!built){
           f.cell=cell;f.mesh.geometry=cell?lighter(f.original,cell):f.original;built=!!cell;
@@ -457,11 +477,11 @@ export function updateModels(frameDt) {
     // Anche i passanti mossi dal gruppo padre devono camminare.
     f.group.getWorldPosition(_world);
     const focus=window.taxi3d?.camera.position;
-    const hero=detailed&&window.taxi3d?.quality==="extreme"&&
+    const hero=!f.real&&detailed&&window.taxi3d?.quality==="extreme"&&
       (window.taxi3d.insideBar||_world.distanceToSquared(focus)<(f.hero?115:100)**2);
     // Un volto dettagliato nuovo al massimo per fotogramma: entrando in un locale pieno niente blocco.
     const fresh=f.mesh&&hero&&!f.hero&&!shapes.get(f.original)?.has(f.style);
-    if(f.mesh&&hero!==f.hero&&!(fresh&&sculpted)){
+    if(f.mesh&&!f.real&&hero!==f.hero&&!(fresh&&sculpted)){
       if(fresh)sculpted=true;
       f.hero=hero;
       f.outfit.userData.portrait.value=+hero;
@@ -516,6 +536,10 @@ export function updateModels(frameDt) {
     const stride=THREE.MathUtils.clamp(f.group.matrixWorld.getMaxScaleOnAxis()/PERSON_K,.84,1.6)*(senior ? .88 : 1);
     if (f.actions.Walk) f.actions.Walk.timeScale = THREE.MathUtils.clamp(f.speed/(9.5*stride),.54,1.65);
     if (f.actions.Run) f.actions.Run.timeScale = THREE.MathUtils.clamp(f.speed/(25*stride),.68,1.65);
+    if(f.pace){ // passi registrati a velocità vera
+      if(f.actions.Walk)f.actions.Walk.timeScale=THREE.MathUtils.clamp(f.speed/(f.pace[0]*stride),.5,2.1);
+      if(f.actions.Run)f.actions.Run.timeScale=THREE.MathUtils.clamp(f.speed/(f.pace[1]*stride),.7,1.9);
+    }
     f.actions.Idle.timeScale=.92+.13*Math.cos(f.phase);
     // Niente saltelli né inclinazioni da pupazzo: il passo lo fa lo scheletro.
     f.holder.position.y = THREE.MathUtils.lerp(0.1-f.group.position.y+(f.group.userData.ground||0),-3.2,sit);
@@ -732,19 +756,32 @@ function swing(bone, axis, angle) {
 
 // Se il caricamento fallisce restano le figure e le auto di primitive.
 let peopleSettled=false;
+const asked=new Map();
+// Le figure vere si caricano dopo le altre, alla prima richiesta; chi le aspetta resta senza corpo solo per un attimo.
+function loadReal(name){
+  if(!asked.has(name))asked.set(name,modelsReady.then(()=>loader.loadAsync(new URL("../assets/models/people/"+name+(desktop?"":"_l")+".glb",import.meta.url).href)).then(g=>{
+    people.set(name,prepareReal(g,name));
+  }).catch(e=>console.warn("Persona non caricata:",name,e)).then(()=>{
+    for(let j=pendingFigures.length-1;j>=0;j--)if(nameOf(pendingFigures[j].variant)===name){
+      const job=pendingFigures.splice(j,1)[0];
+      if(people.has(name))putPerson(job);else dressPerson(job.group,job.variant%PEOPLE.length,job.skin);
+    }
+  }));
+  return asked.get(name);
+}
 export const modelsReady = (async () => {
   const base = new URL("../assets/models/", import.meta.url).href;
   await accessoriesReady;
   const assets=PEOPLE.map(async (name,i)=>{
     people.set(name,preparePerson(await loader.loadAsync(base+"people/"+name+".glb")));
     for(let j=pendingFigures.length-1;j>=0;j--){
-      if(pendingFigures[j].variant%PEOPLE.length!==i)continue;
+      if(pendingFigures[j].variant>=REAL||pendingFigures[j].variant%PEOPLE.length!==i)continue;
       putPerson(pendingFigures.splice(j,1)[0]);
     }
   });
   const results=await Promise.allSettled(assets);
   for(const result of results)if(result.status==="rejected")console.warn("Modello persona non caricato:",result.reason);
   peopleSettled=true;
-  pendingFigures.length=0;
+  for(let j=pendingFigures.length-1;j>=0;j--)if(pendingFigures[j].variant<REAL)pendingFigures.splice(j,1);
   await carsReady;
 })();

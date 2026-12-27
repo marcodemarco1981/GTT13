@@ -1432,6 +1432,22 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - Sorgenti: `GTT-Prova-Blender/edifici/h.py`, poi `piazzetta_js.py`; da non pubblicare. Forma da OpenStreetMap, adattata alle strade del gioco; numero e posto di alberi, cubi e lampioni sono stimati dalle foto.
 - Ancora da fare sul lato ovest: il dehors con l'ombrellone e la fila dei bidoni colorati.
 
+## Release 197 · Persone Microsoft, cane e gatto nuovi, traffico, fanali, sirene
+
+- **Persone** (`js/models3d.js`): figure Microsoft Rocketbox `assets/models/people/R_*.glb` (`_l` sul telefono), caricate quando servono; `REAL_PEOPLE` è l'elenco, `SENIORS` gli anziani, che camminano più piano. Un passante su tre è una di queste figure. `man_Barba` (pelato, barba, occhiali da sole, camicia a quadri) è adattato da un'altra figura.
+- **Ciclisti** (`js/ciclisti3d.js`): stesse figure Microsoft in sella, casco più basso.
+- **Cane e gatto** (`js/vitaUltra.js`, `pet()`): `assets/models/animali/cane.glb` e `gatto.glb`. Crediti in "Come si gioca" e in `License.txt`.
+- **Traffico** (`js/mobilita.js`, `js/game.js`): con la strada bloccata le auto aspettano o fanno retromarcia, senza spostarsi di lato né entrare una nell'altra. La sera si svuota fra le 19 e le 20:15 fuori dal centro (`quiet()`).
+- **Inseguimenti** (`js/inseguimento3d.js`): sui cavalcavia le pattuglie seguono la quota della strada.
+- **Mezzi di servizio rubati** (`js/libera.js`): G accende i lampeggianti, poi la sirena, poi spegne tutto; sul telefono c'è il pulsante. Posizione delle luci in `SERVICE` (`js/cars3d.js`).
+- **Fanali**: modelli `assets/models/mezzi/N_*.glb` rifatti con fari e luci posteriori separati e accesi di notte.
+- **Via Adria**: Smart e Yaris bianche parcheggiate (`auto` in `js/piazzetta3d.js`). `N_smart.glb` è adattato da un modello di Beztao centro de diseño (CC BY 4.0).
+- **Mercato** (`js/extreme.js`): i banchi arrivano fino a terra. Il porfido del centro, i prati e il terreno sono stati alzati quasi a quota zero (`js/view3d.js`): prima arredi e panchine sembravano sospesi.
+- **Auto nuove** (`EXTRA`, `MODELS`, `CITY_CARS` in `js/cars3d.js`): Sandero, Discovery, Range Rover Sport, Omoda 9, Mercedes G Brabus, 190, Sprinter, Classe V, GLE 63, corriera (`ena`), ambulanza (`vitoamb`), Alfa Giulia e Giulietta senza livrea. Crediti in `assets/models/mezzi/CREDITI-AUTO.txt` e in "Come si gioca".
+- **Assetti** (`js/assetti.js`, caricato prima di `js/fisica.js`): peso, cavalli, trazione, distribuzione dei pesi, baricentro, tenuta, sterzo e tipo di motore di ogni auto. Il file è generato dalla versione Unreal: non va modificato a mano. `free.auto` è il modello preciso dell'auto rubata, `GttMobility.assetto(nome)` ne ricava anche i numeri della guida facile. Il taxi non cambia. Bus, camion e furgone generico usano ancora `PERF`.
+- **Hyundai i10** grigia metallizzata parcheggiata davanti a casa di Marco (`I10_CAR` in `js/view3d.js`).
+- **Cani** solo in periferia: fuori dalla ZTL e a più di 900 metri dal centro (`js/vitaUltra.js`).
+
 ## Release 196 · Ospedale Vecchio, San Francesco, piazza Venerio, viale Forze Armate, via Riccardo di Giusto, via Adria
 
 - **Largo Ospedale Vecchio**: `ospedale.glb` sostituisce l'edificio 9618; `ospedalevia.glb` contiene sagrato, prato con la statua, stalli, paracarri con la catena e la facciata bianca davanti a 9683. Il retro della scuola Manzoni è in `manzoni.glb`. Una pattuglia è ferma negli stalli (`modello` nella voce `auto` di `PIAZZE`).
@@ -1453,3 +1469,18 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - **Via Rialto**: `rialto.glb` sostituisce 3190 (palazzo arancione), 9703 e 9702; `rialtovia.glb` contiene lastre, tavolini, fioriere e lampioni. Materiale nuovo `Lastre`. `natale.glb` è l'albero di Natale: visibile e solido solo con la stagione inverno (`inverno` in `SITES` e in `PIAZZE`).
 - Nei tre posti solo i fronti visibili nelle foto sono ricostruiti: il resto degli isolati è inventato.
 - Sorgenti in `GTT-Prova-Blender/edifici`: `l.py` e `m.py` (Bardelli), `n.py` e `o.py` (Rialto), `p.py` (albero di Natale), `isolato.py`, `ulivo_web.py`, `i.py` (scuola), `k.py` (piazza), `piazza.py` (attrezzi comuni), `piazzetta_js.py`, `cedro_web.py`.
+
+## Release 198 · Piazzale D'Annunzio, autostazione, monumento, Mattia, fanali veri
+
+- **Piazzale D'Annunzio**: `assets/models/edifici/dannunzio.glb`, voce `dannunzio` in `js/edifici3d.js`. Aiuole con la forma vera (OpenStreetMap), alberi, cartelli, Hotel Cristallo (edificio 1590), edicola (2017), palazzo d'angolo verso Porta Aquileia, balaustra all'imbocco del cavalcavia. I platani generici dentro le aiuole non si disegnano più.
+- **Autostazione**: `autostazione.glb`: torre verde di via Leopardi (1587), blocco di viale Europa Unita (1588) con il passaggio dei pullman aperto, pensilina (2126), palazzina arancio (1502), corriere in sosta. In `js/map.js` 1588 e 2126 non bloccano più: gli ostacoli sono in `js/piazzetta3d.js`.
+- **Monumento alla Resistenza** in piazzale XXVI Luglio: `resistenza.glb`, al posto dell'edificio 3227; nella rotonda non c'è più il palazzo.
+- Sorgenti: `GTT-Prova-Blender/edifici/v.py`, `w.py`, `x.py` e `moderni.py`, poi `piazzetta_js.py`; da non pubblicare. Forme dalle foto; retri e lati nascosti sono stimati.
+- **Missione «L'ultimo, giuro!»** (`js/story.js`, `offerMattia`): dopo la grigliata Mattia telefona e offre mille prosecchi. Tre bar, tre bicchieri con dieci secondi per scegliere (tasti 1, 2, 3): chi beve non guida e perde l'incasso; versarlo nella pianta riesce solo se Mattia non guarda; al vicino si passa una volta sola. Obiettivo nuovo `mattia` in `js/career.js`. Una corsa di storia può avere più tappe (`stops`) e un cliente visibile (`model`).
+- **Mattia**: `R_man_Mattia.glb` (`MATTIA` in `js/models3d.js`), copia di `man_Barba` con la camicia blu e azzurra. Aspetta il taxi ed è alla grigliata; non è fra i passanti.
+- **Fanali e lampeggianti**: si accendono le forme vere del modello, senza pallini. Defender della Guardia di Finanza rifatto.
+- **Cavalcavia**: chi passa sotto non urta chi è sopra.
+- **Viale Ledra**: distributore Eni fuori dalla strada, roggia infossata di 4 metri; le volanti non la scavalcano.
+- **Tuffi** (`js/acqua3d.js`): spruzzi e schiuma nuovi, immagini in `assets/textures/acqua/`.
+- **Pizzeria Da Mario**: parcheggio asfaltato.
+- **Crediti**: Sandero e Omoda 9 sono modelli originali dell'autore del gioco.

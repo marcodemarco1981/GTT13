@@ -1,7 +1,7 @@
-import {driveCar,PARKED_MODELS,modelOf} from "./cars3d.js?v=33";
+import {driveCar,PARKED_MODELS,modelOf,SERVICE,serviceMaterial,flashPhase} from "./cars3d.js?v=36";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=23";
+import {interventi} from "./interventi.js?v=26";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=11";
 import {createJobs} from "./lavori3d.js?v=5";
@@ -169,8 +169,9 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   const NAMES={bus:["l’autobus","Autobus fermato","RUBA BUS"],truck:["il camion","Camion fermato","RUBA CAMION"],van:["il furgone","Furgone fermato","RUBA FURGONE"],fire:["il camion dei pompieri","Pompieri fermati","RUBA CAMION"],ambulance:["l’ambulanza","Ambulanza fermata","RUBA MEZZO"]};
   const vehicleName=a=>a.kind==="traffic"&&NAMES[window.taxi3d?.trafficType?.(a.obj)]||["l’auto","Auto fermata","RUBA AUTO"];
   // Tipo di un'auto in sosta: decide prestazioni e motore come per quelle del traffico.
-  const PARKED_TYPES={"blue-city-car":"city","blue-hatchback-car":"hatch","compact-suv":"suv",sports2:"sports",yaris:"hatch",i10:"city",stilo:"sedan",troc:"suv",volvo850:"sedan",xpeng:"sedan",glb:"suv",mini:"hatch",q3:"suv",wrangler:"suv",clio:"hatch",modely:"sports",x5:"suv",rs6:"sports",pandina:"city",p911:"sports",p911cab:"sports",cayenne:"suv",superb:"sedan",uno:"city",xtrail:"suv",p205:"hatch",e9:"sports",integra:"sports",m5:"sports",q3b:"suv",x5b:"suv",courier:"van",yu7:"suv",abarth:"hatch"};
-  const PARKED_NAMES={"yaris": "Toyota Yaris", "i10": "Hyundai i10", "stilo": "Fiat Stilo", "troc": "Volkswagen T-Roc", "volvo850": "Volvo 850", "xpeng": "XPENG L03", "glb": "Mercedes GLB", "mini": "MINI Cooper", "q3": "Audi Q3", "wrangler": "Jeep Wrangler", "clio": "Renault Clio", "modely": "Tesla Model Y", "x5": "BMW X5 M", "rs6": "Audi RS6", "pandina": "Fiat Pandina", "p911": "Porsche 911", "p911cab": "Porsche 911 Turbo S Cabrio", "cayenne": "Porsche Cayenne", "superb": "Skoda Superb RS", "uno": "Fiat Uno", "xtrail": "Nissan X-Trail", "p205": "Peugeot 205 GTI", "e9": "BMW 3.0 CSL", "integra": "Acura Integra Type R", "m5": "BMW M5", "q3b": "Audi Q3", "x5b": "BMW X5", "courier": "Ford Transit Courier", "yu7": "Xiaomi YU7", "abarth": "Abarth 595"};
+  const PARKED_TYPES={"blue-city-car":"city","blue-hatchback-car":"hatch","compact-suv":"suv",sports2:"sports",yaris:"hatch",i10:"city",stilo:"sedan",troc:"suv",volvo850:"sedan",xpeng:"sedan",glb:"suv",mini:"hatch",q3:"suv",wrangler:"suv",clio:"hatch",modely:"sports",x5:"suv",rs6:"sports",pandina:"city",p911:"sports",p911cab:"sports",smart:"city",cayenne:"suv",superb:"sedan",uno:"city",xtrail:"suv",p205:"hatch",e9:"sports",integra:"sports",m5:"sports",q3b:"suv",x5b:"suv",courier:"van",yu7:"suv",abarth:"hatch",giulia:"sedan",giulietta:"hatch",sandero:"hatch",discovery:"suv",omoda9:"suv",rrs:"suv",g900:"suv",w190:"sedan",sprinter:"van",vclass:"van",gle63:"suv"};
+  const PARKED_NAMES={"smart": "Smart", "yaris": "Toyota Yaris", "i10": "Hyundai i10", "stilo": "Fiat Stilo", "troc": "Volkswagen T-Roc", "volvo850": "Volvo 850", "xpeng": "XPENG L03", "glb": "Mercedes GLB", "mini": "MINI Cooper", "q3": "Audi Q3", "wrangler": "Jeep Wrangler", "clio": "Renault Clio", "modely": "Tesla Model Y", "x5": "BMW X5 M", "rs6": "Audi RS6", "pandina": "Fiat Pandina", "p911": "Porsche 911", "p911cab": "Porsche 911 Turbo S Cabrio", "cayenne": "Porsche Cayenne", "superb": "Skoda Superb RS", "uno": "Fiat Uno", "xtrail": "Nissan X-Trail", "p205": "Peugeot 205 GTI", "e9": "BMW 3.0 CSL", "integra": "Acura Integra Type R", "m5": "BMW M5", "q3b": "Audi Q3", "x5b": "BMW X5", "courier": "Ford Transit Courier", "yu7": "Xiaomi YU7", "abarth": "Abarth 595", "giulia": "Alfa Romeo Giulia", "giulietta": "Alfa Romeo Giulietta", "sandero": "Dacia Sandero", "discovery": "Land Rover Discovery", "omoda9": "Omoda 9", "rrs": "Range Rover Sport", "g900": "Mercedes G Brabus", "w190": "Mercedes 190", "sprinter": "Mercedes Sprinter", "vclass": "Mercedes Classe V", "gle63": "Mercedes GLE 63 Coupé", "marco": "L’auto di Marco"};
+  const PERF_DI=n=>window.GttAssetti.auto[n]?n:null; // il modello preciso, se ha il suo assetto (js/assetti.js)
   const parkedType=model=>{const n=(PARKED_MODELS[model]||"").split("#")[0];return PARKED_TYPES[n]||(window.GttMobility.PERF[n]?n:"sedan");};
   // Chi viene derubato scappa a piedi e poi sparisce.
   function flee(r,x,y,angle){
@@ -210,10 +211,10 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       if(state.bikes.length>5){const old=state.bikes.splice(1,1)[0];cyclists.extra.delete(old.mesh);cyclists.put(old.mesh);}
     }
     const cycle=a.kind==="bike";
-    state.type=null;state.electric=false;
+    state.type=null;state.auto=null;state.electric=false;
     if(kind==="traffic"){
       const c=a.obj;entry=takeTraffic(c);if(!entry)return;
-      state.type=entry.type;state.electric=window.GttScelte.elettrica(modelOf(entry.type,entry.key.slice(entry.type.length)));
+      state.type=entry.type;state.auto=PERF_DI(entry.key.startsWith(entry.type+"#")?modelOf(entry.type,entry.key.slice(entry.type.length)):entry.key);state.electric=window.GttScelte.elettrica(state.auto);
       car=entry.mesh;state.stolenTraffic=c;
       if(!c.abandoned)flee(cyclists.rider(),c.x+Math.sin(c.angle)*7,c.y-Math.cos(c.angle)*7,c.angle);
       // Dal bus scendono di corsa anche i passeggeri; la linea resta senza questa corsa.
@@ -230,7 +231,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(kind==="parked"){
       car=driveCar(PARKED_MODELS[a.model])||fallbackCar(a);
       rigid(car);car.scale.setScalar(a.s);scene.add(car);
-      state.type=parkedType(a.model);state.electric=window.GttScelte.elettrica((PARKED_MODELS[a.model]||"").split("#")[0]);
+      state.type=parkedType(a.model);state.auto=PERF_DI((PARKED_MODELS[a.model]||"").split("#")[0]);state.electric=window.GttScelte.elettrica(state.auto);
       state.taken.add(a.id);state.stolen=a;state.left.delete(a.id);
       // Conserva gli indici usati dalla simulazione delle altre auto.
       a.original??={x:a.x,z:a.z,yaw:a.yaw,dmg:a.dmg};
@@ -243,8 +244,8 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       lift:pos.lift||0,onBridge:!!pos.onBridge,deck:pos.deck||null});
     // enterTaxi vuole il giocatore accanto al mezzo.
     foot.x=p.x;foot.y=p.y;
-    const how=!cycle&&window.GttMobility.PERF[state.type];
-    if(how)T.toast((kind==="parked"&&PARKED_NAMES[(PARKED_MODELS[a.model]||"").split("#")[0]]||how.name)+" · "+how.note,"info",3600);
+    const how=!cycle&&(window.GttMobility.assetto(state.auto)||window.GttMobility.PERF[state.type]);
+    if(how)T.toast((PARKED_NAMES[state.auto]||how.name||window.GttMobility.PERF[state.type]?.name)+" · "+how.note,"info",3600);
     bars.enterTaxi();reset();// Un mezzo occupato ha una vittima che telefona; per uno parcheggiato serve un testimone.
     response.report(kind==="bike"||kind==="cyclist"?1:2,p,(kind==="traffic"||kind==="cyclist")&&!stolenEmpty);
   }
@@ -279,7 +280,8 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     else T.toast(state.parcel?"Consegna la pellicola in Piazza Matteotti":"Ritira la pellicola da Nico","info");
   }
   addEventListener("keydown",e=>{
-    if(!enabled()||!state||state.down||state!==G.run.free||e.repeat||e.metaKey||e.ctrlKey||e.altKey||!G.onFoot)return;
+    if(!enabled()||!state||state.down||state!==G.run.free||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(!G.onFoot){if(e.code==="KeyG")alarm();return;}
     if(e.code==="KeyG")steal(nearest());
     if(e.code==="KeyX")interact();
     if(e.code==="KeyY")deliver();
@@ -287,8 +289,39 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       foot.x=G.player.x;foot.y=G.player.y;bars.enterTaxi();reset();
     }
   });
+  // Lampeggianti e sirena dei mezzi di servizio rubati: G passa da spenti a lampeggianti, poi anche sirena, poi di nuovo spenti.
+  const beacons=new THREE.Group(),glow=new THREE.PointLight(0x3a7bff,0,95,1.6);beacons.add(glow);beacons.visible=false;scene.add(beacons);
+  const serviceKind=()=>{
+    const s=state;if(!s||s.ride!=="car")return "";
+    const names=entry?[entry.key,entry.type]:[(PARKED_MODELS[s.stolen?.model]||"").split("#")[0]];return names.find(k=>SERVICE[k])||"";
+  };
+  let wailAt=0;
+  function alarm(){
+    const k=serviceKind();if(!k||G.onFoot)return false;
+    state.alarm=((state.alarm||0)+1)%3;wailAt=0;
+    T.toast(["Lampeggianti e sirena spenti","Lampeggianti accesi · ancora "+(window.TAXI_TOUCH?"SIRENA":"G")+" per la sirena","Sirena accesa"][state.alarm],"info",1800);
+    return true;
+  }
+  // Il mezzo rubato al traffico è già nella flotta (userData.flash); quello preso da un parcheggio ha un modello suo.
+  function flashOwn(phase,on){
+    if(!state)return;state.flashing=on;
+    if(entry){entry.mesh.userData.flash=on?.48:0;return;}
+    car?.traverse?.(o=>{if(o.isMesh&&o.geometry.attributes.partId){o.userData.calm??=o.material;o.material=on?serviceMaterial(phase,false):o.userData.calm;}});
+  }
+  function beaconsFrame(){
+    const k=enabled()&&!G.onFoot?serviceKind():"",on=!!k&&state.alarm>0;
+    if(state&&!k)state.alarm=0;
+    beacons.visible=on;glow.intensity=0;
+    if(state?.flashing!==on||on)flashOwn(on?flashPhase():0,on);
+    if(!on)return;
+    const b=SERVICE[k],p=G.player,t=performance.now()*.001,left=flashPhase()===1;
+    beacons.position.copy(taxi.position);beacons.rotation.set(0,-p.angle,0);
+    glow.position.set(b[0],b[1]+1.5,left?-b[2]:b[2]);glow.intensity=window.TAXI_TOUCH?0:260;
+    if(state.alarm===2&&t>wailAt&&G.state==="playing"){wailAt=t+4.4;T.audio.mix?.siren(k==="fire"||k==="ambulance"?k:"police",p);}
+  }
   let step=0;
   function frame(dt){
+    beaconsFrame();
     step=dt;pack.frame();weapon.frame(dt);shifts.frame(dt);
     if(!enabled())nongio.frame(0,false);
     if((foot.inside||foot.riding)&&state)response.hidden(dt);
@@ -387,6 +420,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(near)hints.push(["G",near.moving?near.kind==="cyclist"?"ferma il ciclista":"ferma "+vehicleName(near)[0]:near.kind==="cyclist"||near.kind==="bike"?"prendi la bici":"ruba "+vehicleName(near)[0]]);
     if(G.onFoot&&(s.over||dist(foot,p)>60&&!near))hints.push(["T","torna al taxi"]);
     if(!G.onFoot&&s.ride&&p.speed<4)hints.push(["E","lascia il mezzo"]);
+    if(!G.onFoot&&serviceKind())hints.push(["G",["accendi i lampeggianti","accendi la sirena","spegni tutto"][s.alarm||0]]);
     missions.draw({goal,who,money:s.cash,hints,pay:s.mission&&G.run.pay});
     // Segnaposto sulle mappe e percorso sulla strada quando si guida.
     if((pinT-=dt)<=0){
@@ -436,6 +470,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   for(const ev of ["pagehide","visibilitychange"])addEventListener(ev,()=>{if(state&&!state.mission&&state===G.run?.free)missions.save(snapshot());});
   // Etichetta del pulsante touch: compare solo con un mezzo a portata.
   function mezzo(){
+    if(enabled()&&state&&!G.onFoot&&serviceKind())return ["LAMPEGGIANTI","SIRENA","SPEGNI"][state.alarm||0];
     if(!enabled()||!state||!G.onFoot||state.down)return "";
     const n=nearest();if(!n)return "";
     return n.moving?"FERMA":n.kind==="bike"||n.kind==="cyclist"?"PRENDI BICI":vehicleName(n)[2];

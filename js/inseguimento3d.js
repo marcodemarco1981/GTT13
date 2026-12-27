@@ -1,4 +1,4 @@
-import {CHASERS} from "./cars3d.js?v=33";
+import {CHASERS} from "./cars3d.js?v=36";
 import {FINE as SHIFT_FINE} from "./turni3d.js?v=2";
 // Polizia e carabinieri inseguono, la guardia di finanza sta ai posti di blocco (la polizia locale fa solo le multe dei turni).
 // Guida libera: livello da 1 a 5 stelle secondo il danno, più pattuglie, posti di blocco che si possono
@@ -12,6 +12,20 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     const d=distance(a,p),reach=G.onFoot?150:260;if(d>reach||G.onFoot&&G.walker?.hiding&&d>16)return false;
     for(let t=14;t<d-8;t+=14)if(M.collideBuildings(a.x+(p.x-a.x)*t/d,a.y+(p.y-a.y)*t/d,.5))return false;
     return true;
+  }
+  function wet(a,b){
+    const d=distance(a,b);if(d>900)return false;
+    for(let t=0;t<=d;t+=4)if(M.waterAt(a.x+(b.x-a.x)*t/(d||1),a.y+(b.y-a.y)*t/(d||1)))return true;
+    return false;
+  }
+  // Percorso per strada fino al punto più vicino a chi scappa, sulla stessa riva quando c'è; altrimenti ci si ferma al ciglio.
+  function around(a,b){
+    const near=o=>{const n=M.nearestNode(o.x,o.y),m={x:M.nodeX[n],y:M.nodeY[n]};if(!wet(o,m))return n;
+      let best=n,far=1e9;for(let i=0;i<M.N;i++){const d=Math.hypot(M.nodeX[i]-o.x,M.nodeY[i]-o.y);if(d<Math.min(far,420)&&!wet(o,{x:M.nodeX[i],y:M.nodeY[i]})){far=d;best=i;}}return best;};
+    const way=M.aStar(near(a),near(b),false)?.poly||[];
+    // Se il primo nodo è alle spalle si parte dal secondo.
+    if(way.length>1&&distance(a,way[1])<distance(way[0],way[1])&&!wet(a,way[1]))way.shift();
+    return way.length?way:[{x:a.x,y:a.y}]; // nessuna strada: resta sul ciglio
   }
   function start(where,blast){
     const angle=where.angle||0,back=blast?.grace>5?620:blast?260:65,from=blast||where;
@@ -55,26 +69,34 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
       if(!hint&&q.unseen>1){hint=true;game.toast("Non ti vedono più: resta nascosto finché le stelle non si spengono.","info",5200);}
       if(q.unseen>need(q))return lose(q,"Li hai seminati!");
     }
+    // Le volanti non scavalcano l'acqua: se fra loro e la meta c'è un canale scoperto fanno il giro per strada.
+    if(q.detour&&(!q.detour.length||(q.detourT-=dt)<=0))q.detour=null;
+    if(!q.detour&&(q.wetT=(q.wetT||0)-dt)<=0){
+      q.wetT=.2;const to=q.trail[0]||p;
+      if(!(q.lift>1)&&distance(q,to)>3&&wet(q,to)){q.detour=around(q,p);q.detourT=6;q.trail.length=0;}
+    }
     // ---- pattuglia di testa: segue la tua scia; se ti perde la segue solo fino all'ultimo punto visto ----
-    if(q.seen||q.unseen<1.2)q.trail.push({x:p.x,y:p.y,angle:p.angle,time:q.age});
+    if(q.seen||q.unseen<1.2)q.trail.push({x:p.x,y:p.y,angle:p.angle,lift:p.lift||0,time:q.age});
     while(q.trail.length>1&&q.trail[1].time<q.age-.85&&q.seen)q.trail.shift();
     if(!q.trail.length)q.trail.push({x:q.x,y:q.y,angle:q.angle,time:q.age});
-    const back=q.trail[0],dx=back.x-q.x,dy=back.y-q.y,d=Math.hypot(dx,dy),gap=G.onFoot?24:6.6+window.GttMobility.own(G)[0]+(window.GttMobility.heavy(G)?4:0);
+    const back=q.detour?.[0]||q.trail[0],dx=back.x-q.x,dy=back.y-q.y,d=Math.hypot(dx,dy),gap=G.onFoot?24:6.6+window.GttMobility.own(G)[0]+(window.GttMobility.heavy(G)?4:0);
     // Un filo più lente del taxi a tavoletta: le curve e i vicoli fanno la differenza.
-    const pace=window.GttScelte.d.pattuglie*(q.seen?62+q.stars*11:46)*(d>220?1.25:1),k=Math.min(q.seen?Math.max(0,d-gap):d,dt*pace)/(d||1);
+    const pace=window.GttScelte.d.pattuglie*(q.seen?62+q.stars*11:46)*(d>220?1.25:1),k=Math.min(q.detour?d:q.seen?Math.max(0,d-gap):d,dt*pace)/(d||1);
     q.x+=dx*k;q.y+=dy*k;
+    q.lift=(q.lift||0)+((back.lift||0)-(q.lift||0))*Math.min(1,k*1.6+.02); // sui cavalcavia segue la strada, non il terreno sotto
     if(d>1.5)q.angle+=Math.atan2(Math.sin(Math.atan2(dy,dx)-q.angle),Math.cos(Math.atan2(dy,dx)-q.angle))*Math.min(1,dt*7);
-    if(!q.seen&&d<6&&q.trail.length>1)q.trail.shift();
+    if(q.detour){if(d<4)q.detour.shift();if(!q.detour.length){q.detour=null;q.trail.length=0;}}
+    else if(!q.seen&&d<6&&q.trail.length>1)q.trail.shift();
     else if(!q.seen&&d<6){ // arrivata all'ultimo punto: gira nei dintorni
       const r=M.nearestRoad(q.x+(Math.random()-.5)*160,q.y+(Math.random()-.5)*160);if(r)q.trail=[{x:r.x,y:r.y,angle:r.angle,time:q.age}];
     }
-    (q.path??=[]).push({x:q.x,y:q.y,angle:q.angle});if(q.path.length>260)q.path.shift();
+    (q.path??=[]).push({x:q.x,y:q.y,angle:q.angle,lift:q.lift});if(q.path.length>260)q.path.shift();
     // ---- le altre in colonna, sfalsate ----
     const count=UNITS[q.stars];q.units.length=0;
     for(let i=0;i<Math.max(count,patrols.length);i++){
       if(i>=count){patrols[i]?.(null);continue;}
       const h=q.path[Math.max(0,q.path.length-1-i*24)],side=i?(i%2?1:-1)*5:0;
-      const u={x:h.x-27*i*Math.cos(h.angle)*.4-side*Math.sin(h.angle),y:h.y-27*i*Math.sin(h.angle)*.4+side*Math.cos(h.angle),angle:h.angle};
+      const u={x:h.x-27*i*Math.cos(h.angle)*.4-side*Math.sin(h.angle),y:h.y-27*i*Math.sin(h.angle)*.4+side*Math.cos(h.angle),angle:h.angle,lift:h.lift};
       q.units.push(u);
       // Una vettura nuova per fotogramma, per non fermare il gioco.
       if(i&&q.age>i*.4){patrols[i]??=unit(CHASERS[i%4]);patrols[i](u,q.age);}

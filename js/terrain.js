@@ -66,7 +66,30 @@ ${HILLS.map((k) => `  { vec2 dd = p - vec2(${f(k.x)}, ${f(k.y)}); float ri = len
   // Ponticello sulla roggia davanti alla Pizzeria da Mario: lo disegna js/luoghi3d.js.
   BRIDGES.push({ name: "Ponticello di Mario", small: true, w: 17, pts: [{ x: 13553.6, y: 13478.4 }, { x: 13584.6, y: 13464.4 }], cum: [0, 34], len: 34, top: 1.35, minX: 13536.6, minY: 13447.4, maxX: 13601.6, maxY: 13495.4 });
   const ramp = (t) => { const u = Math.min(1, Math.min(t, 1 - t) / 0.4); return u * u * (3 - 2 * u); };
-  const deckHeight = (b, s) => b.top * ramp(Math.max(0, Math.min(1, s / b.len)));
+  // La rampa occupa il ponte da `da` ad `a`: prima e dopo la strada resta a terra.
+  const deckHeight = (b, s) => b.top * ramp(Math.max(0, Math.min(1, (s - b.da) / (b.a - b.da))));
+  // Dove un'altra strada taglia l'inizio della rampa (gli anelli delle rotatorie) l'impalcato sarebbe a mezzo metro da terra e chi
+  // passa di traverso ci finirebbe dentro: lì la rampa comincia dopo l'incrocio.
+  for (const b of BRIDGES) {
+    b.da = 0; b.a = b.len; if (b.small) continue;
+    let da = 0, a = b.len;
+    for (const [, cls, w, , p, lvl] of (window.MAPDATA && window.MAPDATA.roads) || []) {
+      if (lvl > 0 || /foot|path|cycle|steps|pedestrian/.test(cls)) continue;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const x0 = p[i], y0 = p[i + 1], dx = p[i + 2] - x0, dy = p[i + 3] - y0, l = Math.hypot(dx, dy);
+        if (l < 1 || Math.max(x0, x0 + dx) < b.minX || Math.min(x0, x0 + dx) > b.maxX || Math.max(y0, y0 + dy) < b.minY || Math.min(y0, y0 + dy) > b.maxY) continue;
+        for (let k = 0; k <= l; k += 4) for (let j = 0, x = x0 + dx * k / l, y = y0 + dy * k / l; j < b.pts.length - 1; j++) {
+          const m = b.pts[j], n = b.pts[j + 1], ex = n.x - m.x, ey = n.y - m.y, e2 = ex * ex + ey * ey || 1, t = clamp01(((x - m.x) * ex + (y - m.y) * ey) / e2), e = Math.sqrt(e2);
+          if (Math.hypot(x - m.x - ex * t, y - m.y - ey * t) > b.w / 2 || Math.abs(dx * ex + dy * ey) / (l * e) > 0.8) continue;
+          const s = b.cum[j] + t * e, h = deckHeight(b, s);
+          if (h <= 0.05 || h > 9) continue;
+          if (s < b.len / 2) da = Math.max(da, s + w / 2 + 4); else a = Math.min(a, s - w / 2 - 4);
+        }
+      }
+    }
+    if (da < b.len * 0.3) b.da = da;
+    if (b.len - a < b.len * 0.3) b.a = a;
+  }
   // Punto del ponte più vicino a (x, y), se è dentro la carreggiata. `only`: indice del solo ponte da guardare.
   function deckAt(x, y, only) {
     let best = null;

@@ -88,24 +88,16 @@ const finish = `
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.94,0.54,0.035),vec3(0.018),check),strip);
   }
   if (along < -8.40) {
-    float x = lateral-2.92;
-    float y = height-4.09-0.16*x;
-    float lens = 1.0-smoothstep(0.94,1.04,pow(abs(x/1.01),4.)+pow(abs(y/0.395),4.));
-    float led = 1.0-smoothstep(0.055,0.093,abs(abs(y)-0.165));
-    float white = (1.-smoothstep(-0.49,-0.45,x)) * (1.-smoothstep(.07,.1,abs(y)));
-    diffuseColor.rgb = mix(diffuseColor.rgb,mix(vec3(.29,.004,.007),vec3(.62),white),lens);
-    if(uLights.x>=0.)totalEmissiveRadiance += lens*(vec3(1.,.012,.003)*(.045+led*(.34+uLights.x*.64+uLights.y*3.4))
-      + vec3(1.,.98,.85)*white*uLights.z*2.2);
+    // I fanali sono quelli della carrozzeria (maschera: R davanti, G dietro), non lenti aggiunte.
+    float lens=texture2D(uLampMask,vMapUv).g,white=(1.-smoothstep(1.98,2.28,lateral))*lens;
+    float led=.45+.55*smoothstep(.3,.42,fract(height*2.6));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.004,.007)*(.5+dot(diffuseColor.rgb,vec3(.4))),lens*.86);
+    if(uLights.x>=0.)totalEmissiveRadiance+=vec3(1.,.012,.003)*lens*led*(.05+uLights.x*.8+uLights.y*3.2)+vec3(1.,.98,.85)*white*uLights.z*2.;
     if (height < 1.68) diffuseColor.rgb *= 1.0 - .88*smoothstep(8.42,9.42,-along);
   }
   if (along > 8.18) {
-    float x = lateral-2.94;
-    float y = height-3.49-0.115*x;
-    float lens = 1.-smoothstep(.94,1.05,pow(abs(x/1.02),4.)+pow(abs(y/.35),4.));
-    float led = 1.-smoothstep(.035,.075,abs(y+.17));
-    float projector = 1.-smoothstep(.12,.22,length(vec2(x-.12,y)));
-    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.07,.10,.13),lens*.78);
-    if(uLights.x>=0.)totalEmissiveRadiance += vec3(.91,.97,1.)*lens*(led*(.85+uLights.x*1.6)+projector*(.25+uLights.x*5.));
+    float lens=texture2D(uLampMask,vMapUv).r;
+    if(uLights.x>=0.)totalEmissiveRadiance+=vec3(.93,.97,1.)*lens*(.35+dot(diffuseColor.rgb,vec3(.3)))*(.22+uLights.x*3.2);
   }
 `;
 
@@ -119,7 +111,7 @@ function coat(base, lights,motion,rear,panels,hit) {
   const doors=paint.userData.doors={value:0};
   paint.onBeforeCompile = function (shader, renderer) {
     base.onBeforeCompile(shader, renderer);
-    shader.uniforms.uLights = lights;
+    shader.uniforms.uLights = lights;shader.uniforms.uLampMask={value:base.lampMask};
     shader.uniforms.uClimate=climate;
     shader.uniforms.uDoors=doors;
     shader.uniforms.uWindow=paint.userData.window;
@@ -134,7 +126,7 @@ function coat(base, lights,motion,rear,panels,hit) {
         transformed.z-=sign(uHit.x)*crush*.64;
       }
       if(position.y<.46)transformed.y+=.095*(1.-smoothstep(.0,.46,position.y));`);
-    shader.fragmentShader = "uniform float uDoors,uWindow; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear;\n" + shader.fragmentShader
+    shader.fragmentShader = "uniform float uDoors,uWindow; uniform vec4 uLights,uMotion,uPanels;uniform vec2 uHit,uClimate; uniform sampler2D uRear,uLampMask;\n" + shader.fragmentShader
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + finish)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
         material.clearcoat *= (1.0-tire);
@@ -236,7 +228,7 @@ export function detailTaxi(holder, body, oldParts) {
     m.position.set(x,y,y>3?-.25:mat===trim ? .17 : 0);
     if(y>3)m.rotation.x=-.26;
   }
-  part(new THREE.BoxGeometry(.09,.105,1.95),stop,-10.73,4.52,0);
+  part(new THREE.BoxGeometry(.09,.105,1.95),stop,-10.73,4.52,0); // terza luce di stop
   const glass=new THREE.MeshPhysicalMaterial({color:0x57758c,transparent:true,opacity:.37,depthWrite:false,roughness:.09,clearcoat:1,clearcoatRoughness:.06,side:THREE.DoubleSide});
   for(const m of door.children)if(m.position.y>3)m.material=glass;
   paint.userData.window={value:0};

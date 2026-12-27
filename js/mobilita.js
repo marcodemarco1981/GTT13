@@ -26,7 +26,18 @@
   };
   // Tachimetro: unico punto in cui la velocità di gioco diventa km/h.
   const kmh=v=>Math.round(Math.abs(v||0)*1.08);
-  const perf=G=>G.run?.free?.ride==="car"&&PERF[G.run.free.type]||window.GttScelte.perf; // il taxi: secondo il modello scelto
+  // Le auto vere hanno il loro assetto (js/assetti.js): da lì vengono anche i numeri della guida facile.
+  const assetti=new Map();
+  function assetto(nome){
+    const a=nome&&window.GttAssetti.auto[nome];if(!a)return null;
+    if(!assetti.has(nome)){
+      const pot=a.cv/a.massa*1000,q=190*(pot/110)**.8/262; // il taxi vale circa 262 cavalli di gioco per tonnellata
+      assetti.set(nome,{max:Math.min(1.5,Math.max(.6,(a.punta/205)**.75)),acc:Math.min(2.3,Math.max(.42,q**.85)),turn:a.sterzo,brake:.55+.45*a.tenuta,grip:a.tenuta,hurt:Math.min(1.35,Math.max(.4,(1400/a.massa)**.6)),assetto:a,
+        note:(a.davanti===1?"trazione anteriore":a.davanti===0?"trazione posteriore":"trazione integrale")+" · "+a.cv+" CV"+(a.motore==="e"?" elettrici":"")+" · "+a.massa+" kg"});
+    }
+    return assetti.get(nome);
+  }
+  const perf=G=>G.run?.free?.ride==="car"&&(assetto(G.run.free.auto)||PERF[G.run.free.type])||window.GttScelte.perf; // il taxi: secondo il modello scelto
   // Punti lungo il mezzo del giocatore, per gli urti di quelli lunghi.
   const spine=G=>{const l=own(G)[0]-4.2;return [l,l/2,0,-l/2,-l];};
   // Spinta per far uscire un cerchio (x,y,r) dal rettangolo di un mezzo; null se non si toccano.
@@ -105,6 +116,57 @@
     if(gap>90)return speed;
     c.waitsFoot=gap<4;
     return gap<=0?0:Math.min(speed,Math.sqrt(150*gap),gap/dt);
+  }
+  // Quanto due carrozzerie sono una dentro l'altra (0 = staccate): rettangoli orientati, appena più stretti del vero.
+  function inside(a,[al,aw],b,[bl,bw]){
+    const dx=b.x-a.x,dy=b.y-a.y;if(Math.hypot(dx,dy)>al+bl+aw+bw)return 0;
+    const ac=Math.cos(a.angle),as=Math.sin(a.angle),bc=Math.cos(b.angle),bs=Math.sin(b.angle);let least=Infinity;
+    for(const [x,y] of [[ac,as],[-as,ac],[bc,bs],[-bs,bc]]){
+      const d=Math.abs(ac*x+as*y)*(al-.5)+Math.abs(ac*y-as*x)*(aw-.5)+Math.abs(bc*x+bs*y)*(bl-.5)+Math.abs(bc*y-bs*x)*(bw-.5)-Math.abs(dx*x+dy*y);
+      if(d<=0)return 0;least=Math.min(least,d);
+    }
+    return least;
+  }
+  function overlap(G,c,at=c){
+    const mine=size(c),level=o=>Math.abs((o.lift||0)-(c.lift||0))<4;let worst=0;
+    for(const o of G.traffic)if(o!==c&&level(o))worst=Math.max(worst,inside(at,mine,o,size(o)));
+    if(G.onFoot&&level(G.player))worst=Math.max(worst,inside(at,mine,G.player,own(G)));
+    if(G.crew)worst=Math.max(worst,inside(at,mine,G.crew,sizeOf("van")));
+    if(G.rescue)worst=Math.max(worst,inside(at,mine,G.rescue,sizeOf("ambulance")));
+    for(const o of G.services?.values()||[])worst=Math.max(worst,inside(at,mine,o,sizeOf(o.type)));
+    return worst;
+  }
+  // Ultimo controllo prima di muoversi: se il passo porta dentro un altro mezzo resta dov'era. Dopo un po' di attesa fa
+  // retromarcia, se dietro è libero, e aspetta: così l'altro passa, oppure c'è lo spazio per girargli attorno.
+  function settle(G,c,before,dt,point){
+    if(c.parked||c.abandoned||c.line)return false;
+    const now=overlap(G,c);
+    if(now>0&&now>overlap(G,c,before)-.01){
+      Object.assign(c,before);c.speed=0;c.jam=(c.jam||0)+dt;c.jammed=true;return true;
+    }
+    c.jammed=false;c.jam=Math.max(0,(c.jam||0)-dt*.4);return false;
+  }
+  function backing(G,c,dt,point){
+    if(c.rest>0){c.rest-=dt;return true;}
+    if(!(c.back>0)){
+      if(!c.jammed||!(c.jam>2.4+(c.order||0)%5*.8))return false;
+      c.back=16;c.jam=0;
+    }
+    const step=Math.min(c.back,9*dt),s=c.s-c.dir*step;
+    const at=s>1&&s<c.road._total-1?point(c.road,s,c.dir,c.lat):null;
+    if(!at||overlap(G,c,{...at})>overlap(G,c)||G.peds.some(o=>!(o.down>0)&&Math.hypot(o.x-at.x,o.y-at.y)<size(c)[0]+2&&(o.x-at.x)*Math.cos(at.angle)+(o.y-at.y)*Math.sin(at.angle)<0)){c.back=0;c.rest=1+Math.random()*2;c.jammed=false;return true;}
+    c.s=s;c.back-=step;c.x=at.x;c.y=at.y;c.angle=at.angle;c.gx=c.gy=c.ga=0;c.speed=0;
+    if(c.back<=.01){c.back=0;c.rest=1.5+Math.random()*2;c.jammed=false;c.waitBlock=3;}
+    return true;
+  }
+  // Strade strette: quando arriva qualcuno di fronte ci si accosta al bordo destro, quanto basta per passare in due.
+  function meeting(G,c){
+    if(c.road.oneway||c.lane>=4.7)return false;
+    const cs=Math.cos(c.angle),sn=Math.sin(c.angle);
+    return G.traffic.some(o=>{
+      const dx=o.x-c.x,dy=o.y-c.y,a=dx*cs+dy*sn;
+      return o!==c&&a>-24&&a<120&&Math.abs(dy*cs-dx*sn)<14&&Math.cos(o.angle-c.angle)<-.6;
+    });
   }
   function reset(){stops.clear();walks.clear();bays.clear();}
   // Sosta breve del traffico: un posto libero sul lato destro di una strada a senso unico, fuori dalla carreggiata.
@@ -443,5 +505,5 @@
     Object.assign(a,point(a.road,a.s,a.dir,a.road.w*.2));
     if(a.age<6.8)a.patient.down=Math.max(a.patient.down,.45);
   }
-  window.GttMobility={PERF,perf,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,barrier,avoid,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,bend,turnInto,smooth,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
+  window.GttMobility={settle,backing,meeting,PERF,perf,assetto,kmh,size,sizeOf,own,heavy,spine,push,gapTo,clash,walker,barrier,avoid,reset,shelter,walks,stops,bays,registerBay,localTraffic,plan,maneuver,continueRoad,bend,turnInto,smooth,nextStop,serviceOrigin,busSpeed,pedestrian,limit,rescue};
 })();

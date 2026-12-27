@@ -1,5 +1,5 @@
-import {PATROLS} from "./cars3d.js?v=33";
-import {pursuit} from "./inseguimento3d.js?v=14";
+import {PATROLS,SERVICE} from "./cars3d.js?v=36";
+import {pursuit} from "./inseguimento3d.js?v=17";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -15,12 +15,11 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
   function unit(kind){
     const beam=PATROLS[kind],car=vehicle(kind==="fire"?"#c93219":beam?"#eef3f5":"#f5f8ee",false,kind);
     root.add(car);car.name="Intervento · "+kind;
-    const lamps=[-1,1].map(i=>part(car,0x369cff,...(beam?[beam[0],beam[1],i*beam[2],...beam.slice(3)]:kind==="fire"?[12.1,12.65,i*2.85,2,.85,2.8]:[3.3,11.1,i*1.97,1.3,.6,2.5]),true));
+    car.userData.flash=.48; // si accende la barra del modello (js/cars3d.js)
     return (p,time)=>{
       car.visible=!!p;if(!p){solids.delete(car);return;}
-      p=window.GttMobility.avoid(G,p);solids.set(car,{x:p.x,y:p.y,angle:p.angle,type:beam?"police":kind});
-      car.position.set(p.x,.5,p.y);car.rotation.y=-p.angle;
-      lamps[0].visible=time%.48<.24;lamps[1].visible=!lamps[0].visible;
+      p=window.GttMobility.avoid(G,p);solids.set(car,{x:p.x,y:p.y,angle:p.angle,lift:p.lift||0,type:beam?"police":kind});
+      car.position.set(p.x,.5+(p.lift||0),p.y);car.rotation.y=-p.angle;
     };
   }
   const hunt=pursuit({T,root,G,game,unit,part,confiscate,save});

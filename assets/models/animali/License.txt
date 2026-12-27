@@ -1,0 +1,3 @@
+cane.glb: "Low poly German Shepherd dog 3d model free" di iRahulRajput (Sketchfab), CC-BY-4.0. Alleggerito, con ossa e passo aggiunti per il gioco.
+gatto.glb: "An Animated Cat" di Evil_Katz (Sketchfab), CC-BY-4.0. Alleggerito e orientato per il gioco.
+https://creativecommons.org/licenses/by/4.0/

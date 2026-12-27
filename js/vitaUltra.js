@@ -1,5 +1,6 @@
 import * as T from "./vendor/three/three.module.js";
-import {dressPerson,PERSON_K} from "./models3d.js?v=58";
+import {dressPerson,PERSON_K} from "./models3d.js?v=62";
+import {GLTFLoader} from "./vendor/three/addons/loaders/GLTFLoader.js";
 
 // Gli elementi di scena non entrano nella simulazione né nei salvataggi.
 export function createStreetLife(scene,benches,terraces,shops,fx,map){
@@ -31,20 +32,20 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
   const paper=batch(cube,surface(0xf0e3c9),12),tracks=batch(cube,surface(0x647288,.49),100);
   const runoff=batch(cube,surface(0x9ec8da,.47),48);
   const marks=[];
-  function pet(x,z,yaw,cat){
-    const k=cat ? .64 : 1,cs=Math.cos(yaw)*k,sn=Math.sin(yaw)*k;
-    function piece(mesh,a,h,b,w,v,d,r=0){
-      put(mesh,x+a*cs+b*sn,.41+h*k,z-a*sn+b*cs,yaw,w*k,v*k,d*k,r);
+  // Cane al passo accanto a chi lo porta a spasso, gatto che si lava seduto: modelli con le ossa (crediti in assets/models/animali).
+  const pets={};
+  function pet(name,x,z,yaw,dt,speed){
+    let a=pets[name];
+    if(!a){
+      a=pets[name]={group:new T.Group()};a.group.visible=false;root.add(a.group);
+      new GLTFLoader().loadAsync(new URL("../assets/models/animali/"+name+".glb",import.meta.url).href).then(g=>{
+        g.scene.scale.setScalar(name==="cane"?4.7:.082);
+        g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;}});
+        a.group.add(g.scene);a.mixer=new T.AnimationMixer(g.scene);a.play=a.mixer.clipAction(g.animations[0]);a.play.play();
+      }).catch(e=>console.warn("Animale non caricato:",name,e));
     }
-    const fur=cat?black:animals;
-    piece(fur,0,1.3,0,2.4,.93,.87);
-    piece(fur,1.16,1.88,0,.98,1,1);
-    piece(black,1.72,1.76,0,.32,.28,.52);
-    piece(fur,-1.47,1.92,0,.21,1.36,.21,.56+Math.sin(9*t)*.34);
-    for(const s of [-1,1]){
-      piece(black,1.03,cat?2.45:1.88,s*.48,.32,.58,.23);
-      for(const a of [-1,1])piece(fur,a*.87,.53,s*.29,.28,1.1,.28,a*s*Math.sin(t*12)*.39);
-    }
+    a.group.visible=true;a.group.position.set(x,.38,z);a.group.rotation.y=yaw;
+    if(a.mixer){a.play.timeScale=name==="cane"?(speed<1?0:Math.min(2.4,Math.max(.6,speed/3.4))):1;a.mixer.update(dt);}
   }
   function street(G,viewer,rain,night,peds,dt){
     const all=[doors,metal,animals,black,paper,tracks,runoff];
@@ -100,14 +101,15 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
         g.rotation.y=-b.angle+(f<1.7?1:-1)*Math.PI/2;
       }
     }
+    for(const k in pets)pets[k].group.visible=false;
     let dog=false;
     for(const g of peds){
       const pd=g.userData.ped;
       if(!g.visible||!pd||pd.down||Math.hypot(pd.x-viewer.x,pd.y-viewer.y)>160)continue;
-      if(!dog&&!g.userData.umbrella){
+      if(!dog&&!g.userData.umbrella&&!map.pointInZTL(pd.x,pd.y)&&Math.hypot(pd.x-8250,pd.y-6750)>2700){ // cani solo in periferia
         dog=true;const a=pd.angle+.48,d=4.4;
-        pet(pd.x+d*Math.cos(a),pd.y+d*Math.sin(a),-pd.angle,false);
-        put(black,pd.x+d*.5*Math.cos(a),2.68,pd.y+d*.5*Math.sin(a),-a,d+.45,.054,.054,-.41);
+        pet("cane",pd.x+d*Math.cos(a),pd.y+d*Math.sin(a),-pd.angle,dt,pd.pause>0?0:pd.sp*(pd.go??1));
+        put(black,pd.x+d*.5*Math.cos(a),2.55,pd.y+d*.5*Math.sin(a),-a,d*.95,.05,.05,-.36);
       }
       if(snow.visible&&(!pd.print||Math.hypot(pd.x-pd.print.x,pd.y-pd.print.y)>2.35)){
         const side=pd.print?.side===1?-1:1;
@@ -118,7 +120,7 @@ export function createStreetLife(scene,benches,terraces,shops,fx,map){
     for(const m of marks)put(tracks,m.x-.47*m.side*Math.sin(m.angle),.69,m.y+.47*m.side*Math.cos(m.angle),-m.angle,1.15,.016,.42);
     if(fronts.length){
       const a=fronts[0],x=a.x+Math.sin(a.yaw)*a.side*4,z=a.z+Math.cos(a.yaw)*a.side*4;
-      pet(x+Math.cos(a.yaw)*5*Math.sin(t),z-Math.sin(a.yaw)*5*Math.sin(t),a.yaw+(Math.cos(t)<0?Math.PI:0),true);
+      pet("gatto",x,z,a.yaw+.6,dt,0);
     }
     const r=map.nearestRoad(viewer.x,viewer.y);
     if(r){

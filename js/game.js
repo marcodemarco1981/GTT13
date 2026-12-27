@@ -870,7 +870,7 @@
     const straight = Math.hypot(pick.x - p.x, pick.y - p.y);
     const playerPathDist = a ? a.dist : straight;
     // Le corse di una storia non hanno rivali né richieste speciali.
-    if (story) { call.story = true; call.kind = "standard"; call.stops = [dest]; call.tipTime += 40; G.rivals.length = 0; }
+    if (story) { call.story = true; call.kind = "standard"; call.stops = story.stops || [dest]; call.model = story.model; call.tipTime += story.stops ? 140 : 40; G.rivals.length = 0; }
     else {
       spawnRivals(pick, playerPathDist, s);
       const list = PASSENGERS.standard, who = list[(Math.random() * list.length) | 0];
@@ -1176,7 +1176,7 @@
     splash(p.x, p.y, where, Math.min(1, .55 + spd / 220), false, p.vx, p.vy);
     G.camera.shake = Math.max(G.camera.shake, 5);
     damageCar(18); if (!G.run?.practice) p.dmg = Math.min(1, (p.dmg || 0) + .1);
-    toast(where.lake ? "💦 Splash! Il taxi è finito nel laghetto." : "💦 Splash! Il taxi è finito nel Ledra.", "bad", 3400);
+    toast(where.lake ? "💦 Splash! Il taxi è finito nel laghetto." : "💦 Splash! Il taxi è finito nel canale.", "bad", 3400);
     if (G.call?.phase === "carrying") addPop(p.x, p.y - 26, "I MIEI PIEDI!", "#bfe9ff", 10, 1.6);
   }
   function updatePlunge(dt) {
@@ -1216,7 +1216,9 @@
       volante: (input.left ? -1 : 0) + (input.right ? 1 : 0), volanteMeteo: feel.turn, frenata: feel.brake,
       aderenza: feel.lateral * (offroad ? .68 : 1) * (1 - .3 * tipsy), fango: offroad, aiuto: assist, suolo,
       gx: gr ? -(gr.x * c + gr.y * s) * 14 : 0, gy: gr ? (gr.x * s - gr.y * c) * 5 : 0,
-      mezzo: { massa: big ? 5 : perf.hurt < .8 ? 1.35 : 1, passo: big ? k * .95 : 1, alto: big ? 1.7 : perf.hurt < .8 ? 1.3 : 1,
+      mezzo: perf.assetto && !big ? { assetto: perf.assetto, massa: perf.assetto.massa / 1500, passo: 1, alto: perf.assetto.alto / .55, motore: feel.accel * (1 - .25 * dm),
+        freno: perf.brake, sterzo: .7 + .3 * perf.turn, tenuta: perf.grip, massima: maxSpeed / F.U * 1.08 }
+      : { massa: big ? 5 : perf.hurt < .8 ? 1.35 : 1, passo: big ? k * .95 : 1, alto: big ? 1.7 : perf.hurt < .8 ? 1.3 : 1,
         motore: perf.acc * feel.accel * (1 + .10 * (up.turbo || 0)) * (1 - .25 * dm) * (big ? 3.4 : perf.hurt < .8 ? 1.3 : 1),
         freno: perf.brake * (1 + .15 * (up.freni || 0)), sterzo: big ? 1.15 : .7 + .3 * perf.turn,
         tenuta: perf.grip * (1 + .10 * (up.gomme || 0)), massima: maxSpeed / F.U * 1.08 },
@@ -1513,8 +1515,8 @@
   // Stesse regole in Unreal: ATrafficoUdine::OreQuiete, Traffico.cpp. Si cambiano insieme.
   const NOTTE = { auto: .7, bici: 3, centro: 18, tardi: 6, sparsi: 3 };
   const nightHour = () => window.taxi3d?.hour ?? (G.nightTint ? 22.5 : 11);
-  // 0 di giorno, 1 a notte fatta; sfuma tra le 20 e le 22 e tra le 5:30 e le 7.
-  function quiet() { const h = nightHour(); return h >= 7 && h < 20 ? 0 : h >= 20 && h < 22 ? (h - 20) / 2 : h >= 5.5 && h < 7 ? (7 - h) / 1.5 : 1; }
+  // 0 di giorno, 1 a notte fatta; sfuma tra le 19 e le 20:15 e tra le 5:30 e le 7.
+  function quiet() { const h = nightHour(); return h >= 7 && h < 19 ? 0 : h >= 19 && h < 20.25 ? (h - 19) / 1.25 : h >= 5.5 && h < 7 ? (7 - h) / 1.5 : 1; }
   const lively = (x, y) => M.pointInZTL(x, y) || cityBusy(x, y);
   function trafficNow() {
     const me = eye(), busy = cityBusy(me.x, me.y);
@@ -1560,6 +1562,8 @@
     while (G.traffic.length < target && guard++ < 30) { if (!spawnOneTraffic(false)) break; }
   }
 
+  // Sul cavalcavia non ci si scontra con chi passa sotto, anche dove l'impalcato è basso.
+  const sameLevel = (o, p) => Math.abs((o.lift || 0) - (p.lift || 0)) < 7 && !((p.lift || 0) > 1.2 && !((o.lift || 0) > 0)) && !((o.lift || 0) > 1.2 && !((p.lift || 0) > 0));
   function updateTraffic(dt) {
     const p = G.player, run = G.run, me = eye();
     window.Semafori.tick(dt);
@@ -1582,9 +1586,11 @@
       const c = G.traffic[i];
       if (c.line) { c.line.step(c, dt); if (c.dead) G.traffic.splice(i, 1); continue; } // autobus con il giocatore a bordo
       if (c.yield > 0) c.yield -= dt;
+      if (!c.parked && !c.abandoned && window.GttMobility.backing(G, c, dt, pointAtRoad)) continue;
+      const before = { ...c };
       const yf = c.yield > 0;
       const markedLane=city&&window.GttMobility.bays.has(c.road)&&!c.routeBus&&!c.cityService;
-      const targetLat = c.dodge?c.dodge.lat:markedLane?4:yf&&!(city&&(c.routeBus||c.cityService)) ? c.lane * 2.15 : c.lane;
+      const targetLat = c.dodge?c.dodge.lat:markedLane?4:yf&&!(city&&(c.routeBus||c.cityService)) ? c.lane * 2.15 : window.GttMobility.meeting(G,c)?4.7:c.lane;
       if(!city&&c.localCar){
         c.localCar=c.parked=c.returning=c.leaving=false;c.bay=c.passing=null;c.signal=0;
         c.lane=c.road.w*.24;
@@ -1648,6 +1654,7 @@
         c.roadAngle=pos.angle;
         if(sp>0)c.angle+=clamp(Math.atan2(c.lat-oldLat,sp*dt),-.32,.32);
       }
+      if(window.GttMobility.settle(G,c,before,dt))continue;
       c.lift = Terrain.roadLift(c.road, c.x, c.y);
       const dx = c.x - p.x, dy = c.y - p.y;
       const distP = Math.hypot(dx, dy);
@@ -1656,7 +1663,7 @@
       const clearSide=city&&c.localCar&&distP<12&&Math.abs(Math.sin(c.angle-p.angle))<.2&&
         Math.abs(dy*Math.cos(c.angle)-dx*Math.sin(c.angle))>7.5;
       const clash=G.state==="playing"&&!G.onFoot?window.GttMobility.clash(G,c):null; // undefined: due auto normali
-      if (G.state === "playing" && !G.onFoot && (clash===undefined ? distP < 12 : clash) && !clearSide && Math.abs(c.lift - (p.lift || 0)) < 7) {
+      if (G.state === "playing" && !G.onFoot && (clash===undefined ? distP < 12 : clash) && !clearSide && sameLevel(c, p)) {
         // spinta: il taxi del giocatore viene respinto dal veicolo
         const d = distP || 1, nx = clash ? clash.nx : -dx / d, ny = clash ? clash.ny : -dy / d;
         const overlap = clash ? clash.push : 12 - distP, give = clash ? 1 : .65;
@@ -1736,7 +1743,7 @@
       const arrived = driveAlongRoute(r, dt, r.speed);
       // collisione con il taxi del giocatore
       const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
-      if (d < 12.5 && d > 0.001) {
+      if (d < 12.5 && d > 0.001 && sameLevel(r, p)) {
         const nx = dx / d, ny = dy / d, overlap = 12.5 - d;
         r.x += nx * overlap * 0.75; r.y += ny * overlap * 0.75; r.px += nx * overlap * 0.75; r.py += ny * overlap * 0.75;
         p.x -= nx * overlap * 0.25; p.y -= ny * overlap * 0.25;

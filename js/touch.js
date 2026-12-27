@@ -127,8 +127,10 @@
     if(entry.children[0].textContent!==entryTitle)entry.children[0].textContent=entryTitle;
     entry.children[1].hidden=!actions?.guard;
     entry.classList.toggle("hidden",!actions?.entry&&!actions?.guard&&next!=="explore");
-    mission.classList.toggle("hidden",!free||!!items.length||expanded);
-    const ride=free?window.taxi3d?.mezzo?.()||"":"",rideButton=mission.children[2];
+    const alarm=next==="drive"&&G.run?.free?window.taxi3d?.mezzo?.()||"":""; // lampeggianti e sirena di un mezzo di servizio rubato
+    mission.classList.toggle("hidden",!(free&&!items.length||alarm)||expanded);
+    mission.children[0].hidden=mission.children[1].hidden=!!alarm;
+    const ride=free?window.taxi3d?.mezzo?.()||"":alarm,rideButton=mission.children[2];
     rideButton.hidden=!ride;
     if(ride&&rideButton.textContent!==ride){rideButton.textContent=ride;rideButton.setAttribute("aria-label",ride);}
     more.hidden=!free&&(next!=="drive"||!!G.run?.free?.ride);

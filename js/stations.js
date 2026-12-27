@@ -3,7 +3,7 @@
 window.TaxiStations = [
   { name: "IP", street: "Via Monte San Michele", x: 9006, y: 1695, ang: -70 },
   { name: "Esso", street: "Viale Trieste", x: 11219, y: 5377, ang: 69, scale:.82 },
-  { name: "Eni", street: "Viale del Ledra", x: 7253, y: 6932, ang: 74 },
+  { name: "Eni", street: "Viale del Ledra", x: 7348, y: 6920, ang: 74, scale:0.8 },
   { name: "Q8", street: "Via Martignacco", x: 7377, y: 4262, ang: 47 },
   { name: "IP", street: "Via Antonio Caccia", x: 9536, y: 4275, ang: 176 },
   { name: "Eni", street: "Viale 23 marzo 1848", x: 12190, y: 8136, ang: -99 },

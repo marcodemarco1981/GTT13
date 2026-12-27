@@ -21,7 +21,6 @@ const SITES={
   ossario:{x:7432.5,z:7711.5,nx:.5973,nz:.802,b:3122,h:62},
   palamostre:{x:7680.1,z:4368.2,nx:.3489,nz:.9371,b:5579,h:28},
   ina:{x:8908,z:7469.5,nx:.4888,nz:.8724,b:3016,h:64},
-  corriere:{x:10907.5,z:8932,nx:-.9422,nz:.3352,b:2126,h:16},
   veneziana:{x:9032.5,z:7486,nx:-.8053,nz:.5928,skin:true,also:[3231]},
   // sul colle: y è la quota del piano terra, il rilievo sotto l'edificio non lo piega
   castello:{x:9304.5,z:6529.5,nx:.5233,nz:.8522,b:2987,y:89,old:"castello"},
@@ -55,6 +54,12 @@ const SITES={
   // rotonda di viale Forze Armate con la chiesa; via Riccardo di Giusto; traversa privata di via Adria
   forzearmate:{x:15366,z:2876,nx:.907959,nz:-.419058,b:11399,also:[12614],h:40},
   giusto:{x:15832,z:3436,nx:-.97968,nz:.200565,b:12262,also:[12261],h:30,all:true},
+  // piazzale XXVI Luglio: Monumento alla Resistenza al centro della rotonda dell'ossario, con l'aiuola fiorita
+  resistenza:{x:7551,z:7858,nx:0,nz:1,skin:true,also:[3227]},
+  // piazzale D'Annunzio: aiuole vere, alberi, Hotel Cristallo (1590), edicola (2017), palazzo d'angolo, balaustra del cavalcavia
+  dannunzio:{x:11420,z:8800,nx:0,nz:1,skin:true,also:[1590,2017]},
+  // autostazione: torre verde (1587), blocco col passaggio dei pullman (1588), pensilina (2126), palazzina arancio (1502)
+  autostazione:{x:10900,z:8880,nx:0,nz:-1,skin:true,also:[1587,1588,2126,1502]},
   adria:{x:12493,z:18030,nx:.321903,nz:.946773,b:26048,also:[26043,26045,26046,26047,26049,26050,26248,26053],h:20,all:true},
   aquileia:{x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
   antonini:{x:8700,z:5803,nx:-.9933,nz:.1155,b:3054,h:48},

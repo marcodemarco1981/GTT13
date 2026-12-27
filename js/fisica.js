@@ -1,4 +1,4 @@
-// Fisica dell'auto, ricavata dall'auto della versione Unreal: motore con curva di coppia e cinque marce, trazione posteriore,
+// Fisica dell'auto, ricavata dall'auto della versione Unreal: motore con curva di coppia e cinque marce, trazione posteriore (le altre auto hanno la loro: js/assetti.js),
 // gomme con aderenza limitata, peso che si sposta sulle quattro sospensioni. I valori comuni alle due versioni sono in AUTO:
 // se si cambiano qui vanno cambiati anche in GTT-Prova-Unreal (strumenti/livello.py), e viceversa.
 // Dentro si ragiona in metri, newton e radianti; il gioco usa unità da 1/3 di metro. x avanti, y a destra.
@@ -20,7 +20,7 @@
 
   // o: gas, freno, retro, mano, sinistra/destra già sommate in volante; mezzo {massa,motore,freno,sterzo,tenuta,passo,massima}; aderenza, pendenza (m/s²)
   function passo(s,vx,vy,o,dt){
-    const A=AUTO,m=o.mezzo,M=A.massa*m.massa,L=A.passo*m.passo,a=L*.5,b=L*.5,Iz=M*(L*L+3.2)/10.5;
+    const A=AUTO,m=o.mezzo,M=A.massa*m.massa,L=A.passo*m.passo,P=m.assetto,a=L*(P?1-P.peso:.5),b=L-a,Iz=M*(L*L+3.2)/10.5;
     s.gas=verso(s.gas,o.gas,6,10,dt);s.freno=verso(s.freno,o.freno,6,10,dt);s.mano=verso(s.mano,o.mano,12,12,dt);
     s.volante=verso(s.volante,o.volante,o.volante*s.volante<0?8:3.6,7,dt);
     const av=Math.abs(vx),q=Math.sign(s.volante)*Math.pow(Math.abs(s.volante),1.6);
@@ -31,7 +31,7 @@
     const h=A.baricentro*m.alto,t=A.carreggiata,W=M*G9,k=A.molla*m.massa,c=2*A.smorz*Math.sqrt(k*M/4),N=[0,0,0,0];
     for(let i=0;i<4;i++){
       const px=i<2?a:-b,py=i%2?t/2:-t/2,comp=s.suolo[i]-(s.z+px*s.be-py*s.ro),vel=-(s.vz+px*s.vbe-py*s.vro);
-      N[i]=Math.max(0,W/4+k*comp+c*vel);
+      N[i]=Math.max(0,W/2*(i<2?b:a)/L+k*comp+c*vel); // da ferma: chi ha il motore davanti pesa davanti
     }
     const Nf=N[0]+N[1],Nr=N[2]+N[3],muF=A.gommaAnt*m.tenuta*o.aderenza,muR=A.gommaPost*m.tenuta*o.aderenza*(1-.4*s.mano);
     // motore e cambio
@@ -39,21 +39,21 @@
     const giri=clamp(av/A.raggio*rap*fin*9.549,A.giriMin,A.giriMax+500);
     if(s.cambio>0)s.cambio-=dt;
     else if(!o.retro){
-      if(giri>A.cambioSu&&s.marcia<5&&s.gas>.1){s.marcia++;s.cambio=A.tempoCambio;}
-      else if(giri<A.cambioGiu&&s.marcia>1){s.marcia--;s.cambio=A.tempoCambio*.5;}
+      if(giri>(P?.motore==="d"?4600:A.cambioSu)&&s.marcia<5&&s.gas>.1){s.marcia++;s.cambio=P?.motore==="e"?0:A.tempoCambio;}
+      else if(giri<(P?.motore==="d"?1900:A.cambioGiu)&&s.marcia>1){s.marcia--;s.cambio=A.tempoCambio*.5;}
     }
     s.giri+=(Math.max(giri,s.gas>.1&&av<6?A.giriMin+2600*s.gas:0)-s.giri)*Math.min(1,dt*14);
-    const tiro=s.cambio>0?0:s.gas*A.coppiaMax*m.motore*curva(A.coppia,giri)*rap*A.finale*A.rendimento/A.raggio;
-    let Fx=(o.retro?-1:1)*tiro;
+    const tiro=s.cambio>0?0:s.gas*(P?P.coppia:A.coppiaMax)*m.motore*curva(P?window.GttAssetti.curve[P.motore]:A.coppia,giri)*rap*(P?fin:A.finale)*A.rendimento/A.raggio;
+    const Fx=(o.retro?-1:1)*tiro,avanti=P?P.davanti:0; // quota di coppia alle ruote davanti: 0 posteriore, 1 anteriore, in mezzo integrale
     const fermo=Math.sign(vx)*Math.min(1,av/.5);
-    Fx-=fermo*(1-s.gas)*A.frenoMotore*A.coppiaMax*rap*(o.retro?.5:1)*1.4*m.massa;
+    const fm=fermo*(1-s.gas)*A.frenoMotore*A.coppiaMax*rap*(o.retro?.5:1)*1.4*m.massa;
     const fr=s.freno*A.freno*m.freno*m.massa*o.frenata;
-    let FxF=-fermo*fr*A.ripartizione,FxR=Fx-fermo*(fr*(1-A.ripartizione)+s.mano*A.frenoMano*m.massa);
+    let FxF=(Fx-fm)*avanti-fermo*fr*A.ripartizione,FxR=(Fx-fm)*(1-avanti)-fermo*(fr*(1-A.ripartizione)+s.mano*A.frenoMano*m.massa);
     // gomme: la spinta e la tenuta laterale si dividono la stessa aderenza
     const u=Math.max(av,2.2),seg=vx<0?-1:1;
     const aF=Math.atan2(vy+a*s.r,u)-d*seg,aR=Math.atan2(vy-b*s.r,u);
-    const mF=muF*Nf,mR=muR*Nr;FxF=clamp(FxF,-mF*.96,mF*.96);
-    const chiesto=Math.abs(FxR);FxR=clamp(FxR,-mR*.94,mR*.94);s.ruota=mR>0?clamp(chiesto/mR-1,0,2):0;
+    const mF=muF*Nf,mR=muR*Nr;const chiestoF=Math.abs(FxF);FxF=clamp(FxF,-mF*.96,mF*.96);
+    const chiesto=Math.abs(FxR);FxR=clamp(FxR,-mR*.94,mR*.94);s.ruota=Math.max(mR>0?clamp(chiesto/mR-1,0,2):0,avanti&&mF>0?clamp(chiestoF/mF-1,0,2):0);
     const lat=(al,mu,n,x)=>-mu*n*Math.sin(A.forma*Math.atan(A.rigidezza*al))*Math.sqrt(Math.max(.06,1-(x/(mu*n+1))**2));
     const FyF=lat(aF,muF,Nf,FxF),FyR=lat(aR,muR,Nr,FxR);
     s.slitta=Math.max(Math.abs(aR)-.13,0)+Math.max(Math.abs(aF)-.2,0)*.5;

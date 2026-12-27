@@ -34,6 +34,7 @@
     { id: "nonne", name: "Nipote preferito", desc: "5 nonne portate sane e salve", stat: "nonne", goal: 5, reward: 10 },
     { id: "prosecco", name: "Sommelier", desc: "Consegna il prosecco senza romperne una", stat: "prosecco", goal: 1, reward: 8 },
     { id: "grigliata", name: "Ospite d'onore", desc: "Porta Mattia alla grigliata di Marco", stat: "grigliata", goal: 1, reward: 8 },
+    { id: "mattia", name: "Astemio sotto copertura", desc: "Riporta a casa Mattia senza bere e senza offenderlo", stat: "mattia", goal: 1, reward: 15 },
     { id: "stomaco", name: "Stomaco di ferro", desc: "3 clienti brilli portati senza sedili sporchi", stat: "drunkOk", goal: 3, reward: 10 },
     { id: "storia", name: "Cronista di Udine", desc: "Completa i 5 capitoli della storia", stat: "chapters", goal: 5, reward: 20 },
     { id: "padel", name: "Segreto di padel", desc: "Porta il cliente misterioso al Tennis Città di Udine", stat: "padel", goal: 1, reward: 20 },
