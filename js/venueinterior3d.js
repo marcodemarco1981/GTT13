@@ -4,7 +4,7 @@
 // Zone libere nella sala: sinistra (x -28…-12, z 6…20), destra (x 14…28, z 4…20),
 // pareti laterali (x ±30) e soffitto. Il centro (banco, tavolino alto) non si tocca.
 // ============================================================
-import { cluster } from "./pezzi3d.js?v=1";
+import { cluster } from "./pezzi3d.js?v=3";
 export const VENUE_STYLE = {
   "Gnagne Sese":      { floor: "parquet",   wall: "#6f8a63", accent: "#e8532b", packs: ["pennants", "jukebox", "tv"] },
   "Da Michele":       { floor: "checker",   wall: "#c2a070", accent: "#1f6b8f", packs: ["frames", "tv", "tablesPlain"] },

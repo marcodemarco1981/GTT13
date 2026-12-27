@@ -1,5 +1,5 @@
 import * as T from "./vendor/three/three.module.js";
-import { RICCHI, FOGLIE } from "./verde3d.js?v=2";
+import { RICCHI, FOGLIE } from "./verde3d.js?v=4";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 // Le variazioni grafiche non consumano i numeri casuali delle missioni.

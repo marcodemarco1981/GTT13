@@ -1,7 +1,7 @@
 import * as T from "./vendor/three/three.module.js";
 import {dressPerson,PERSON_K} from "./models3d.js?v=57";
 import {dressCar} from "./cars3d.js?v=32";
-import {takenBy} from "./infissi3d.js?v=3";
+import {takenBy} from "./infissi3d.js?v=5";
 
 // Elementi locali: i lotti vengono riempiti solo nei dintorni del giocatore.
 // Non aggiungiamo ostacoli alle strade o alle aree delle missioni.

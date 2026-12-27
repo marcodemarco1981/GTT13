@@ -31,6 +31,22 @@ const SITES={
   // seconda serie: palazzi, porte, stadio e case del centro
   aronco:{x:9014,z:6941.5,nx:-.7226,nz:-.6912,b:3133,also:[3186],h:58,all:true,old:"aronco",always:true},
   manin:{x:9772.93,z:6574.56,nx:.888,nz:-.46,b:3623,old:"manin",always:true},
+  // piazzale Cella: torre, corpo basso giallo e palazzo bianco
+  cella:{x:7740,z:9740,nx:1,nz:0,b:1086,also:[1121],h:20},
+  // lato est: Hotel San Giorgio, Da Pozzo, palazzo chiaro, case rosa, Hotel Quo Vadis
+  cellaest:{x:7853,z:9906,nx:-1,nz:0,b:1001,h:28},
+  // la piazzetta in mezzo: pavimento, aiuole, spartitraffico, lampioni (js/piazzetta3d.js per alberi, auto e ostacoli)
+  cellapiazza:{x:7853,z:9906,nx:-1,nz:0,skin:true},
+  // piazza Garibaldi: scuola Manzoni e la piazza col monumento
+  manzoni:{x:8793,z:8027,nx:-1,nz:0,b:9617,h:36},
+  garibaldi:{x:8793,z:8027,nx:-1,nz:0,skin:true},
+  // largo Bardelli (via Zanon e via Poscolle): Cinema Centrale, farmacia, Al Gelso e torre; isola con l'ulivo
+  bardelli:{x:8484,z:7407,nx:0,nz:-1,b:9692,also:[9664,9658],h:27,all:true},
+  bardellipiazza:{x:8484,z:7407,nx:0,nz:-1,skin:true},
+  // via Rialto: palazzo arancione e case di fondo; lastre e tavolini
+  rialto:{x:8899,z:7022,nx:.67312,nz:.73953,b:3190,also:[9703,9702],h:42,all:true},
+  natale:{x:8936,z:7041,nx:0,nz:1,skin:true,inverno:true}, // albero di Natale di via Rialto
+  rialtovia:{x:8899,z:7022,nx:.67312,nz:.73953,skin:true},
   aquileia:{x:11271,z:8664,nx:.3939,nz:.9191,b:1963,also:[2117],h:61},
   antonini:{x:8700,z:5803,nx:-.9933,nz:.1155,b:3054,h:48},
   belgrado:{x:10299,z:6902.5,nx:-.7197,nz:.6943,b:4016,h:44},
@@ -41,7 +57,7 @@ const SITES={
 };
 // tipo -> foto dei muri, metri coperti, rilievo, ruvidità
 const WALLS={Mattoni:["mattoni",2.17,.9],Intonaco:["intonaco",5,.5],Rovinato:["rovinato",6.3,.8],Pietra:["pietra",3.2,.35],Cemento:["cemento",4.7,.7],Coppi:["coppi",4.2,.9],Lamiera:["lamiera",2.3,.6]};
-const OWN={Marmo:["marmo",2.4,.66,[.73,.695,.62]],Piombo:["piombo",2.4,.5,[.166,.197,.216]],Rame:["piombo",2.4,.6,[.166,.197,.216]],Legno:["legno",1.6,.75,[.107,.039,.015]],Pavimento:["pavimento",4.4,.42,[1,1,1]],Prato:["prato",3.5,.95,[1,1,1]]};
+const OWN={Marmo:["marmo",2.4,.66,[.73,.695,.62]],Piombo:["piombo",2.4,.5,[.166,.197,.216]],Rame:["piombo",2.4,.6,[.166,.197,.216]],Legno:["legno",1.6,.75,[.107,.039,.015]],Pavimento:["pavimento",4.4,.42,[1,1,1]],Prato:["prato",3.5,.95,[1,1,1]],Porfido:["../ultra/porfido-color",1.3,.92,[.25,.17,.145]],Lastre:["../ultra/lastre-color",2.6,.75,[.411,.379,.33]]};
 const PLAIN={Vetro:["#1d2a33",.12,.35],VetroAcceso:["#333c42",.16,.3],Scuro:["#15171a",.6,0],Ferro:["#23262a",.5,.6],Bianco:["#f0f0ec",.6,0],Insegna:["#888888",.45,0]};
 const BASE={Coppi:"#b2654c",Lamiera:"#8a9298",Piombo:"#6b7478",Rame:"#86c0a4",Legno:"#6b4a32",Mattoni:"#b07a5e",Marmo:"#e2ddd0",Pavimento:"#ffffff",Prato:"#ffffff"};
 // La Loggia del Lionello ha uv e nomi propri: foto (CC BY-SA, vedi assets/textures/LICENSE.txt) e fasce di pietra.
@@ -87,7 +103,8 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
     }else if(type.startsWith("Foto:")){m.color.set("#fbf7ef");m.map=texture("../ultra/"+type.slice(5));m.map.flipY=false;}
     else if(WALLS[type]){walls.push({m,set:WALLS[type]});if(type==="Coppi")m.roughness=.9;}
     else if(OWN[type]&&mobile)m.roughness=OWN[type][2]; // sul telefono solo la tinta
-    else if(OWN[type]){const [file,size,rough,mean]=OWN[type];m.map=texture(file,false,size);m.roughness=rough;m.color.setRGB(1/mean[0],1/mean[1],1/mean[2]);}
+    else if(OWN[type]){const [file,size,rough,mean]=OWN[type];m.map=texture(file,false,size);m.roughness=rough;m.color.setRGB(1/mean[0],1/mean[1],1/mean[2]);
+      if(type==="Porfido"||type==="Lastre"){m.normalMap=texture(file.replace("color","normal"),false,size);m.normalMap.colorSpace=T.NoColorSpace;m.normalScale.setScalar(.6);}}
     else if(type==="Vetro"||type==="VetroAcceso"){
       m.roughness=.14;m.metalness=.35;m.envMapIntensity=1.1;
       if(type==="VetroAcceso"){m.emissive.set("#ffb066");m.emissiveIntensity=.5*Math.max(0,dusk);lit.push([m,.5]);}
@@ -141,7 +158,9 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
   }
   // Facciate dei locali modellate in Blender: larghezza del modello in unità del mondo. Prendono il posto di quelle di shopfronts3d.js.
   const FRONTS={"Al Marinaio":{file:"marinaio-fuori",w:33.9}};
+  const NEL_MODELLO=new Set(["Da Pozzo"]); // la facciata del locale fa già parte dell'edificio
   async function front(name,group,W,old){
+    if(NEL_MODELLO.has(name)){for(const o of old)o.visible=false;return;}
     const f=FRONTS[name];if(!f)return;
     try{
       const gltf=await loader.loadAsync("assets/models/locali/"+f.file+".glb"),parts=new Map(),m=new T.Matrix4().makeScale(3*W/f.w,3,3).setPosition(0,0,1.7);gltf.scene.updateMatrixWorld(true);
@@ -166,12 +185,12 @@ export function createBuildings({T,scene,M,renderer,facades,terrain,mobile,snow,
   const shops=Object.entries(PORTICI).flatMap(([id,[,,s]])=>s.flatMap((v,i)=>i%4?[]:[{x:v,z:s[i+1],yaw:s[i+2],sw:s[i+3],seed:+id*7+i*13,h:0,b:+id}]));
   return {root,front,solid,occluders,porticoes,shops,sites:SITES,
     setQuality(){detailed=true;show();} /* stessi edifici in ogni qualità */,
-    update(x,z,k){
+    update(x,z,k,inverno){
       const far=mobile?.6:1;
       // Sul telefono gli edifici lontani lasciano la memoria.
       if(mobile)for(const [id,g] of loaded)if(g&&Math.hypot(SITES[id].x-x,SITES[id].z-z)>2600){root.remove(g);g.traverse(o=>o.geometry?.dispose());loaded.delete(id);if(SITES[id].old)hide(SITES[id].old,false);}
       for(const [id,s] of Object.entries(SITES))if(!loaded.has(id)&&(detailed||!s.old||s.always)&&Math.hypot(s.x-x,s.z-z)<2100*far){load(id);break;}
-      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<(mobile?820:1700);
+      for(const [id,g] of loaded)if(g)g.visible=g.userData.on&&(!SITES[id].inverno||inverno)&&Math.hypot(SITES[id].x-x,SITES[id].z-z)<(mobile?820:1700);
       dress();
       if(Math.abs(k-dusk)>.004){dusk=k;for(const [m,e] of lit)m.emissiveIntensity=e*k;}
     },

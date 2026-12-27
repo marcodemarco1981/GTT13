@@ -1,6 +1,6 @@
 // Arredo degli interni dei locali: bottiglie, bicchieri, tavoli con clienti seduti, finestre sulla via, lavagna, macchina del caffè.
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { cluster } from "./pezzi3d.js?v=1";
+import { cluster } from "./pezzi3d.js?v=3";
 export function createDecor({THREE:T,mat,box,createPersonFigure}){
   const mobile=!!window.TAXI_TOUCH,V=(x,y)=>new T.Vector2(x,y);
   const paint=(g,c)=>{g=g.index?g.toNonIndexed():g;for(const k of Object.keys(g.attributes))if(!["position","normal"].includes(k))g.deleteAttribute(k);

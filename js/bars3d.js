@@ -10,7 +10,7 @@ import { createUse } from "./usa3d.js?v=2";
 import { initErrands } from "./errands3d.js?v=5";
 import { entrances,room } from "./interni.js?v=34";
 import { dressPerson, PERSON_K, strike } from "./models3d.js?v=57";
-import { createDecor } from "./arredi3d.js?v=3";
+import { createDecor } from "./arredi3d.js?v=5";
 import { initZombi } from "./zombi3d.js?v=1";
 import { initCrowd } from "./crowd3d.js?v=64";
 import { initStation } from "./station3d.js?v=2";
@@ -19,8 +19,8 @@ import { initBrasil } from "./brasil3d.js?v=4";
 import { initGrigliata } from "./grigliata3d.js?v=3";
 import { initPadel3d } from "./padel3d.js?v=1";
 import { createRooms, STANZE } from "./stanze3d.js?v=2";
-import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=4";
-import { cluster, storefront, tableSet } from "./pezzi3d.js?v=1";
+import { decorateVenue, venueStyle } from "./venueinterior3d.js?v=6";
+import { cluster, storefront, tableSet } from "./pezzi3d.js?v=3";
 
 export function initBars(ctx) {
   const { THREE, scene, camera, renderer, mat, box, proceduralTexture, plasterTex, blobTex, M, G, T } = ctx;

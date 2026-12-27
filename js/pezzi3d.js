@@ -2,8 +2,8 @@
 // (facciata di un locale, tavolino con sedie) diventa un solo disegno. Nomi: DEHORS, ARREDO, KIT in js/verde3d.js.
 import * as THREE from "./vendor/three/three.module.js";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { DEHORS, ARREDO, KIT, CASA } from "./verde3d.js?v=2";
-import { pieceMaterial } from "./infissi3d.js?v=3";
+import { DEHORS, ARREDO, KIT, CASA } from "./verde3d.js?v=4";
+import { pieceMaterial } from "./infissi3d.js?v=5";
 export const pieceMat = pieceMaterial();
 const cache = new Map(), paint = new THREE.Color();
 export function piece(name, tint = "#ffffff") {

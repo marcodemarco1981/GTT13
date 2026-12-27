@@ -4,8 +4,8 @@
 // Il rialzo è reso dai gradini lungo il bordo: l'interno resta a quota
 // del suolo, così pedoni e folla non cambiano quota.
 // ============================================================
-import { ARREDO } from "./verde3d.js?v=2";
-import { piece, pieceMat } from "./pezzi3d.js?v=1";
+import { ARREDO } from "./verde3d.js?v=4";
+import { piece, pieceMat } from "./pezzi3d.js?v=3";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 export function initPedZones({ THREE, scene, terraces=[] }) {
   const group = new THREE.Group(); group.name = "Piazze pedonali rialzate"; scene.add(group);

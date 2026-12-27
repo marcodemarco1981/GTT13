@@ -152,7 +152,7 @@ LOCATIONS = [
     ("Gnagne Sese", 46.053145, 13.237963),  # locale reale (js/shopfronts3d.js VENUES)
     ("Da Michele", 46.061435, 13.229388),  # locale reale (js/shopfronts3d.js VENUES)
     ("Pieri Mortadele", 46.065063, 13.234368),  # locale reale (js/shopfronts3d.js VENUES)
-    ("Da Pozzo", 46.055401, 13.229741),  # locale reale (js/shopfronts3d.js VENUES)
+    ("Da Pozzo", 46.054434, 13.229715),  # locale reale (js/shopfronts3d.js VENUES)
     ("Al Fagiano", 46.062898, 13.232163),  # locale reale (js/shopfronts3d.js VENUES)
     ("Al Marinaio", 46.059611, 13.233216),  # locale reale (js/shopfronts3d.js VENUES)
     ("Buonissimo Kebab", 46.057201, 13.241377),  # locale reale (js/shopfronts3d.js VENUES)

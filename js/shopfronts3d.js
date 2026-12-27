@@ -4,7 +4,7 @@
 // Si aggiungono SOLO locali richiesti dal proprietario del gioco (js/venues.js):
 // niente nomi inventati. Gli stili disponibili: bar, tabacchi, ristorante, kebab, centrosociale.
 // ============================================================
-import { pieceMat, cluster, tableSet, storefront } from "./pezzi3d.js?v=1";
+import { pieceMat, cluster, tableSet, storefront } from "./pezzi3d.js?v=3";
 import { BRASIL, brasilFront } from "./brasil3d.js?v=4";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 

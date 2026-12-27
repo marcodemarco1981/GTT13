@@ -8,7 +8,7 @@ window.TaxiVenues = [
   { name: "Gnagne Sese", kind: "bar", street: "Via Marsala" },
   { name: "Da Michele", kind: "bar", street: "Via Marco Volpe" },
   { name: "Pieri Mortadele", kind: "bar", street: "Via Bartolini", num: 8 },
-  { name: "Da Pozzo", kind: "bar", street: "Piazzale Gio Batta Cella", num: 8 },
+  { name: "Da Pozzo", kind: "bar", street: "Piazzale Gio Batta Cella", num: 8, at: [7909, 9814] },
   { name: "Al Fagiano", kind: "ristorante", street: "Via Antonio Zanon" },
   { name: "Al Marinaio", kind: "ristorante", street: "Via Grazzano" },
   { name: "Buonissimo Kebab", kind: "kebab", street: "Via Roma" },

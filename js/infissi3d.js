@@ -3,7 +3,7 @@
 // Il colore è nei vertici; uv.x = 1 dove vale la tinta dell'esemplare, uv.y = tipo di superficie
 // (0 pietra, 1 vernice, 2 ferro, 3 ottone, 4 vetro, diviso 4). Sorgente: GTT-Prova-Blender/facciate/kit.py.
 import * as T from "./vendor/three/three.module.js";
-import { KIT } from "./verde3d.js?v=2";
+import { KIT } from "./verde3d.js?v=4";
 const MAX={finestra:1400,finestra_ricca:900,finestra_moderna:1000,persiana:2600,balcone:220,portone:120,portone_dritto:120,ingresso:120,porta_casa:90,vetrina:110,tenda:110,fioriera:260,lanterna:120};
 const SHADOW=new Set(["balcone","tenda","porta_casa","portone","portone_dritto","ingresso","vetrina","lanterna"]);
 // Un locale vero (BARS di js/bars3d.js) occupa questo tratto di facciata? Lì niente negozi né infissi generici.

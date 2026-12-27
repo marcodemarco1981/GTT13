@@ -3,7 +3,7 @@
 // 2) giardini con siepi, muretti, cancelli, vialetti, alberi; 3) misure delle case (lato strada, garage).
 // Tutto è deterministico: stessa casa, stesso giardino. Le recinzioni sono decorative, senza collisioni.
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
-import { piece } from "./pezzi3d.js?v=1";
+import { piece } from "./pezzi3d.js?v=3";
 
 const HOMES=new Set(["house","detached","semidetached_house","terrace","residential","bungalow"]);
 export const SMALL=new Set(["hut","shed","garage","garages","carport","service","tomb","roof","greenhouse"]);

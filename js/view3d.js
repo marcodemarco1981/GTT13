@@ -8,14 +8,14 @@ import { UnrealBloomPass } from "./vendor/three/addons/postprocessing/UnrealBloo
 import { OutputPass } from "./vendor/three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
-import { createBuildings } from "./edifici3d.js?v=5";
+import { createBuildings } from "./edifici3d.js?v=12";
 import { createSurfaces } from "./surfaces3d.js?v=14";
 import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=4";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
 import { createCrash } from "./urti3d.js?v=5";
-import { createSuburbs, SMALL } from "./periferia3d.js?v=5";
+import { createSuburbs, SMALL } from "./periferia3d.js?v=7";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=1";
 import { freePlay } from "./libera.js?v=51";
@@ -23,27 +23,28 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=109";
+import { initBars } from "./bars3d.js?v=111";
 import { createStreetLife } from "./vitaUltra.js?v=42";
 import { createDirector } from "./regiaUltra.js?v=12";
-import { createFittings } from "./infissi3d.js?v=3";
-import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
-import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
-import { createExtreme } from "./extreme.js?v=44";
+import { createFittings } from "./infissi3d.js?v=5";
+import { pieceMat as arredoMat } from "./pezzi3d.js?v=3";
+import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=4";
+import { createExtreme } from "./extreme.js?v=46";
 import {drawRoom} from "./interni.js?v=34";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
 import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=8";
-import { initShopfronts } from "./shopfronts3d.js?v=28";
-import { initPedZones } from "./pedzones3d.js?v=7";
+import { initShopfronts } from "./shopfronts3d.js?v=30";
+import { initPedZones } from "./pedzones3d.js?v=9";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
 import { initStations } from "./stations3d.js?v=3";
 import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } from "./models3d.js?v=57";
-import { createCityDetails } from "./cittaUltra.js?v=9";
+import { createCityDetails } from "./cittaUltra.js?v=11";
 import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=32";
+import { inPiazzetta, saltaArredo, varcoPiazzetta, piazzeVicine } from "./piazzetta3d.js?v=5";
 import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=7";
 import { createWetGround } from "./bagnato3d.js?v=1";
 import { AirPass } from "./aria3d.js?v=1";
@@ -895,15 +896,15 @@ const archGeometry=(()=>{
   g.translate(0,0,-0.5);return g;
 })();
 const leafMat3=mat("#6f8f43", LEAFY),cypressMat=mat("#35573c", LEAFY);
-const leafMat4=mat("#86a042", LEAFY),leafMat5=mat("#3d6a47", LEAFY),leafMat6=mat("#9a8a3c", LEAFY);
+const leafMat4=mat("#86a042", LEAFY),leafMat5=mat("#3d6a47", LEAFY),leafMat6=mat("#9a8a3c", LEAFY),faggioMat=mat("#6e3634", LEAFY),cedroMat=mat("#43694f", LEAFY),ulivoMat=mat("#8b9a78", LEAFY);
 const LEAVES=[leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6];
 // Siepi: stessa trama delle chiome ma sempre piene, senza ritagli.
 const HEDGES=["#5f8a45","#4c7440","#7f9a48","#577f4c"].map(c=>{const m=mat(c,LEAFY);m.color.multiplyScalar(1.9);snowCover(m);return m;});
 snowCover(grassMat); // anche i prati dei parchi si imbiancano
-for(const m of [...LEAVES,cypressMat])m.color.multiplyScalar(2); // l'immagine delle foglie è grigia a metà tono
+for(const m of [...LEAVES,cypressMat,faggioMat,cedroMat,ulivoMat])m.color.multiplyScalar(2); // l'immagine delle foglie è grigia a metà tono
 // Le chiome ondeggiano piano nel vento (più forte con la pioggia); solo vertici in alto.
 const swayU={uSwayT:{value:0},uSwayK:{value:1}};
-for(const m of [leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6,cypressMat]){
+for(const m of [leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6,cypressMat,faggioMat,cedroMat,ulivoMat]){
   m.onBeforeCompile=(sh)=>{
     sh.uniforms.uSwayT=swayU.uSwayT; sh.uniforms.uSwayK=swayU.uSwayK;
     sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nuniform float uSwayT; uniform float uSwayK;")
@@ -1516,7 +1517,7 @@ function parkingSlots(r,ri,i,covered,cx,cz){
     if(lampNear(mx+nx*(r.w/2+4)*side,mz+nz*(r.w/2+4)*side,13,13))continue;
     for(const e of [-13,-4,4,13]){
       const X=mx+dx*e/len+nx*(r.w/2+PARK_W/2)*side,Z=mz+dz*e/len+nz*(r.w/2+PARK_W/2)*side;
-      if(covered(X,Z,r,PARK_W/2+1)||covered(X,Z,null,PARK_W/2-1)||M.collideBuildings(X,Z,PARK_W/2+1.2)||M.waterAt(X,Z,5)||M.collideZones(X,Z,4)||treeNear(X,Z,6.5)){ok=false;break;}
+      if(inPiazzetta(X,Z)||covered(X,Z,r,PARK_W/2+1)||covered(X,Z,null,PARK_W/2-1)||M.collideBuildings(X,Z,PARK_W/2+1.2)||M.waterAt(X,Z,5)||M.collideZones(X,Z,4)||treeNear(X,Z,6.5)){ok=false;break;}
     }
     if(!ok)continue;
     const bx=mx+nx*(r.w/2+PARK_W+4)*side,bz=mz+nz*(r.w/2+PARK_W+4)*side;
@@ -1527,6 +1528,7 @@ function parkingSlots(r,ri,i,covered,cx,cz){
 // ---------- arredo urbano alle posizioni reali ----------
 const benches=[],terraces=[],stores=[],fittings=[],lights=[]; // lights: teste dei semafori in scena
 function clearTrees(x,z){
+  if(inPiazzetta(x,z))return true;
   return ((x-11243)/205)**2+((z-6065)/297)**2<1||Math.hypot(x-11219,z-5377)<53;
 }
 // Ogni oggetto conserva le proprie parti nei batch della città.
@@ -1602,6 +1604,7 @@ function addFurniture(nearby, covered, nearRoads, cx, cz) {
     for (const at of ready || nearby(kind)) {
       const p = ready ? at : beside(at[0], at[1]);
       if (!p) continue;
+      if (saltaArredo(kind, p.x, p.z)) continue;
       if (kind === "memorial" && Math.hypot(p.x - 8613, p.z - 8073) < 3) continue; // finirebbe davanti alla vetrina di Al Marinaio
       if (M.collideBuildings(p.x, p.z, 1.5) || covered(p.x, p.z, null, kind === "bus" ? -1 : .8) || M.waterAt(p.x, p.z, 1)?.deep) continue; // niente arredi sospesi sul Ledra
       // un arredo capitato in una piazzola passa sul marciapiede dietro le auto
@@ -1868,7 +1871,7 @@ function* citySteps(x, z) {
             const ramp=(i===1&&r.w>=22&&Math.abs(s-14)<6)||
               window.GttMobility.stops.get(r)?.some(a=>a.side===side&&Math.abs(r._cum[i-1]+s-a.s)<8)||
               slots.some(a=>a.side===side&&Math.abs(a.s-s)<14);
-            const free=k<pieces && !ramp && !gateway(a.x+dx*s/len+nx*(off+3.2*side),a.y+dz*s/len+nz*(off+3.2*side)) && !covered(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off,r,2.6);
+            const free=k<pieces && !ramp && !varcoPiazzetta(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off) && !gateway(a.x+dx*s/len+nx*(off+3.2*side),a.y+dz*s/len+nz*(off+3.2*side)) && !covered(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off,r,2.6);
             if(free) { if(from<0) from=k; continue; }
             if(from<0) continue;
             const mid=2+(from+k)*size/2;
@@ -1879,7 +1882,7 @@ function* citySteps(x, z) {
         }
         for(let s=35;s<len-20;s+=145) {
           const px=a.x+dx*s/len+nx*(r.w/2+4),pz=a.y+dz*s/len+nz*(r.w/2+4);
-          if(covered(px,pz,null,2)||inBay(px,pz)) continue;
+          if(covered(px,pz,null,2)||inBay(px,pz)||inPiazzetta(px,pz)) continue;
           // Dove OpenStreetMap conosce i lampioni veri, non se ne inventano altri.
           if(realLamps.some(l=>Math.abs(l[0]-px)<110 && Math.abs(l[1]-pz)<110)) continue;
           const post=crash.unit("lampione",px,pz,yaw,{lamp:lampPools.length});
@@ -1900,7 +1903,7 @@ function* citySteps(x, z) {
           for(const side of [-1,1]) {
             const along=25;
             const fx=a.x+dx*along/len+nx*(r.w/2+4.4)*side, fz=a.y+dz*along/len+nz*(r.w/2+4.4)*side;
-            if(covered(fx,fz,null,3)||inBay(fx,fz,2.4)) continue;
+            if(covered(fx,fz,null,3)||inBay(fx,fz,2.4)||inPiazzetta(fx,fz)) continue;
             const pot=crash.unit("fioriera",fx,fz,0);
             cityBoxes.push(attachProp({geometry:ARREDO.vaso,material:arredoMat,position:new THREE.Vector3(fx,0,fz),scale:new THREE.Vector3(1,1,1),rotation:new THREE.Euler(),castShadow:true,userData:{}},pot,0,0,0,1,1,1));
             const bush=attachProp(new THREE.Mesh(ALBERI.cespuglio_b,side>0?leafMat2:leafMat),pot,0,5.6,0,.42,.46,.42);
@@ -1933,6 +1936,13 @@ function* citySteps(x, z) {
   }
   // Il piazzale della Pizzeria da Mario.
   for(const a of MARIO_CARS)if(Math.abs(a.x-x)<localRadius&&Math.abs(a.z-z)<localRadius&&!G.run?.free?.taken.has(a.id))parkedCars.push({...a,s:CAR_SCALE});
+  // Piazze modellate (js/piazzetta3d.js): auto negli stalli blu, alberi, ostacoli, luci dei lampioni.
+  for(const P of piazzeVicine(x,z,localRadius)){
+    for(const {h,...a} of P.auto)if(!G.run?.free?.taken.has(a.id))parkedCars.push({...a,model:(h>>>12)%PARKED_COMMON,color:(h>>>3)%PARKED_COLORS.length,s:CAR_SCALE});
+    for(const [px,pz] of P.lampioni)lampPools.push(px,pz);
+    for(const [px,pz,yaw,hx,hz] of season===3?[...P.ostacoli,...P.inverno]:P.ostacoli)crash.unit("monumento",px,pz,yaw,{hx,hz});
+    for(const [px,pz,k,kind] of P.alberi){const rosso=kind==="rosso",hash=Math.abs((px*13+pz*7)|0);addTree(rosso?"platano2":kind,px,pz,k,rosso?faggioMat:kind==="cedro"?cedroMat:kind==="ulivo"?ulivoMat:LEAVES[hash%4],(hash%31)/5,null);}
+  }
   // L'auto di Marco, nel cortile di casa sua: si può rubare come le altre.
   if(Math.abs(MARCO_CAR.x-x)<localRadius&&Math.abs(MARCO_CAR.z-z)<localRadius&&!G.run?.free?.taken.has("marco"))parkedCars.push({...MARCO_CAR,s:CAR_SCALE});
   // Stesso limite per rendering e collisioni: privilegia i mezzi vicini.
@@ -4530,7 +4540,7 @@ function updateWeatherFrame(dt, inside) {
   roadUniforms.uTime.value = t;
   const dusk=hour!==null?1-THREE.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.15,.16):+night;
   roadUniforms.uNight.value=dusk;
-  edifici.update(camera.position.x,camera.position.z,dusk);
+  edifici.update(camera.position.x,camera.position.z,dusk,season===3);
   baked.update(extreme&&!inside,camera.position.x,camera.position.z,dusk,dt);
   if(hour!==null){
     winGlass.emissiveIntensity=ULTRA_SKY.notte.win*dusk*(1+.22*rainAmt);
@@ -4684,7 +4694,8 @@ let season=1;
 try{const id=seasons.indexOf(localStorage.getItem("gttSeason"));if(id>=0)season=id;}catch{}
 function setSeason(name){
   if(!seasons.includes(name))return false;
-  season=seasons.indexOf(name);
+  const era=season;season=seasons.indexOf(name);
+  if((era===3)!==(season===3)&&piazzeVicine(centerX,centerY,700).some(p=>p.inverno.length))centerX=centerY=Infinity; // l'albero di Natale è solido solo d'inverno
   try{localStorage.setItem("gttSeason",name);}catch{}
   updateQualityUI();return true;
 }

@@ -11,11 +11,12 @@ async function pieces(path){
   }catch(e){error=e;await new Promise(r=>setTimeout(r,500));}
   throw error;
 }
-const [arredo,alberi,dehors,kit,casa,leaves]=await Promise.all([pieces("arredo/arredo.glb"),pieces("alberi/alberi.glb"),pieces("dehors/dehors.glb"),pieces("facciate/kit.glb"),pieces("casa/casa.glb"),
+const [arredo,alberi,cedro,ulivo,dehors,kit,casa,leaves]=await Promise.all([pieces("arredo/arredo.glb"),pieces("alberi/alberi.glb"),pieces("alberi/cedro.glb"),pieces("alberi/ulivo.glb"),pieces("dehors/dehors.glb"),pieces("facciate/kit.glb"),pieces("casa/casa.glb"),
   new TextureLoader().loadAsync("assets/textures/ultra/foglie.webp").catch(()=>null)]);
 if(leaves){leaves.colorSpace=SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=4;}
+Object.assign(alberi,cedro,ulivo);
 export const ARREDO=arredo,ALBERI=alberi,DEHORS=dehors,KIT=kit,CASA=casa,FOGLIE=leaves;
 // Altezza del tronco: serve all'erba e alle foglie che cadono (js/cittaUltra.js).
-for(const [k,h] of Object.entries({platano:13,platano2:14.5,tiglio:11,giovane:9,cipresso:5}))alberi[k+"_tronco_b"].userData.trunk=h;
+for(const [k,h] of Object.entries({platano:13,platano2:14.5,tiglio:11,giovane:9,cipresso:5,cedro:6,ulivo:4}))alberi[k+"_tronco_b"].userData.trunk=h;
 // Dalla versione a volumi (Bassa e telefono) a quella con le foglie.
 export const RICCHI=new Map(Object.keys(alberi).filter(k=>k.endsWith("_b")).map(k=>[alberi[k],alberi[k.slice(0,-2)]]));

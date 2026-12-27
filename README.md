@@ -1415,3 +1415,30 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - La luce vera è quella condivisa dei locali (`lampSpots` in `js/bars3d.js`), che qui cambia colore: nessuna luce in più nella scena.
 - Tigli di viale Europa Unita: `tools/osm/bake_viali.py` li aggiunge a `js/viali.js`; davanti al bar il marciapiede resta libero (`LARGO`).
 - Unreal: stesso modello, esportato da `strumenti/brasil.js`; luci e musica in `Brasil.cpp`. Se cambia la facciata web va riesportata.
+
+## Release 193 · Piazzale Cella
+
+- **Lato ovest**: `assets/models/edifici/cella.glb` (`cella_l.glb` sul telefono), voce `cella` in `SITES` di `js/edifici3d.js`: sostituisce gli edifici 1086 e 1121. Torre curva con le logge, corpo basso giallo con i negozi, palazzo bianco curvo, palazzina di lamiera con le tende verdi.
+- **Lato est**: `cellaest.glb`, voce `cellaest`: sostituisce l'edificio 1001. Hotel San Giorgio, casa ocra con Da Pozzo e l'alimentari, palazzo chiaro con la bifora, case rosa scrostate, Hotel Quo Vadis.
+- Sorgenti: `GTT-Prova-Blender/edifici/f.py` e `g.py` (piante dalla mappa in `cella.json` e `cellaest.json`), da non pubblicare. Le altezze sono stimate dalle foto; i retri, le vetrine e tutto l'Hotel Quo Vadis sono inventati.
+- **Da Pozzo** spostato dov'è nella mappa: `at` in `js/venues.js`, destinazione in `js/mapdata.js` e in `tools/osm/bake_map.py`. La facciata fa parte del modello (`NEL_MODELLO` in `js/edifici3d.js`): quella generica resta nascosta.
+- La piazzetta è nella release 194.
+
+## Release 194 · La piazzetta di Piazzale Cella
+
+- **Modello** `assets/models/edifici/cellapiazza.glb` (`cellapiazza_l.glb` sul telefono), voce `cellapiazza` in `SITES` di `js/edifici3d.js`: porfido con le fasce bianche, cubi di pietra, stalli blu fra le aiuole, spartitraffico in porfido coi lampioni a due bracci, lanterne, siepi, ombrelloni, cartelli degli alberghi. Non sostituisce edifici.
+- **`js/piazzetta3d.js`** (generato, non modificarlo a mano): alberi, luci dei lampioni, auto in sosta (si possono rubare) e ostacoli solidi. `js/view3d.js` li aggiunge alla zona; dentro `inPiazzetta` non mette arredi, stalli e alberi generici, e in `varcoPiazzetta` lascia aperto il cordolo agli accessi del parcheggio.
+- Materiale nuovo `Porfido` in `js/edifici3d.js`; il faggio rosso usa `faggioMat`.
+- Sorgenti: `GTT-Prova-Blender/edifici/h.py`, poi `piazzetta_js.py`; da non pubblicare. Forma da OpenStreetMap, adattata alle strade del gioco; numero e posto di alberi, cubi e lampioni sono stimati dalle foto.
+- Ancora da fare sul lato ovest: il dehors con l'ombrellone e la fila dei bidoni colorati.
+
+## Release 195 · Piazza Garibaldi, Largo Bardelli, via Rialto
+
+- **Scuola Manzoni**: `assets/models/edifici/manzoni.glb`, voce `manzoni` in `SITES`: sostituisce l'edificio 9617. Fronte dalla foto; fianchi, retro e tetto stimati.
+- **Piazza**: `garibaldi.glb`, voce `garibaldi`: porfido, due prati, monumento a Garibaldi con ringhiera, fioriere. Le figure in bronzo sono semplificate; dell'iscrizione c'è solo il nome.
+- **`js/piazzetta3d.js`** ora contiene un elenco, `PIAZZE`: una voce per piazza, con area, alberi, luci, auto e ostacoli. `saltaArredo` decide quali arredi della mappa restano.
+- **Cedro**: specie nuova in `assets/models/alberi/cedro.glb`, unita ad `ALBERI` da `js/verde3d.js`; materiale `cedroMat`.
+- **Largo Bardelli** (via Zanon e via Poscolle): `bardelli.glb` sostituisce gli edifici 9692, 9664 e 9658 (Cinema Centrale, palazzo a pannelli, farmacia, Al Gelso, torre grigia); `bardellipiazza.glb` è l'isola fiorita. L'ulivo è una specie nuova, `ulivo.glb`. La casa gialla d'angolo resta generica.
+- **Via Rialto**: `rialto.glb` sostituisce 3190 (palazzo arancione), 9703 e 9702; `rialtovia.glb` contiene lastre, tavolini, fioriere e lampioni. Materiale nuovo `Lastre`. `natale.glb` è l'albero di Natale: visibile e solido solo con la stagione inverno (`inverno` in `SITES` e in `PIAZZE`).
+- Nei tre posti solo i fronti visibili nelle foto sono ricostruiti: il resto degli isolati è inventato.
+- Sorgenti in `GTT-Prova-Blender/edifici`: `l.py` e `m.py` (Bardelli), `n.py` e `o.py` (Rialto), `p.py` (albero di Natale), `isolato.py`, `ulivo_web.py`, `i.py` (scuola), `k.py` (piazza), `piazza.py` (attrezzi comuni), `piazzetta_js.py`, `cedro_web.py`.
