@@ -1138,14 +1138,14 @@ python3 tools/osm/bake_map.py
 ## Riflessi in Extreme senza righe
 
 - In Extreme la scena è più piccola dell'immagine finale. Nel passaggio finale (`GradeShader`) **non usare `dFdx`/`dFdy` sulla profondità**: due pixel vicini possono leggere lo stesso punto e il calcolo dà righe. `eyeAt` legge i punti veri con `texelFetch`. La ricerca del riflesso ora affina il punto d'incontro con quattro dimezzamenti.
-- Prova separata in WebGPU: `/Volumes/Disco 2/GTT-Prova-WebGPU` (non fa parte del gioco e non va pubblicata).
+- Prova separata in WebGPU: `GTT-Prova-WebGPU` (non fa parte del gioco e non va pubblicata).
 
 ## Edifici simbolo costruiti in Blender (mai su telefono; prima serie da Alta in su)
 
 - `js/edifici3d.js`: 18 modelli in `assets/models/edifici/` (Loggia, San Giovanni, Torre, San Giacomo, duomo e campanile, stazione, Teatro Nuovo, Grazie, Tempio Ossario, Palamostre, palazzo INA, Casa Veneziana, autostazione, castello con Santa Maria, Contadinanza e Arco Bollani). Tabella `SITES`: posizione, fronte, edificio OSM che sostituiscono.
 - Il colore sta nei vertici e il materiale si sceglie dal nome ("Intonaco#f1dcc4"): un solo materiale per tipo. Muri con le foto di `js/facciate3d.js`; texture proprie in `assets/textures/edifici/`. `VetroAcceso` si accende al tramonto.
 - `js/landmarks3d.js` tiene le versioni semplici per Media, Bassa e telefono: `conceal(sito, sì/no)` le nasconde quando c'è il modello nuovo. `arcade.rails` (`js/map.js`) sono le balaustre solide della Loggia.
-- Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/edifici` (da non pubblicare); si leggono con `LEGGIMI.md`. Le finiture dell'autostazione sono inventate: mancano foto.
+- Sorgenti in `GTT-Prova-Blender/edifici` (da non pubblicare); si leggono con `LEGGIMI.md`. Le finiture dell'autostazione sono inventate: mancano foto.
 - Fari notturni dei monumenti: `tools/luci/fari.json`. Riquadri di luce ricalcolati anche attorno a questi edifici.
 
 ### Seconda serie: palazzi, porte, stadio e case del centro
@@ -1160,7 +1160,7 @@ python3 tools/osm/bake_map.py
 - `js/bars3d.js` costruisce l'interno di sempre e, quando il modello è pronto, nasconde tutto tranne persone, bicchieri, bottiglie, insegna, finestra, lavagna e macchina del caffè (`userData.stay`). Tavoli, banco e mensole del modello stanno alle stesse quote: se si spostano nel gioco vanno spostati anche nel modello.
 - **Facciata** (`front()` in `js/edifici3d.js`, `marinaio-fuori.glb`): prende il posto di quella di `js/shopfronts3d.js`; urti, porta e segnalino non cambiano.
 - Arredi inventati a partire dal carattere del locale (archi di mattoni, legno scuro, tovaglie a quadri): non è il rilievo del locale vero.
-- Sorgenti: `/Volumes/Disco 2/GTT-Prova-Blender/locali` (`marinaio.py`, `fuori.py`, `luce.py`, `tex.py`), da non pubblicare. Per aggiungere un locale: modello, immagine delle luci, una riga in `STANZE` e una in `FRONTS`.
+- Sorgenti: `GTT-Prova-Blender/locali` (`marinaio.py`, `fuori.py`, `luce.py`, `tex.py`), da non pubblicare. Per aggiungere un locale: modello, immagine delle luci, una riga in `STANZE` e una in `FRONTS`.
 
 ## HUD del computer: cruscotto
 
@@ -1177,7 +1177,7 @@ python3 tools/osm/bake_map.py
 
 ## Mezzi costruiti in Blender
 
-- `assets/models/mezzi/`: polizia locale, bus, pompieri, ambulanza, tre camion (furgonato, ribaltabile, cisterna), due sportive (coupé, GT), utilitaria, SUV e pickup. `_l.glb` = versione leggera, per telefono e auto in sosta lontane. Sorgente unico: `/Volumes/Disco 2/GTT-Prova-Blender/mezzi/mezzi.py`.
+- `assets/models/mezzi/`: polizia locale, bus, pompieri, ambulanza, tre camion (furgonato, ribaltabile, cisterna), due sportive (coupé, GT), utilitaria, SUV e pickup. `_l.glb` = versione leggera, per telefono e auto in sosta lontane. Sorgente unico: `GTT-Prova-Blender/mezzi/mezzi.py`.
 - `js/cars3d.js`: `EXTRA` (file e lunghezza), `MODELS` (più modelli per lo stesso tipo, scelti dal colore). Il nome del materiale conta: `paint` prende il colore del traffico, `windows`, `tires`, `wheels`, `headlights`, `rear lights`, `flashers…`, `amber` hanno la loro resa. In sosta: voci "tipo#colore" in `PARKED_MODELS`.
 - Non più usati: `assets/models/vehicles/` e `reali/european-police-car.glb`.
 
@@ -1240,21 +1240,21 @@ python3 tools/osm/bake_map.py
 
 ## Infissi, balconi, vetrine e tende in Blender
 
-- Sorgente: `/Volumes/Disco 2/GTT-Prova-Blender/facciate/kit.py` (da non pubblicare) → `assets/models/facciate/kit.glb`, 13 pezzi, circa 4.500 triangoli in tutto. Un solo materiale: colore e ombre dei contatti nei vertici, `uv.x`=1 dove vale la tinta dell'esemplare, `uv.y` = superficie (pietra, vernice, ferro, ottone, vetro).
+- Sorgente: `GTT-Prova-Blender/facciate/kit.py` (da non pubblicare) → `assets/models/facciate/kit.glb`, 13 pezzi, circa 4.500 triangoli in tutto. Un solo materiale: colore e ombre dei contatti nei vertici, `uv.x`=1 dove vale la tinta dell'esemplare, `uv.y` = superficie (pietra, vernice, ferro, ottone, vetro).
 - `js/view3d.js` elenca i pezzi in `fittings` con `fit(tipo, x, y, z, yaw verso l'esterno, tinta, scala x, scala y)`; `js/infissi3d.js` disegna solo quelli vicini (215 unità, 125 sul telefono), uguali in ogni qualità. Da lontano restano le scatole: devono stare **dietro** al pezzo (sporgenza massima 0,5 per finestre e persiane, 0,85 per i portoni).
 - Per un pezzo nuovo: funzione in `kit.py`, voce in `MAX` di `js/infissi3d.js`, chiamata a `fit`.
 - `takenBy` esclude i tratti occupati dai locali veri: vale per infissi, vetrine, insegne e luci.
 
 ## Alberi e arredo urbano in Blender
 
-- `js/verde3d.js` carica prima della città `assets/models/arredo/arredo.glb` (lampioni, panchine, cestini, pensiline, semafori, fontane, rastrelliere…), `assets/models/alberi/alberi.glb` e `assets/textures/ultra/foglie.webp`. Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/arredo` e `/alberi` (parte comune: `pezzi.py`), da non pubblicare.
+- `js/verde3d.js` carica prima della città `assets/models/arredo/arredo.glb` (lampioni, panchine, cestini, pensiline, semafori, fontane, rastrelliere…), `assets/models/alberi/alberi.glb` e `assets/textures/ultra/foglie.webp`. Sorgenti in `GTT-Prova-Blender/arredo` e `/alberi` (parte comune: `pezzi.py`), da non pubblicare.
 - **Arredo**: in `addFurniture` si usa `kit("nome")`; le parti che si accendono (`vetro_*`, luci dei semafori) sono pezzi a parte con il loro materiale. Tutto resta abbattibile (`attachProp`).
 - **Alberi**: `addTree(specie, x, z, scala, foglia, giro, unit, altezza)`, specie `platano`, `platano2`, `tiglio`, `giovane`, `cipresso`, più `cespuglio`. Ogni forma ha due versioni: `_b` a volumi (Bassa e telefono) e quella con le foglie (Media in su, `RICCHI` in `js/cittaUltra.js`). Posizioni e numero sono identici.
 - Le foglie hanno opacità diverse: d'inverno `alphaTest` più alto ne toglie una parte.
 
 ## Locali, piazze e periferia in Blender
 
-- Sorgenti in `/Volumes/Disco 2/GTT-Prova-Blender/dehors` e `/casa` → `assets/models/dehors/dehors.glb`, `assets/models/casa/casa.glb`, caricati da `js/verde3d.js`.
+- Sorgenti in `GTT-Prova-Blender/dehors` e `/casa` → `assets/models/dehors/dehors.glb`, `assets/models/casa/casa.glb`, caricati da `js/verde3d.js`.
 - `js/pezzi3d.js`: `piece(nome, tinta)` = geometria già colorata; `cluster([...])` = più pezzi fusi in una mesh; `storefront(larghezza, {...})` = fronte di un locale a campate; `tableSet` = tavolino con sedie.
 - `js/shopfronts3d.js`: aspetto dei locali in `BARS_LOOK` e `REST_LOOK` (uno per locale, in ordine). I tavolini compaiono solo se stanno sul marciapiede (`userData.room`). Ogni locale prova i suoi punti sempre nello stesso ordine, quindi non cambia più posto fra una partita e l'altra.
 - Recinzioni, cancelli, garage, comignoli e antenne: `tone(nome, numero)` in `js/periferia3d.js`.
@@ -1347,3 +1347,55 @@ python3 tools/osm/bake_map.py
 - **Alieni** del Bar Torriani: `realAliens` in `js/crowd3d.js` mette i modelli `assets/models/mostri/AL_*`; finché non sono pronti restano quelli di forme semplici. Demogorgone e Jawa solo in Unreal: sono personaggi di altri.
 - **Arco Bollani**: rifatto dalla foto e spostato a cavallo della salita (`js/edifici3d.js`, muri in `js/map.js`, edificio 2986 in `js/mapdata.js`).
 - Crediti in "Come si gioca", `CREDITI-AUTO.txt` e `assets/models/mostri/CREDITI.txt`. **Cinque auto sono CC BY-NC-SA (uso non commerciale)**: `integra`, `q3b`, `x5b`, `courier`, `yu7`. Se il gioco si vende o ha pubblicità vanno tolte.
+
+## Per OpenCode · stato al 27 dicembre 2026
+
+**Versione web: queste note riguardano la release 189.** Le novità web successive sono nella sezione "Release 190", più sotto. `CACHE` in `sw.js` è ora `taxi-udine-190`: va alzata a ogni modifica del gioco.
+
+Il lavoro del 26 (sera) e del 27 dicembre è **solo nella versione Unreal**, che sta fuori da questo repository (cartella `GTT-Prova-Unreal`, accanto a questa) e non va pubblicata su GitHub. Le istruzioni complete sono nel suo `LEGGIMI.md`: leggerlo prima di toccarla.
+
+Novità che esistono solo in Unreal:
+
+- **Effetti degli urti**: breve fermo, scossa della telecamera, scintille, ammaccature nel punto colpito. Numeri in `Impatti.h`.
+- **Arredi con fisica vera**: pali, cestini, panchine, cassoni e siepi si abbattono e rotolano. Elenco e pesi in `Danni.cpp`, forme in `FormeRottami.h`.
+- **Paraurti e cofano che si staccano**, solo sui cinque taxi: numeri in `Pezzi.h`. Tornano a posto con la riparazione.
+- **Sangue e arti che si staccano**, solo per i passanti: numeri in `Sangue.h`. Per scelta del proprietario sono sempre attivi e senza voce nel menu.
+- **Parco della Rimembranza** in viale Diaz: 167 alberi (pini domestici, cedri, lecci, platani, cipressi), siepe, cespugli, fiori ed erba. Nella mappa web quel parco manca: lì c'è solo prato con panchine.
+- **Bosco sul colle del Castello**, verso piazza Primo Maggio: 289 alberi più quattro monumentali con l'altezza vera.
+
+Se il proprietario chiede di portare i due parchi nel web:
+
+- Le piante sono già calcolate in `PiazzaUdine/Content/Dati/rimembranza.json` e `colle.json`, scritte da `strumenti/rimembranza.py` e `strumenti/colle.py`. Ogni voce è `[x, y, scala larga, scala alta, giro in gradi, quota]`; la quota c'è solo in `colle.json`. Posizioni e quota sono in centimetri di Unreal: per tornare alle unità web, `x_web = (x / 25000 + 11) * 750` e `z_web = (y / 25000 + 9) * 750`.
+- Nel web la quota la dà già `Terrain`: la formula del colle è la stessa di `js/terrain.js`.
+- Pino domestico e cedro sono modelli nuovi (`Sorgenti/rimembranza/*.glb`, in metri: nel web vanno moltiplicati per 3). Cipressi, platani e tigli derivano dagli stessi modelli del web.
+- Gli alberi devono esserci in ogni qualità e sul telefono (vedi la regola "Stesso gioco in ogni qualità").
+- Fonti da citare: Catalogo generale dei beni culturali, scheda ICCD14393740, per il parco; © OpenStreetMap contributors (ODbL), relazione 4510534, per il colle; Regione FVG per le misure degli alberi monumentali.
+
+Regole di lavoro:
+
+- Non portare queste novità nel web di propria iniziativa: decide il proprietario.
+- Si lavora nella cartella `Game` e si copiano i file cambiati nella cartella `GTT` (questo repository). Commit e push li fa il proprietario con GitHub Desktop.
+- Prove proporzionate alla modifica: solo quelle dei file toccati, il giro completo dopo cambiamenti grandi o su richiesta.
+- Nei file del repository mai percorsi personali del computer (disco, cartella utente): solo i nomi delle cartelle di progetto.
+- Un solo Unreal alla volta: due insieme riempiono la memoria del Mac (16 GB).
+
+Ancora aperto in Unreal:
+
+- Ogni tanto uno scatto di 0,17-0,29 secondi. Causa probabile, non dimostrata: il caricamento di un nuovo riquadro della città.
+- Non ancora provati in gioco: pezzi staccati su Model Y, Stilo e Pandina, arti con le esplosioni, i due parchi di notte.
+- Il vialetto pedonale del Parco della Rimembranza e la colonna romana di piazzale del Din non ci sono: proposti al proprietario, in attesa di risposta.
+
+## Release 190 · Luce, suolo bagnato e riflessi in Extreme
+
+Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovecchio; vale per tutta la città.
+
+- `js/bagnato3d.js`: pozzanghere, pietra scurita e riflesso su ogni superficie Standard rivolta verso l'alto e vicina al suolo. Si aggancia in `patchTerrain`: **un nuovo pavimento non richiede nulla**. I prati sono esclusi dal colore. Negli altri profili resta il vecchio asfalto bagnato (`roadUniforms.uWet`, che in Extreme vale 0).
+- **Mentre si disegna l'immagine riflessa nessun materiale può leggerla** (`uGwTex` va a null in `renderReflection`): altrimenti la scheda grafica scarta gli oggetti e nei riflessi spariscono i palazzi.
+- Meteo nuovo `wet`, "Dopo la pioggia". `wetAmt` è l'acqua a terra: segue la pioggia e asciuga in circa 90 secondi.
+- `js/aria3d.js`: foschia attraversata dal sole, letta dalla mappa delle ombre a un terzo della risoluzione e ricomposta in `GradeShader` (`airAt`).
+- `js/riflessitaxi3d.js`: riflessi veri sul taxi, una faccia ogni tre fotogrammi; da fermi si aggiorna di rado. Le facce sono da 256 come l'ambiente generale, così non si ricompilano gli shader.
+- Luce diurna di Extreme più contrastata (`applyLook`); senza turno il sole è più basso (`FREE_SKY`). La visita di Piazza Libertà parte dietro al taxi.
+- Qualità adattiva: gli scatti di caricamento non contano, la media scarta il 10% di fotogrammi peggiori, e Extreme riduce la risoluzione interna prima di cambiare profilo. Immagine finale massima 3,7 milioni di pixel.
+- Specchietti dell'abitacolo letti senza attesa (`readRenderTargetPixelsAsync`): prima fermavano la scheda grafica.
+- `tests/iphone.cjs` fallisce anche con la release 189: cerca `.speed-panel`, che non risulta visibile.
+- Falliscono allo stesso modo con la 189 anche `tests/strada.cjs` ("Nessun arredo mobile vicino") e `tests/extreme.cjs` (elenco degli edifici storici alla riga 64; saltata quella, l'ingresso in "Casa di Marco" alla riga 90). Quello che viene dopo quei punti non è verificato.

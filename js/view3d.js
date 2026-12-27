@@ -10,7 +10,7 @@ import { GTAOPass } from "./vendor/three/addons/postprocessing/GTAOPass.js";
 import { createBakedLight } from "./lucicalcolate.js?v=3";
 import { createBuildings } from "./edifici3d.js?v=5";
 import { createSurfaces } from "./surfaces3d.js?v=14";
-import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=3";
+import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=4";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=1";
 import { createFacades } from "./facciate3d.js?v=3";
@@ -25,7 +25,7 @@ import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
 import { initBars } from "./bars3d.js?v=106";
 import { createStreetLife } from "./vitaUltra.js?v=42";
-import { createDirector } from "./regiaUltra.js?v=11";
+import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=3";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=1";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=2";
@@ -45,6 +45,9 @@ import { dressPerson, updateModels, modelsReady, PERSON_K, setPeopleQuality } fr
 import { createCityDetails } from "./cittaUltra.js?v=9";
 import { dressCar, dressHeroTaxi, buildTaxiModel, parkedGeometry, parkedDetail, PARKED_MODELS, carMaterial, carPaints, carsReady, heroReady, setCarQuality, updateCarLights, renderFleet, PARKED_COMMON, isLazy, parkedLoaded, loadLazy, CITY_CARS, PATROLS, CHASERS } from "./cars3d.js?v=32";
 import { createLuoghi, REPLACED, MARIO_CARS } from "./luoghi3d.js?v=7";
+import { createWetGround } from "./bagnato3d.js?v=1";
+import { AirPass } from "./aria3d.js?v=1";
+import { createCarProbe } from "./riflessitaxi3d.js?v=1";
 
 const T = window.TaxiGame, M = window.GameMap, G = T._debug.G;
 // Il dispositivo determina il budget di rendering, non i profili selezionabili.
@@ -64,7 +67,7 @@ if (MOBILE) Object.assign(QUALITY_SETTINGS.low, { pixelRatio: Math.min(devicePix
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
 const ultraAvailable = renderer.capabilities.maxTextureSize >= 4096 &&
   renderer.extensions.has("EXT_color_buffer_float");
-QUALITY_SETTINGS.extreme={...QUALITY_SETTINGS.ultra,shadowRange:370,grain:.012,bloom:.93,maxPixels:5.4e6};
+QUALITY_SETTINGS.extreme={...QUALITY_SETTINGS.ultra,shadowRange:370,grain:.012,bloom:.93,maxPixels:3.7e6};
 if(MOBILE)for(const name of ["ultra","extreme"]){
   Object.assign(QUALITY_SETTINGS[name],{shadow:2048,maxPixels:2.4e6});
 }
@@ -170,6 +173,7 @@ scene.add(fill, fill.target);
 // Ogni vertice viene sollevato nello shader con la stessa funzione usata dalla fisica,
 // così strade, edifici, auto e persone seguono il colle senza toccare il resto del codice.
 const Terrain = window.Terrain;
+const wetGround=createWetGround({mobile:MOBILE});
 const baked=createBakedLight({T:THREE,terrain:Terrain,mobile:MOBILE,renderer,changed:()=>updateGroundProps()});
 {
   const decl = Terrain.glsl() + "\nfloat tDh = 0.0;\n";
@@ -191,6 +195,7 @@ if (uBlastLight.w > 0.0) {
   const patchTerrain = (material, shader) => {
     patchBlast(material, shader);
     baked.patch(material, shader);
+    const wetHere = wetGround.patch(material, shader);
     const v = shader.vertexShader;
     if (material.isPointsMaterial || material.isLineBasicMaterial || material.isSpriteMaterial || !v.includes("#include <project_vertex>") || v.includes("hillH(")) return;
     const tilt = v.includes("#include <normal_vertex>") ? `
@@ -204,12 +209,12 @@ if (uBlastLight.w > 0.0) {
   tp = instanceMatrix * tp;
 #endif
   tp = modelMatrix * tp;
-  tDh = hillH(tp.xz);
+  tDh = hillH(tp.xz);${wetHere ? "\n  vGwHill = tDh;" : ""}
   mvPosition.xyz += mat3(viewMatrix) * vec3(0.0, tDh, 0.0);
   gl_Position = projectionMatrix * mvPosition;${tilt}
 }`);
     if (out.includes("#include <worldpos_vertex>")) out = out.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n" + WORLDPOS);
-    shader.vertexShader = decl + out;
+    shader.vertexShader = (wetHere ? "varying float vGwHill;\n" : "") + decl + out;
   };
   const defaultCompile = function (shader) { patchTerrain(this, shader); };
   Object.defineProperty(THREE.Material.prototype, "onBeforeCompile", {
@@ -3301,7 +3306,7 @@ function startPlazaVisit() {
   G.camera.x=p.x;G.camera.y=p.y;
   practiceIndex=practicePoints.reduce((best,q,i)=>Math.hypot(q.x-p.x,q.y-p.y)<Math.hypot(practicePoints[best].x-p.x,practicePoints[best].y-p.y)?i:best,0);
   G.route=null;
-  if(chase){setCamera(2);plazaCamera=true;}
+  if(chase&&!extreme){setCamera(2);plazaCamera=true;}
   cameraReady=false;
 }
 plazaButton.onclick=startPlazaVisit;
@@ -3434,6 +3439,7 @@ for(const s of window.TaxiStations||[]){
 // ===== Fase 2: post-processing (bloom, grade, vignettatura, grana, aberrazione, speed blur) =====
 const GradeShader = {
   uniforms: {
+    tAir:{value:null},uAir:{value:new THREE.Vector4()},uSunEye:{value:new THREE.Vector3()},
     uFocus:{value:0},tHistory:{value:null},uHistory:{value:0},
     uReproject:{value:new THREE.Matrix4()},
     uInvProj:{value:new THREE.Matrix4()},uProj:{value:new THREE.Matrix4()},uUp:{value:new THREE.Vector3()},
@@ -3495,6 +3501,17 @@ const GradeShader = {
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float dropHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     #ifdef EXTREME
+    uniform sampler2D tAir;uniform vec4 uAir;uniform vec3 uSunEye;
+    // Ricompone l'aria (un terzo della risoluzione) senza sbavare oltre i bordi degli oggetti.
+    float airAt(vec2 uv,float depth){
+      vec2 px=1./vec2(textureSize(tAir,0));float sum=0.,all=0.;
+      for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+        vec2 a=texture2D(tAir,uv+(vec2(float(i),float(j))-1.)*px).xy;
+        float w=1./(.02+abs(a.y-depth)/(depth+1.));
+        sum+=a.x*w;all+=w;
+      }
+      return sum/all;
+    }
     vec3 eyeAt(ivec2 at,ivec2 last){
       vec4 e=uInvProj*vec4((vec2(at)+.5)/vec2(last+1)*2.-1.,texelFetch(tSceneDepth,at,0).x*2.-1.,1.);
       return e.xyz/e.w;
@@ -3540,7 +3557,11 @@ const GradeShader = {
         }
         // Contatto più forte nelle ombre; preserva le sorgenti luminose.
         float shade = 1.0 - clamp(texture2D(tOcclusion, vUv).r, 0.0, 1.0);
-        col *= 1.0 - shade * 0.64 * (1.0 - smoothstep(0.55, 2.0, luma(col)));
+        #ifdef EXTREME
+          col *= 1.0 - shade * 0.82 * (1.0 - smoothstep(0.7, 2.6, luma(col)));
+        #else
+          col *= 1.0 - shade * 0.64 * (1.0 - smoothstep(0.55, 2.0, luma(col)));
+        #endif
         #ifdef EXTREME
           vec4 eye=uInvProj*vec4(vUv*2.-1.,texture2D(tSceneDepth,vUv).x*2.-1.,1.);
           vec3 pos=eye.xyz/eye.w;
@@ -3561,6 +3582,11 @@ const GradeShader = {
             float weight=close*(1.-smoothstep(12.,56.,world.y));
             col*=1.-weight*bounce.a*.145;
             col+=weight*bounce.rgb*sqrt(max(vec3(0.),col))*(.092-.06*uNight);
+          }
+          if(uAir.w>0.){
+            float toSun=max(0.,dot(normalize(pos),uSunEye));
+            float air=airAt(vUv,length(pos))*uAir.w;
+            col=col*(1.-.22*air)+uAir.rgb*air*(.16+.34*pow(toSun,3.)+.9*pow(toSun,14.));
           }
           if(uLamp.w>0.){
             // Integrazione nel tratto del raggio visibile attorno al lampione.
@@ -3707,7 +3733,11 @@ const GradeShader = {
         col = max(col, vec3(0.0));
         float warmth = smoothstep(0.12, 0.82, l) * (1.0 - uRain) * (1.0 - uNight);
         col *= mix(vec3(0.97, 1.0, 1.055), vec3(1.055, 1.01, 0.955), warmth);
-        col *= 0.92 + 0.11 * smoothstep(0.0, 0.6, l);
+        #ifdef EXTREME
+          col *= mix(0.80 + 0.22 * smoothstep(0.0, 0.5, l), 0.92 + 0.11 * smoothstep(0.0, 0.6, l), uNight);
+        #else
+          col *= 0.92 + 0.11 * smoothstep(0.0, 0.6, l);
+        #endif
       #else
       col = (col - 0.5) * (1.0 + 0.1 * uRain) + 0.5;
       // Curva a S leggera e toni separati: luci calde, ombre fredde (meno di notte e con la pioggia).
@@ -3804,7 +3834,7 @@ const LIGHT_OFFSET = new THREE.Vector3(-0.505, 0.746, -0.433);
 const lightDir = LIGHT_OFFSET.clone();
 let lastShiftId = null;
 let composer = null, renderPass = null, bloomPass = null, gradePass = null;
-let aoPass = null;
+let aoPass = null, airPass = null;
 const projectedSun = new THREE.Vector3();
 let lastNight = null;
 function applyDayNight(night) {
@@ -3837,10 +3867,11 @@ function initPost() {
       const setAOSize = aoPass.setSize.bind(aoPass);
       aoPass.setSize = (w, h) => setAOSize(Math.ceil(w / 2), Math.ceil(h / 2));
       composer.addPass(aoPass);
+      if(extreme){airPass=new AirPass(camera,sun);composer.addPass(airPass);}
     }
     bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.88);
     // Rete di sicurezza: un solo punto non valido nella scena, sfocato dall'alone, annerirebbe tutto lo schermo.
-    { const m = bloomPass.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0. );"); m.needsUpdate = true; }
+    { const m = bloomPass.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0. ); texel.rgb = min( texel.rgb, vec3( 4.0 ) );"); m.needsUpdate = true; }
     // Il bagliore è già sfocato: calcolarlo a metà risoluzione non si nota e costa un quarto.
     const fullBloomSize = bloomPass.setSize.bind(bloomPass);
     bloomPass.setSize = (w, h) => fullBloomSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -3851,6 +3882,7 @@ function initPost() {
       if(extreme)gradePass.material.defines.EXTREME=1;
       gradePass.uniforms.tOcclusion.value = aoPass.pdRenderTarget.texture;
       gradePass.uniforms.tSceneDepth.value = composer.readBuffer.depthTexture;
+      if(airPass)gradePass.uniforms.tAir.value=airPass.target.texture;
       gradePass.uniforms.uAberr.value = 0.00042;
     }
     gradePass.uniforms.uGrain.value = Q.grain;
@@ -3871,6 +3903,7 @@ function initPost() {
     toast3d("Post-processing non disponibile: uso il rendering diretto.", "info");
   }
 }
+let carProbe=null;
 let historyRT=null,stable=0;
 const lastView=new THREE.Matrix4();
 const previousVP=new THREE.Matrix4();
@@ -3883,7 +3916,7 @@ function disposePost() {
   aoPass?.gtaoMaterial.dispose();
   aoPass?.blendMaterial.dispose();
   for (const pass of composer?.passes || []) pass.dispose();
-  aoPass = null;
+  aoPass = null; airPass = null;
   if (composer) composer.dispose();
   composer = null; renderPass = null; bloomPass = null; gradePass = null;
   if (gradeOverlay) gradeOverlay.style.display = "";
@@ -3913,6 +3946,8 @@ function updateDrunkView() {
   src.style.transform=`scale(${zoom}) rotate(${roll}deg)`;
   ghost.style.transform=`translate(${dx}px,${dy}px) scale(${zoom+0.02*Math.sin(t*2.1)*k}) rotate(${-roll*0.6}deg)`;
 }
+// Dalla vista panoramica dall'alto la foschia coprirebbe solo la città.
+const onRoof=()=>cameraMode===2;
 function renderWorld(target) {
   if (composer) {
     renderPass.scene = target;
@@ -3945,6 +3980,13 @@ function renderWorld(target) {
       }
       camera.updateMatrixWorld();
       if(extreme){
+        if(airPass){
+          const day=1-roadUniforms.uNight.value,k=indoors||onRoof()?0:day*(1-.75*rainAmt);
+          airPass.wanted=k>.02;
+          weather.uAir.value.set(sun.color.r,sun.color.g,sun.color.b,k).multiplyScalar(1);
+          weather.uAir.value.w=airPass.active&&k>.02?k*(weatherMode==="wet"?1.25:1):0;
+          weather.uSunEye.value.copy(lightDir).transformDirection(camera.matrixWorldInverse);
+        }
         weather.uExterior.value=+!indoors;
         if(!indoors){
           irradiance??=probes(M);
@@ -4052,6 +4094,8 @@ let weatherMode = "auto";
   const wp = (new URLSearchParams(location.search).get("weather") || "").toLowerCase();
   if (["rain","clear","snow","fog","sunset"].includes(wp)) weatherMode = wp;
 }
+// Acqua a terra: segue la pioggia, resta quando smette e asciuga in circa un minuto e mezzo.
+let wetAmt = 0;
 let rainAmt = weatherMode === "rain" ? 1 : 0, lookRain = -1, envCloud = 0, wiperT = 0;
 let wiperDir = 1, dropAmt = 0, lookFlash = 0;
 // Temporale: lampi a raffica con tuono ritardato quando la pioggia è forte.
@@ -4217,14 +4261,14 @@ function disableReflection(reason) {
 }
 function renderReflection(inside) {
   refl.updated=false;
-  if (inside || !refl.rt || refl.failed || !Q.reflScale || rainAmt < 0.02) {
+  if (inside || !refl.rt || refl.failed || !Q.reflScale || Math.max(rainAmt, extreme || weatherMode === "wet" ? wetAmt : 0) < 0.02) {
     refl.valid=false;roadUniforms.uReflOn.value = 0;return;
   }
   roadUniforms.uReflOn.value = 1;
   refl.frame++;
   const distance=camera.position.distanceToSquared(_rf.pos);
   const turn=refl.rotation?camera.quaternion.angleTo(refl.rotation):Infinity;
-  const interval=extreme&&!director?.photo&&ultraScale<.9?(distance<1&&turn<.02?5:3):Q.reflEvery;
+  const interval=extreme&&!director?.photo&&ultraScale<.9?(distance<1&&turn<.02?5:3):extreme&&!director?.photo?(distance<.05&&turn<.002?4:2):Q.reflEvery;
   if(refl.valid&&!director?.photo&&distance<225&&turn<.14&&refl.frame%interval!==0)return;
   refl.rotation??=new THREE.Quaternion();
   refl.rotation.copy(camera.quaternion);refl.updated=refl.valid=true;
@@ -4270,6 +4314,9 @@ function renderReflection(inside) {
   for (const m of noReflectMeshes) m.visible = false;
   renderer.shadowMap.autoUpdate = false;
   let renderErr = null;
+  // Nessun materiale può leggere l'immagine riflessa mentre la si disegna: la scheda grafica scarterebbe l'oggetto.
+  const gw = wetGround.uniforms, dry = gw.uGwWet.value;
+  gw.uGwTex.value = null; gw.uGwWet.value = 0;
   try {
     renderer.setRenderTarget(refl.rt);
     renderer.autoClear = true;
@@ -4280,6 +4327,7 @@ function renderReflection(inside) {
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadow;
   skyUniforms.uExtreme.value=volume;
+  gw.uGwTex.value = refl.rt.texture; gw.uGwWet.value = dry;
   for (const m of noReflectMeshes) if (m.parent) m.visible = true;
   if (renderErr) disableReflection(renderErr);
 }
@@ -4288,12 +4336,15 @@ function renderReflection(inside) {
 function currentShiftId() {
   return (G.state === "menu" || !G.run || G.run.visit) ? "" : (G.run.shift?.id || "");
 }
+const _wetSun=new THREE.Color("#ffc98f");
+// Senza turno (visita e giro libero) il sole di Extreme è più basso: le facciate prendono luce di taglio.
+const FREE_SKY={sun:"#ffe3bd",sunI:3.0,sunColor:"#ffe0b2",skyTop:"#3f76ba",skyBot:"#f0dfc8",sunDir:new THREE.Vector3(-.60,.44,-.40).normalize()};
 function applyLook() {
   const night = isNight(), r = rainAmt, fl = lightning.flash;
   const ultra = quality === "ultra";
   const variant = night ? null : DAY_VARIANTS[currentShiftId()];
   const base = night ? NIGHT : variant ? Object.assign({}, DAY, variant) : DAY;
-  const P = ultra ? { ...base, ...ULTRA_SKY[weatherMode==="sunset"?"punta":night ? "notte" : currentShiftId()] } : base;
+  const P = ultra ? { ...base, ...(ULTRA_SKY[weatherMode==="sunset"?"punta":night ? "notte" : currentShiftId()]||(extreme?FREE_SKY:null)) } : base;
   lookRain = r;
   lightDir.copy(ultra || variant ? P.sunDir : LIGHT_OFFSET);
   hemi.color.set(ultra ? (night ? "#a4bbef" : "#dfedff") : "#eef5ff");
@@ -4327,6 +4378,13 @@ function applyLook() {
     skyUniforms.uCloud.value=snow ? .93 : .72;
     skyUniforms.bottom.value.copy(scene.fog.color);
     sun.intensity*=.4;
+  }
+  if(extreme&&!MOBILE&&!night){
+    // Più distacco fra sole e ombra: meno luce diffusa, sole più forte, stessa esposizione media.
+    const dry=1-.55*r;
+    hemi.intensity*=1-.40*dry;fill.intensity*=1-.35*dry;
+    if(!["snow","fog"].includes(weatherMode))sun.intensity*=1+.26*dry;
+    if(weatherMode==="wet"){skyUniforms.uCloud.value=.34;scene.fog.density*=1.35;sun.color.lerp(_wetSun,.45);}
   }
   skyUniforms.uFlash.value = fl;
   winGlass.emissiveIntensity = P.win * (1 + 0.22 * r);
@@ -4364,7 +4422,7 @@ function applyLook() {
     p.roughness = ultra ? .245 - .095*r : 0.28 - 0.16 * r;
     p.envMapIntensity = ultra ? 1.08 + .48*r : 0.7 + 0.6 * r;
   }
-  scene.environmentIntensity = P.env * (1 - 0.12 * r) * (ultra && !night ? 1.12 : 1);
+  scene.environmentIntensity = P.env * (1 - 0.12 * r) * (ultra && !night ? extreme ? .92 : 1.12 : 1);
   if (bloomPass) {
     bloomPass.strength = P.bloom * Q.bloom * (1 + 0.42 * r + 0.6 * fl);
     bloomPass.threshold = P.threshold * (1 - 0.24 * r);
@@ -4381,7 +4439,7 @@ function applyLook() {
 }
 
 // --- Selettore meteo nella pausa e modalità automatica legata al turno ---
-const WEATHER_LABELS = { auto: "Automatico", clear: "Sereno", rain: "Pioggia", snow:"Neve",fog:"Nebbia",sunset:"Tramonto" };
+const WEATHER_LABELS = { auto: "Automatico", clear: "Sereno", rain: "Pioggia", snow:"Neve",fog:"Nebbia",sunset:"Tramonto",wet:"Dopo la pioggia" };
 function weatherTarget() {
   if (weatherMode === "rain") return 1;
   if (weatherMode !== "auto") return 0;
@@ -4403,6 +4461,7 @@ weatherPicker.innerHTML = `
     <button type="button" class="btn btn-small q-btn" data-weather="auto">AUTO</button>
     <button type="button" class="btn btn-small q-btn" data-weather="clear">SERENO</button>
     <button type="button" class="btn btn-small q-btn" data-weather="rain">PIOGGIA</button>
+    <button type="button" class="btn btn-small q-btn" data-weather="wet">DOPO LA PIOGGIA</button>
     <button type="button" class="btn btn-small q-btn" data-weather="fog">NEBBIA</button>
     <button type="button" class="btn btn-small q-btn" data-weather="snow">NEVE</button>
     <button type="button" class="btn btn-small q-btn" data-weather="sunset">TRAMONTO</button>
@@ -4429,7 +4488,7 @@ function setWeather(mode, instant = false) {
   if (!Object.hasOwn(WEATHER_LABELS,mode)) return false;
   weatherMode = mode;
   updateWeatherUI();
-  if (instant) rainAmt = weatherTarget();
+  if (instant) { rainAmt = weatherTarget(); wetAmt = mode === "wet" ? .92 : rainAmt; }
   applyLook();
   envCloud=rainAmt;
   rebuildEnv(isNight());
@@ -4460,7 +4519,13 @@ function updateWeatherFrame(dt, inside) {
   const t = (performance.now() * 0.001) % 1000;
   const night = isNight();
   const onFootNow = G.onFoot && G.state !== "menu";
-  roadUniforms.uWet.value = rainAmt;
+  wetAmt = Math.max(rainAmt, weatherMode === "wet" ? Math.min(.92, wetAmt + dt * .5) : wetAmt - dt / 90, 0);
+  // In Extreme tutto il suolo bagnato passa da js/bagnato3d.js; negli altri profili resta l'asfalto di prima.
+  const allGround = extreme && !inside && !MOBILE;
+  roadUniforms.uWet.value = allGround ? 0 : weatherMode === "wet" ? wetAmt : rainAmt;
+  const gw = wetGround.uniforms;
+  gw.uGwWet.value = allGround ? wetAmt : 0; gw.uGwRain.value = rainAmt; gw.uGwTime.value = t;
+  gw.uGwOn.value = roadUniforms.uReflOn.value; gw.uGwTex.value = roadUniforms.uReflTex.value; gw.uGwMat.value = roadUniforms.uReflMatrix.value;
   roadUniforms.uRain.value = rainAmt;
   roadUniforms.uTime.value = t;
   const dusk=hour!==null?1-THREE.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.15,.16):+night;
@@ -4583,7 +4648,7 @@ function updateWeatherFrame(dt, inside) {
 applyWeatherQuality();
 // ===== Qualità adattiva, selettore nella pausa e contatore FPS =====
 const QUALITY_LABELS = { extreme:"Extreme",ultra: "Ultra", high: "Alta", medium: "Media", low: "Bassa" };
-const perf = { fps: 60, last: performance.now(), warmup: performance.now() + 4500, window: 0, frames:0, bad: 0, good: 0, chipAt: 0 };
+const perf = { fps: 60, last: performance.now(), warmup: performance.now() + 4500, window: 0, frames:0, times: [], stalls: 0, bad: 0, good: 0, chipAt: 0 };
 function toast3d(text, cls) {
   const box = document.getElementById("toasts");
   if (!box) return;
@@ -4688,31 +4753,40 @@ function perfFrame(now) {
   const delta = Math.min(0.5, Math.max(0.0001, (now - perf.last) / 1000));
   perf.last = now;
   if (document.hidden || G.state!=="playing" || G.modal || renderer.getContext().isContextLost()) {
-    perf.frames=perf.window=perf.bad=perf.good=perf.slow=0;
+    perf.frames=perf.window=perf.bad=perf.good=perf.slow=0;perf.idle=true;
     return;
   }
+  // All'inizio della partita e a ogni cambio di camera si preparano effetti nuovi: si misura dopo.
+  if(perf.idle||perf.camera!==cameraMode){perf.idle=false;perf.camera=cameraMode;perfReset();}
   // La media dei reciproci sovrastima gli FPS quando si perdono fotogrammi.
   perf.fps = 1/(.92/perf.fps+.08*delta);
   if (now < perf.warmup) return;
+  // Gli scatti di caricamento non sono un gioco lento: i fotogrammi lunghissimi contano solo se sono tutti di fila.
+  if (delta > .12) { if (++perf.stalls < 8) return; } else perf.stalls = 0;
   perf.window += delta;
-  perf.frames++;
+  perf.frames++;perf.times.push(delta);
   if (perf.window < 1.6) return;
-  const measured=perf.frames/perf.window;
+  // Media senza il 10% di fotogrammi peggiori: uno scatto non deve abbassare la qualità, un ritmo lento sì.
+  const times=perf.times.sort((a,b)=>a-b),kept=Math.max(1,Math.ceil(times.length*.9));
+  let spent=0;for(let i=0;i<kept;i++)spent+=times[i];
+  const measured=kept/spent;perf.times=[];
   perf.frames=perf.window=0;
   const idx=levels3d.indexOf(profile);
   if (quality === "ultra") {
-    perf.slow=measured<40?(perf.slow||0)+1:0;
+    // Prima si riduce la risoluzione interna; il profilo si abbassa solo se non basta.
+    const roomy=ultraScale>(extreme?.62:.73);
+    perf.slow=measured<40&&!(extreme&&roomy)?(perf.slow||0)+1:0;
     if(perf.slow>=2){
       fallbackAuto(idx-1,"FPS bassi",measured<25?"low":autoQuality);
       return;
     }
     // Ridimensiona solo su Retina/grandi finestre, dopo più finestre di misura.
     const pixels = innerWidth * innerHeight * QUALITY_SETTINGS.ultra.pixelRatio ** 2;
-    const floor = Math.min(1, Math.max(0.72, Math.sqrt((extreme?2.45e6:3.6e6) / Math.min(pixels, Q.maxPixels))));
+    const floor = Math.min(1, Math.max(extreme?.6:0.72, Math.sqrt((extreme?1.45e6:3.6e6) / Math.min(pixels, Q.maxPixels))));
     perf.bad = measured < (extreme?51:49) ? perf.bad + 1 : 0;
     perf.good = measured > 58 ? perf.good + 1 : 0;
-    const next = Math.max(floor, Math.min(1, ultraScale + (perf.bad >= 2 ? -0.1 : perf.good >= 6 ? 0.05 : 0)));
-    if (ultraScale !== next) { ultraScale = next; resize(); perfReset(); }
+    const next = Math.max(floor, Math.min(1, ultraScale + (extreme&&measured<44 ? -0.15 : perf.bad >= 2 ? -0.1 : perf.good >= 6 ? 0.05 : 0)));
+    if (ultraScale !== next) { ultraScale = next; resize(); perfReset(); if(extreme)perf.warmup-=1800; }
     if(!extreme&&qualityMode==="auto"&&autoLimit>idx&&ultraScale===1&&perf.good>=7)
       applyQuality("extreme");
     return;
@@ -5082,7 +5156,7 @@ renderer.setAnimationLoop(stamp=>{
     }
   }else refl.beamAt=0;
   if(extreme&&!inside)clouds.step(dt);
-  surfaces.wetness(rainAmt,roadUniforms.uSnow.value);
+  surfaces.wetness(extreme?0:rainAmt,roadUniforms.uSnow.value);
   if (composer) {
     const speedN=(G.state==="playing"&&!onFoot)?THREE.MathUtils.clamp(p.speed/330,0,1):0;
     const u=gradePass.uniforms;
@@ -5105,6 +5179,10 @@ renderer.setAnimationLoop(stamp=>{
   detailsX.frame(dt,G,season,rainAmt,inside,night,pedPool,shot?.cockpit);
   if(director?.photo){marker.visible=false;arrows.count=arrowBorders.count=0;}
   placeAll();
+  if(!MOBILE){
+    carProbe??=createCarProbe({renderer,scene,pmrem});
+    carProbe.frame(extreme&&chase&&!inside&&!onFoot&&!shot?.cockpit&&!director?.photo&&G.state!=="menu",taxi,Terrain.heightAt(p.x,p.y),night?.8:.62+.3*wetAmt,noReflectMeshes);
+  }
   const showBody=taxiBody.visible;
   if(shot?.cockpit)taxiBody.visible=false;
   try{
@@ -5149,7 +5227,7 @@ window.taxi3d={report:free.report,works,edifici,arcades,baked,crash,props,weapon
   restoreTime(state){hour=state.hour;cycle=state.cycle;applyDayNight(isNight());updateQualityUI();},
   get quality(){return profile;},get season(){return seasons[season];},setSeason,setQuality, setAutoQuality, get qualityMode(){return qualityMode;}, get fps(){return perf.fps;},
   get autoQuality(){return autoQuality;}, get gpu(){return gpuName;}, get composer(){return composer;}, get post(){return !!composer;},
-  get weatherMode(){return weatherMode;}, setWeather, get rain(){return rainAmt;},
+  get weatherMode(){return weatherMode;}, setWeather, get rain(){return rainAmt;},get wet(){return wetAmt;},get cameraMode(){return cameraMode;},get carProbe(){return !!carProbe?.active;},
   get reflection(){return !!refl.rt && !refl.failed;}, get rainVisible(){return rainMesh.visible;},
   get lightning(){return lightning.flash;}, triggerLightning, get drops(){return dropAmt;}};
 

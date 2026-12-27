@@ -81,7 +81,9 @@ export function cascades(scene,sun){
       #else
         directLight.color *= smoothstep(.37,.48,max(abs(vDirectionalShadowCoord[1].x-.5),abs(vDirectionalShadowCoord[1].y-.5)));
       #endif
-    #endif`);
+      // La mappa che qui non conta, e i lati in controluce, non vanno né letti né illuminati.
+      directLight.visible=directLight.color.r+directLight.color.g+directLight.color.b>0.&&dot(geometryNormal,directLight.direction)>0.;
+    #endif`).replaceAll("RE_Direct( directLight,","if( directLight.visible ) RE_Direct( directLight,");
   let lastNear=-Infinity;
   const nearPosition=new T.Vector3();
   return (enabled,reflecting,night=false)=>{

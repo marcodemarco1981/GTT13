@@ -147,6 +147,7 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
   addEventListener("wheel",e=>{
     if(photo){e.preventDefault();distance=T.MathUtils.clamp(distance+e.deltaY*.04,15,106);}
   },{passive:false});
+  const spare=[];
   function rearView(p,y,cockpit,side=0){
     const yaw=p.angle-side*.41;
     mirror.position.set(p.x-side*3.6*Math.sin(p.angle),y+5.25,p.y+side*3.6*Math.cos(p.angle));
@@ -158,12 +159,15 @@ export function createDirector(renderer,scene,camera,taxi,game,resetCamera){
       renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(rt);
       renderer.render(scene,mirror);
       if(cockpit){
-        renderer.readRenderTargetPixels(rt,0,0,384,96,pixels);
-        for(let i=0;i<pixels.length;i+=4){
-          for(let k=i;k<i+3;k++)pixels[k]=Math.sqrt(255*pixels[k]);
-          pixels[i+3]=255;
-        }
-        (side?sides[side<0?0:1].getContext("2d"):rctx).putImageData(image,0,0);
+        // Lettura senza attesa: quella immediata fermava la scheda grafica per 40-50 ms a ogni specchio.
+        const view=side?sides[side<0?0:1].getContext("2d"):rctx,raw=spare.pop()||new Uint8Array(384*96*4);
+        renderer.readRenderTargetPixelsAsync(rt,0,0,384,96,raw).then(()=>{
+          for(let i=0;i<raw.length;i+=4){
+            for(let k=i;k<i+3;k++)pixels[k]=Math.sqrt(255*raw[k]);
+            pixels[i+3]=255;
+          }
+          view.putImageData(image,0,0);
+        }).catch(()=>{}).finally(()=>{spare.push(raw);});
       }
     }finally{
       renderer.setRenderTarget(prev);renderer.shadowMap.autoUpdate=shadows;taxi.userData.body.visible=visible;
