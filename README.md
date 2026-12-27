@@ -1350,7 +1350,7 @@ python3 tools/osm/bake_map.py
 
 ## Per OpenCode · stato al 27 dicembre 2026
 
-**Versione web: queste note riguardano la release 189.** Le novità web successive sono nella sezione "Release 190", più sotto. `CACHE` in `sw.js` è ora `taxi-udine-191`: va alzata a ogni modifica del gioco.
+**Versione web: queste note riguardano la release 189.** Le novità web successive sono nella sezione "Release 190", più sotto. `CACHE` in `sw.js` è ora `taxi-udine-192`: va alzata a ogni modifica del gioco.
 
 Il lavoro del 26 (sera) e del 27 dicembre è **solo nella versione Unreal**, che sta fuori da questo repository (cartella `GTT-Prova-Unreal`, accanto a questa) e non va pubblicata su GitHub. Le istruzioni complete sono nel suo `LEGGIMI.md`: leggerlo prima di toccarla.
 
@@ -1407,3 +1407,11 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - In Unreal le regole sono le stesse (`OreQuiete` e costanti in `Traffico.h`, `Quanti` in `Folla.cpp`): si cambiano insieme. In più, di notte stazione e stadio restano quasi vuoti se non c'è un evento.
 - Unreal: la pagina "Scegli il tuo taxi" ha l'aspetto di quella web e si apre prima di ogni turno, giro libero e visita (`ChiediTaxi`); un turno ripreso tiene il suo taxi. Nel web si apre la prima volta e poi da Opzioni. Prova: `prove.sh notte`.
 - `tests/libera.cjs`, `tests/citta.cjs` e `tests/mobilita.cjs` fallivano già con la 190, negli stessi punti.
+
+## Release 192 · Brasil Bar Caffè e viale Europa Unita
+
+- `js/brasil3d.js`: `brasilFront` costruisce la facciata (condominio chiaro con logge, Parrucchiere Shangai, Brasil Bar Caffè, negozio con la cornice arancione, dehors) e la usa `js/shopfronts3d.js`; `initBrasil`, chiamata da `js/bars3d.js`, muove traliccio, strisce, sfera a specchi, fari e musica. Le luci si accendono dalle 18 alle 6:30, a tempo con la canzone (`SONGS`: battute al minuto e primo colpo).
+- Musica: `audio/brasil1.m4a`, `brasil2.m4a`, `brasil3.m4a`, un solo lettore, in fila. Si sente entro 110 metri, più forte di notte e da vicino; la radio si abbassa. Dentro il bar continua, lontano si ferma. Come il resto di `audio/` non entra nella cache di `sw.js`.
+- La luce vera è quella condivisa dei locali (`lampSpots` in `js/bars3d.js`), che qui cambia colore: nessuna luce in più nella scena.
+- Tigli di viale Europa Unita: `tools/osm/bake_viali.py` li aggiunge a `js/viali.js`; davanti al bar il marciapiede resta libero (`LARGO`).
+- Unreal: stesso modello, esportato da `strumenti/brasil.js`; luci e musica in `Brasil.cpp`. Se cambia la facciata web va riesportata.

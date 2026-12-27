@@ -5,6 +5,7 @@
 // niente nomi inventati. Gli stili disponibili: bar, tabacchi, ristorante, kebab, centrosociale.
 // ============================================================
 import { pieceMat, cluster, tableSet, storefront } from "./pezzi3d.js?v=1";
+import { BRASIL, brasilFront } from "./brasil3d.js?v=4";
 import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
@@ -284,7 +285,7 @@ export function initShopfronts({ THREE, scene, M, G, camera, avoid }) {
     const rd = M.nearestRoad(gx, gz); if (!rd || !c.fixed && rd.dist > c.w / 2 + 16) return;
     const W = Math.max(15, Math.min(F.len - 3, v.kind === "tabacchi" ? 22 : v.kind === "ristorante" ? 34 : 26));
     F.g.userData.kind = v.kind; F.g.userData.room = v.at ? 14 : rd.dist - rd.w / 2; // marciapiede libero davanti
-    BUILDERS[v.kind](F.g, W, R, v.name, c.venue);
+    if (v.name === BRASIL.name) brasilFront(F.g, { B, C, K, sign, plane, canvasTex, std, glass, tableSet }); else BUILDERS[v.kind](F.g, W, R, v.name, c.venue);
     bake(F.g);
     doneVenue.add(c.venue);
     v.road = { x: Math.round(rd.x), y: Math.round(rd.y) };

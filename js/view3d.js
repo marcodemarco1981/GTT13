@@ -23,7 +23,7 @@ import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=5";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=106";
+import { initBars } from "./bars3d.js?v=109";
 import { createStreetLife } from "./vitaUltra.js?v=42";
 import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=3";
@@ -36,7 +36,7 @@ import { initShops } from "./shops3d.js?v=3";
 import { initFx } from "./fx3d.js?v=7";
 import { createExtras } from "./extras3d.js?v=2";
 import { initPlaces } from "./places3d.js?v=8";
-import { initShopfronts } from "./shopfronts3d.js?v=25";
+import { initShopfronts } from "./shopfronts3d.js?v=28";
 import { initPedZones } from "./pedzones3d.js?v=7";
 import { takeOver, freeze } from "./risparmio3d.js?v=1";
 import { skateClear } from "./skate3d.js?v=2";
@@ -5217,7 +5217,7 @@ window.taxi3d={report:free.report,works,edifici,arcades,baked,crash,props,weapon
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,
-  startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
+  brasil:bars3d.brasil, startBarNight:bars3d.startBarNight, enterBar:bars3d.enterBar, exitBar:bars3d.exitBar, interact:bars3d.footInteract,
   get insideBar(){return !!bars3d.inside();}, get barSave(){return bars3d.barSave;}, get barTip(){return bars3d.tipsy();},
   get hour(){return hour;},setHour,get cloudBackend(){return clouds.tex.name;},
   get cityBackend(){return cityActive?"WebGPU":"WebGL";},

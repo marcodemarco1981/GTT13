@@ -15,6 +15,7 @@ import { initZombi } from "./zombi3d.js?v=1";
 import { initCrowd } from "./crowd3d.js?v=64";
 import { initStation } from "./station3d.js?v=2";
 import { initSkate } from "./skate3d.js?v=2";
+import { initBrasil } from "./brasil3d.js?v=4";
 import { initGrigliata } from "./grigliata3d.js?v=3";
 import { initPadel3d } from "./padel3d.js?v=1";
 import { createRooms, STANZE } from "./stanze3d.js?v=2";
@@ -1394,6 +1395,7 @@ export function initBars(ctx) {
     moveLamp();
     crowd.update(dt);
     skate.update(dt);
+    brasil.update(dt);
     zombi.update(dt);
     errands.update(dt, t, foot);
     if(G.state==="playing")updateBrawl(dt);
@@ -1721,6 +1723,7 @@ export function initBars(ctx) {
   function addBlock(b){const all=[{...b},{...b,hw:b.hw+.8,hd:b.hd+.8}];footprints.push(all[0]);camBoxes.push(all[1]);return on=>{for(const v of all)v.x=on?b.x:1e9;};}
   const skate = initSkate({ THREE, scene, G, T, createPersonFigure, personK: PERSON_K, block: addBlock, foot, crowd });
   { const blast = crowd.blast; crowd.blast = (x, z, near, far) => { blast(x, z, near, far); skate.blast(x, z, Math.max(near, far * 0.35)); zombi.blast(x, z, near, far); }; }
+  const brasil = initBrasil({ THREE, scene, G, T, foot, lampSpots, block: addBlock });
   const errands = initErrands({ THREE, scene, M, G, T, createPersonFigure, animate: animateFoot, personK: PERSON_K });
 
   // Cose da usare con E e autobus da passeggero (js/usa3d.js).
@@ -1761,7 +1764,7 @@ export function initBars(ctx) {
     },
     // Volume solido in più; la funzione restituita lo toglie (false) o lo rimette (true).
     addBlock, use, events, talk, warm,
-    skate, crowd, zombi, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
+    skate, brasil, crowd, zombi, errands, station, grigliata, padel3d, BARS, addVenue, TAB, foot, barSave, barScene, startOnFoot, enterTaxi, enterBar, exitBar, footInteract: interactKey, footPunch, startBarNight,
     frame, updateCamera, inside: () => foot.inside || null, onFoot: () => G.onFoot, tipsy: () => foot.booze,
   };
 }
