@@ -1,5 +1,5 @@
 import {PATROLS,SERVICE} from "./cars3d.js?v=36";
-import {pursuit} from "./inseguimento3d.js?v=17";
+import {pursuit} from "./inseguimento3d.js?v=18";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);

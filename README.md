@@ -731,7 +731,8 @@ percorso, cerchio giallo = cliente, cerchio verde = destinazione, puntini rossi/
   è una scorciatoia senza multa. L'avviso in basso mostra lo stato del varco più vicino.
 - **Multe e penali**: collisione con auto o taxi rivale € 2,50; sosta con il passeggero a bordo
   vicino a un altro luogo di Udine (indirizzo sbagliato) € 1,50.
-- **Fine turno**: allo scadere del tempo. Se l'incasso lordo raggiunge l'obiettivo il turno è
+- **Fine turno**: il turno non ha durata; finisce quando l'obiettivo di incasso è raggiunto e
+  l'ultima corsa è chiusa. Ogni chiamata ha il suo tempo, calcolato sulla strada da fare. Il turno è
   superato, si sblocca quello successivo e i **crediti officina** sono `floor(netto)`; in caso
   contrario si riceve metà del netto (minimo 0) e il turno resta da riprovare. Il record di ogni
   turno è l'incasso lordo.
@@ -1484,3 +1485,14 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - **Tuffi** (`js/acqua3d.js`): spruzzi e schiuma nuovi, immagini in `assets/textures/acqua/`.
 - **Pizzeria Da Mario**: parcheggio asfaltato.
 - **Crediti**: Sandero e Omoda 9 sono modelli originali dell'autore del gioco.
+
+## Modifiche del 28 dicembre
+
+- Auto rubata e baracca sul lago sono un lavoro solo: si consegna l'auto in Via dei Prati, si brucia la baracca e si scappa con quella.
+- Via dei Prati è di ghiaia (circa 65 km/h); sull'erba si va al massimo sui 45 km/h.
+- Scritta «Missione compiuta» a ogni lavoro finito (`js/compiuta.js`).
+- Improperi con voce e scritta (`js/improperi.js`).
+
+## Crediti dei modelli
+
+«Bazooka Rocket Launcher» di Kamal Kashyap, CC BY 4.0: https://sketchfab.com/3d-models/bazooka-rocket-launcher-bb63e345604e4b83b213f7451f8903b7

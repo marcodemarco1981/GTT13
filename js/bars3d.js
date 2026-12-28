@@ -7,7 +7,7 @@
 import { createTalk } from "./dialoghi3d.js?v=1";
 import { createEvents } from "./eventi3d.js?v=1";
 import { createUse } from "./usa3d.js?v=2";
-import { initErrands } from "./errands3d.js?v=5";
+import { initErrands } from "./errands3d.js?v=6";
 import { entrances,room } from "./interni.js?v=39";
 import { dressPerson, PERSON_K, MATTIA, strike } from "./models3d.js?v=62";
 import { createDecor } from "./arredi3d.js?v=5";

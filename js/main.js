@@ -77,7 +77,7 @@
     const rs = $("btn-resume"), cp = T.checkpointInfo();
     if (rs) {
       rs.classList.toggle("hidden", !cp);
-      if (cp) { rs.textContent = "RIPRENDI TURNO"; rs.title = cp.shiftName + " · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · € " + Math.round(cp.income) + " · " + fmtTime(cp.timeLeft) + " rimasti"; }
+      if (cp) { rs.textContent = "RIPRENDI TURNO"; rs.title = cp.shiftName + " · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · € " + Math.round(cp.income) + ""; }
     }
     const btn = $("btn-play");
     if (btn) btn.textContent = save.unlocked > 1 ? "GIOCA · " + playable.name.toUpperCase() : "GIOCA";
@@ -85,7 +85,7 @@
     if (box) {
       const best = Math.max(0, ...Object.values(save.bests || {}));
       const cv = window.TaxiCareer ? window.TaxiCareer.view() : null;
-      let txt = (cp ? "Turno salvato: <b>" + esc(cp.shiftName) + "</b> · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · " + fmtEur0(cp.income) + " · " + fmtTime(cp.timeLeft) + " rimasti · " : "") + (cv ? "Grado: <b>" + esc(cv.rank) + "</b> · " : "") + "Crediti officina: <b>" + fmtEur(save.credits) + "</b> · Turni sbloccati: <b>" + save.unlocked + "/" + T.SHIFTS.length + "</b> · Consegne: <b>" + save.totalFares + "</b>";
+      let txt = (cp ? "Turno salvato: <b>" + esc(cp.shiftName) + "</b> · " + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + " · " + fmtEur0(cp.income) + " · " : "") + (cv ? "Grado: <b>" + esc(cv.rank) + "</b> · " : "") + "Crediti officina: <b>" + fmtEur(save.credits) + "</b> · Turni sbloccati: <b>" + save.unlocked + "/" + T.SHIFTS.length + "</b> · Consegne: <b>" + save.totalFares + "</b>";
       if (best > 0) txt += " · Record: <b>" + fmtEur(best) + "</b>";
       box.innerHTML = txt;
     }
@@ -127,7 +127,7 @@
         "<span class='sc-state'>" + stateTxt + "</span>" +
         "<span class='sc-name'>" + esc(s.name) + "</span>" +
         "<span class='sc-desc'>" + esc(s.desc) + "</span>" +
-        "<span class='sc-meta'><span>Obiettivo <b>" + fmtEur0(s.target) + "</b></span><span>Durata <b>" + Math.round(s.time) + "s</b></span><span>Rivali <b>" + s.rivals + "</b></span><span>Mancia <b>" + fmtEur0(s.tipMax) + "</b></span></span>" +
+        "<span class='sc-meta'><span>Obiettivo <b>" + fmtEur0(s.target) + "</b></span><span>Durata <b>libera</b></span><span>Rivali <b>" + s.rivals + "</b></span><span>Mancia <b>" + fmtEur0(s.tipMax) + "</b></span></span>" +
         extra;
       if (unlocked) {
         card.addEventListener("click", () => { T.ensureAudio(); T.audio.click(); T.startShift(s.id); });
@@ -258,11 +258,11 @@
       notes += "<div class='end-unlock' style='background:rgba(138,47,42,.2);border-color:#8a2f2a;color:#ffd9d5'>Mancavano <b>" + fmtEur(Math.max(0, r.target - r.income)) + "</b> all'obiettivo. Crediti di consolazione: <b>+" + fmtEur0(r.creditsGained) + "</b>" + (r.isBest ? " · nuovo record personale" : "") + "</div>";
     }
     const cp = !r.win ? r.checkpoint : null;
-    if (cp) notes += "<div class='end-unlock'>💾 Puoi riprendere dall'ultima corsa conclusa: <b>" + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + "</b>, <b>" + fmtEur0(cp.income) + "</b> incassati, <b>" + fmtTime(cp.timeLeft) + "</b> rimasti.</div>";
+    if (cp) notes += "<div class='end-unlock'>💾 Puoi riprendere dall'ultima corsa conclusa: <b>" + cp.fares + (cp.fares === 1 ? " consegna" : " consegne") + "</b>, <b>" + fmtEur0(cp.income) + "</b> incassati.</div>";
     const showNext = r.win && r.nextShiftId && r.nextUnlocked;
     box.innerHTML =
       "<h2 class='end-title " + (r.win ? "ok" : "fail") + "'>" + (r.win ? "TURNO COMPLETATO!" : "TURNO NON RIUSCITO") + "</h2>" +
-      "<p class='end-sub'>" + esc(r.shiftName) + " · tempo rimasto " + fmtTime(r.timeLeft) + "</p>" +
+      "<p class='end-sub'>" + esc(r.shiftName) + " · corse " + r.fares + "</p>" +
       "<div class='end-big'>" + (r.win ? "+ " : "") + fmtEur(r.net) + " <span style='font-size:.45em;color:#cdb896'>netti</span></div>" +
       "<div class='end-grid'>" + grid + "</div>" +
       notes + careerNotes(r) +

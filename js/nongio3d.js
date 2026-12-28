@@ -57,10 +57,19 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
     him=spawnPedFigure("#5a3b2c",7);him.visible=false;cabin=build();cloud=createMushroom({T,scene});
   }
   function fresh(){
-    s={stage:0,x:PARK.x,y:PARK.y,a:0,hits:0,mine:0,throwT:2,t:0,flame:0,stuck:0,told:false};
-    // Già fatta in una partita precedente: si ritrova il cratere e Nongio è libero per altri lavori.
-    const over=only()?only()!=="baracca":done.baracca&&start()!=="baracca",boom=over&&done.baracca;
-    cabin.char(boom?1:0);cabin.blow(!!boom);cloud.stop();if(over)Object.assign(s,{stage:6,gone:true});return s;
+    // La baracca non è un lavoro a sé: comincia quando gli consegni l'auto rubata (begin). Fino ad allora Nongio è libero.
+    s={stage:6,gone:true,x:PARK.x,y:PARK.y,a:0,hits:0,mine:0,throwT:2,t:0,flame:0,stuck:0};
+    const boom=!!done.baracca&&!only();
+    cabin.char(boom?1:0);cabin.blow(boom);cloud.stop();return s;
+  }
+  // Consegnata l'auto: Nongio scende, la baracca è di nuovo in piedi e si passa alle molotov.
+  function begin(){
+    if(!s)return;
+    Object.assign(s,{stage:3,gone:false,board:false,hits:0,mine:0,throwT:2,t:0,flame:0,stuck:0,quiet:0,hiss:0});
+    cabin.char(0);cabin.blow(false);cloud.stop();beside();
+    const free=G.run.free;free.molotov=6;free.equipped=7;free.light=false;cloud.prepare(CABIN.x,CABIN.y);
+    cabin.crater.visible=true;cabin.crater.position.y=-60;cabin.crater.traverse(o=>{o.frustumCulled=false;});s.warm=4; // shader del cratere pronti prima del botto
+    say(mobile?"Bella. Scendi: MIRA, trascina e FUOCO sulla baracca. Poi scappiamo con questa.":"Bella. Scendi: tasto destro o B per mirare, clic o F per lanciare. Poi scappiamo con questa.");
   }
   // Cammina verso un punto scansando i muri; true quando è arrivato.
   const walk=(to,stop,dt,fast)=>walkOf(s,to,stop,dt,fast),beside=()=>besideOf(s);
@@ -80,12 +89,8 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
   function interact(){
     if(!s||!G.onFoot||dist(foot,s)>24)return false;
     const free=G.run.free;
-    if(s.stage===0){
-      s.stage=1;start("baracca");say("Sono Nongio. Al laghetto c’è una vecchia baracca abbandonata: portami là, stanotte le diamo fuoco.");
-      return true;
-    }
     if(s.stage===3&&!free.molotov){free.molotov=6;free.equipped=7;say("Tieni, ne ho ancora.");return true;}
-    if(s.stage<6){say(s.stage<3?"Andiamo, prendi l’auto.":s.stage===3?"Mira alla baracca e lancia!":"Via, via!");return true;}
+    if(s.stage<6){say(s.stage===3?"Mira alla baracca e lancia!":"Via, via!");return true;}
     return false;
   }
   // Molotov caduta (di chiunque): conta se è sulla baracca.
@@ -107,7 +112,8 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
   // Lo scoppio: botto forte del motore dei razzi, più fungo, scossa, onde nel lago e danni a chi è rimasto vicino.
   function detonate(who){
     const {x,y}=CABIN,d=dist(who,CABIN),free=G.run.free;
-    cabin.blow(true);cloud.start(x,y);weapon.boom(x,3,y,3);weapon.quake(3.2/(1+d*.004));
+    const fuga=[free.stolen,free.stolenTraffic].filter(Boolean);for(const a of fuga)a.scudo=true;
+    cabin.blow(true);cloud.start(x,y);weapon.boom(x,3,y,3);for(const a of fuga)delete a.scudo;weapon.quake(3.2/(1+d*.004));
     game.audio._noise?.(5.5,.55/(1+d*.004),"lowpass",105,.7,Math.min(1.2,d/600));game.audio._noise?.(2.4,.3/(1+d*.004),"bandpass",320,.6,.1);
     fx.emitDebris(x,6,y,mobile?40:120,"#2a201a",0,0,120,true);
     bars.crowd.blast?.(x,y,75,520);
@@ -126,26 +132,8 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
     const p=G.player,who=G.onFoot?foot:p,free=G.run.free,car=!G.onFoot&&free.ride!=="bike";
     if(s.warm>0&&--s.warm===0){cabin.crater.traverse(o=>{o.frustumCulled=true;});if(!cabin.gone)cabin.crater.visible=false;}
     cabin.root.visible=Math.hypot(CABIN.x-G.camera.x,CABIN.y-G.camera.y)<1300;
-    if(s.stage===0&&!s.called&&(s.wait=(s.wait||0)+dt)>9){s.called=true;game.toast("📱 Messaggio: «Sono Nongio. Ti aspetto in Parco Cairoli, ho un lavoro per stanotte.»","info",7000);}
-    if(s.stage===0)s.a=dist(who,s)<60?Math.atan2(who.y-s.y,who.x-s.x):s.a;
-    else if(s.stage===1){
-      if(car&&dist(p,s)<34&&(p.speed||0)<10){s.stage=2;say("Bella macchina. Al laghetto, in Via dei Prati.");}
-      else{
-        if(walk(who,G.onFoot?9:14,dt))s.a=Math.atan2(who.y-s.y,who.x-s.x);
-        // Rimasto indietro o incastrato: riappare poco dietro di te.
-        if(G.onFoot&&(s.stuck>2.5||dist(foot,s)>150)){s.stuck=0;s.x=foot.x-Math.cos(foot.angle)*16;s.y=foot.y-Math.sin(foot.angle)*16;}
-        if(!G.onFoot&&!car&&!s.told){s.told=true;say("In bici in due? Trova un’auto.");}
-      }
-    }else if(s.stage===2){
-      s.x=p.x;s.y=p.y;
-      if(G.onFoot){beside();s.stage=dist(foot,stop)<150?3:1;}
-      else if(!p.plunge&&dist(p,stop)<60&&(p.speed||0)<6){beside();s.stage=3;}
-      if(s.stage===3){
-        free.molotov=6;free.equipped=7;free.light=false;cloud.prepare(CABIN.x,CABIN.y);
-        cabin.crater.visible=true;cabin.crater.position.y=-60;cabin.crater.traverse(o=>{o.frustumCulled=false;});s.warm=4; // shader del cratere pronti prima del botto
-        say(mobile?"Ci siamo. Scendi: MIRA, trascina e FUOCO sulla baracca.":"Ci siamo. Scendi: tasto destro o B per mirare, clic o F per lanciare.");
-      }
-    }else if(s.stage===3){
+    if(s.stage===6)return;
+    if(s.stage===3){
       const place=at(-7,CABIN.hd+30);
       if(dist(who,CABIN)<190&&walk(place,2.5,dt)){
         s.a=Math.atan2(CABIN.y-s.y,CABIN.x-s.x);
@@ -173,7 +161,7 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
       if(s.t>=BURN){s.stage=5;s.quiet=3.2;detonate(who);}
     }
     if(s.stage>=4&&s.stage<6&&!s.board){
-      const go=car&&dist(p,s)<46&&(p.speed||0)<14;
+      const go=car&&free.ride==="car"&&dist(p,s)<46&&(p.speed||0)<14;
       if(go){s.board=true;if(s.stage===5)say("Via, via, via!");}
       else if(s.stage===5)walk(who,G.onFoot?11:14,dt);
       else if(s.t>ALARM){if(walk(at(-10,CABIN.hd+170),6,dt,34))s.a=Math.atan2(CABIN.y-s.y,CABIN.x-s.x);}
@@ -182,25 +170,25 @@ export function createNongio({T,scene,G,game,bars,spawnPedFigure,weapon,fx,done,
     if(s.quiet>0&&(s.quiet-=dt)<=0)say(s.board?"Hai visto che botto?!":"Madonna che botto! Torna all’auto, via da qui!");
     if(s.board){s.x=p.x;s.y=p.y;if(G.onFoot){beside();s.board=false;}}
     if(s.stage===5&&dist(who,CABIN)>420){
-      s.stage=6;done.baracca=(done.baracca||0)+1;free.cash+=REWARD;const riding=s.board;s.board=false;s.gone=true;
+      s.stage=6;done.baracca=(done.baracca||0)+1;done.auto=(done.auto||0)+1;free.cash+=REWARD;window.GttCompiuta();const riding=s.board;s.board=false;s.gone=true;
       game.toast((riding?"Nongio: «Lasciami qui. Tu non mi hai mai visto.»":"Nongio se l’è cavata da solo.")+(only()?"":" · +"+REWARD+" €"),"good",6000);
     }
     if(s.stage===6)return;
-    him.visible=!s.gone&&s.stage!==2&&!s.board&&Math.hypot(s.x-G.camera.x,s.y-G.camera.y)<600;
+    him.visible=!s.gone&&!s.board&&Math.hypot(s.x-G.camera.x,s.y-G.camera.y)<600;
     him.position.set(s.x,.35,s.y);him.rotation.y=-s.a;
   }
   // Indicazione in alto: null quando la missione non è in corso.
   function goal(){
-    if(!s||s.stage<1||s.stage>5)return null;
+    if(!s||s.stage<3||s.stage>5)return null;
     const left=Math.max(0,NEED-s.hits),x=mobile?"AZIONE":"X";
-    return {target:s.stage===1?(G.onFoot?G.player:s):s.stage===2?stop:s.stage===5?(G.onFoot?G.player:{x:near.x+(near.x-CABIN.x)*8,y:near.y+(near.y-CABIN.y)*8}):CABIN,
-      title:"La baracca sul lago",text:["","Sali in auto con Nongio","Porta Nongio al laghetto, in Via dei Prati",
-        G.run.free.molotov?"Lancia le molotov sulla baracca: ancora "+Math.max(1,left):"Molotov finite: "+x+" vicino a Nongio",s.t>ALARM?"SCAPPA! Sta per esplodere":"La baracca brucia","Allontanati dal laghetto"][s.stage]};
+    return {target:s.stage===5?(G.onFoot?G.player:{x:near.x+(near.x-CABIN.x)*8,y:near.y+(near.y-CABIN.y)*8}):CABIN,
+      title:"Un’auto per Nongio",text:s.stage===3?(G.run.free.molotov?"Lancia le molotov sulla baracca: ancora "+Math.max(1,left):"Molotov finite: "+x+" vicino a Nongio"):s.stage===4?(s.t>ALARM?"SCAPPA! Sta per esplodere":"La baracca brucia"):"Scappa dal laghetto con l’auto"};
   }
   return {look:(camera,dt)=>cloud?.look(camera,dt),frame,interact,onFire,goal,target:()=>cabin?.root.visible&&!cabin.gone?[cabin.root]:[],get stage(){return s?.stage??0;},get state(){return s;},
     // Il laghetto è fuori mano: finché la baracca non esplode nessuno chiama i vigili.
+    begin,locked:w=>!!s&&s.stage>=3&&s.stage<6&&Math.hypot(w.x-CABIN.x,w.y-CABIN.y)<320,
     remote:w=>!!s&&(s.stage===3||s.stage===4)&&Math.hypot(w.x-CABIN.x,w.y-CABIN.y)<150,
-    busy:()=>!s||s.stage<6,walk:walkOf,beside:besideOf,replay(){if(s)s.owner=null;},
+    busy:()=>!!s&&s.stage<6,walk:walkOf,beside:besideOf,replay(){if(s)s.owner=null;},
     // Fuori dalla sua missione lo muovono i lavori successivi (js/lavori3d.js).
     show(o){if(!him||s?.stage!==6)return;him.visible=!!o&&Math.hypot(o.x-G.camera.x,o.y-G.camera.y)<600;if(o){him.position.set(o.x,.35,o.y);him.rotation.y=-o.a;}}};
 }

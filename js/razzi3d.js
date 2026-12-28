@@ -2,6 +2,7 @@
 // I calcoli usano la quota "piana" (senza il colle): i materiali di Three la alzano nello shader,
 // mentre sprite e ShaderMaterial la aggiungono qui con Terrain.heightAt.
 import {granate,THROWN} from "./granate3d.js?v=3";
+import {GLTFLoader} from "./vendor/three/addons/loaders/GLTFLoader.js";
 export {THROWN};
 export const ROCKETS=6;
 const RELOAD=1,MAX_FLYING=3,RANGE=900;
@@ -60,6 +61,14 @@ export function razzi({THREE:T,scene,dom,G,game,bars,fx,parkedCars,blastParked,w
   block(weapon,mats.dark,2.42,.44,0,.06,.3,.06);                // mirino anteriore
   warhead(loaded);loaded.position.x=2.45;weapon.add(loaded);
   weapon.traverse(o=>{if(o.isMesh)o.castShadow=!mobile;});
+  // Il modello vero («Bazooka Rocket Launcher» di Kamal Kashyap, CC BY 4.0) prende il posto del tubo appena è caricato.
+  new GLTFLoader().load("assets/models/lanciarazzi.glb",g=>{
+    const tubo=g.scene.getObjectByName("SM_Lanciarazzi"),testata=g.scene.getObjectByName("SM_Testata");
+    if(!tubo||!testata)return;
+    for(const o of [...weapon.children])if(o!==loaded)weapon.remove(o);
+    loaded.clear();loaded.position.x=0;
+    for(const [o,in_] of [[tubo,weapon],[testata,loaded]]){o.scale.multiplyScalar(6);o.traverse(m=>{if(!m.isMesh)return;m.castShadow=!mobile;const n=m.material.name;m.material=/wood/.test(n)?mats.wood:/rocket/.test(n)?mats.olive:mats.dark;});in_.add(o);}
+  });
 
   function radial(stops,size=128){
     const c=document.createElement("canvas");c.width=c.height=size;

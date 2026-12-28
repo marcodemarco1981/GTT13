@@ -1,13 +1,13 @@
 import {driveCar,PARKED_MODELS,modelOf,SERVICE,serviceMaterial,flashPhase} from "./cars3d.js?v=36";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=26";
+import {interventi} from "./interventi.js?v=27";
 import {createItems} from "./oggetti3d.js?v=1";
-import {createNongio,PARK} from "./nongio3d.js?v=11";
-import {createJobs} from "./lavori3d.js?v=5";
-import {createShiftJobs} from "./turni3d.js?v=2";
+import {createNongio,PARK} from "./nongio3d.js?v=13";
+import {createJobs} from "./lavori3d.js?v=7";
+import {createShiftJobs} from "./turni3d.js?v=3";
 import {createMissions,loadFree} from "./missioni3d.js?v=3";
-import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=9";
+import {razzi,ROCKETS,THROWN} from "./razzi3d.js?v=12";
 
 // Soldi, scorte e missioni si salvano a parte (js/missioni3d.js): nessuna scrittura nel profilo del tassista.
 export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid,takeTraffic,giveTraffic,dropTraffic,spawnPedFigure,vehicle,fallbackCar,active,reset,refresh,dom,occluders,blastParked,windowsNear,heatParked,flammable,char,crush}){
@@ -148,10 +148,13 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(G.run?.free===state)Object.assign(G.player,state.taxi);
     state.ride=null;taxi.userData.body.visible=true;
   }
+  let bloccata=false;
   function nearest(){
     // Prima i mezzi fermi a portata di mano, poi quelli in movimento che si possono fermare con un cenno.
     let best=null,d=20;
-    const see=(kind,obj,l,moving=false)=>{if(l<d){best={kind,obj,moving};d=l;}};
+    const solo=nongio.locked(foot);bloccata=false;
+    // Vicino al laghetto, durante il lavoro, si riprende solo l'auto della fuga.
+    const see=(kind,obj,l,moving=false)=>{if(l>=d)return;if(solo&&(kind==="parked"||kind==="traffic")&&obj!==state.stolen&&obj!==state.stolenTraffic){bloccata=true;return;}best={kind,obj,moving};d=l;};
     for(const a of state.bikes)see("bike",a,dist(foot,a));
     for(const a of parkedCars)if(!a.vx&&!a.vz)see("parked",a,Math.hypot(a.x-foot.x,a.z-foot.y));
     const still=c=>!((c.speed||0)>1.5)||c.halt>0;
@@ -192,6 +195,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   let stolenEmpty=false;
   function steal(a){
     stolenEmpty=!!a?.obj?.abandoned;
+    if(!a&&bloccata)return T.toast("Nongio: «Lascia stare le altre, scappiamo con la nostra.»","info");
     if(!a)return T.toast(window.TAXI_TOUCH?"Avvicinati a un’auto o a una bici: comparirà il pulsante per fermarla o prenderla.":"Avvicinati a un’auto o a una bici: G ferma chi passa, poi G per prenderla.","info");
     const p=G.player,{kind}=a;
     if(a.moving){
@@ -267,7 +271,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
       s.stage=3;s.flight=0;s.origin={x:foot.x,y:foot.y};
       bars.facePoint(club);T.audio._noise(.46,.19,"bandpass",870);
     }else if(s.stage===4&&dist(foot,dealer)<24){
-      s.stage=5;done.film=(done.film||0)+1;s.cash+=70;T.toast("Fine delle riprese"+(s.mission?"":" · +70 €"),"good");
+      s.stage=5;done.film=(done.film||0)+1;s.cash+=70;window.GttCompiuta();T.toast("Fine delle riprese"+(s.mission?"":" · +70 €"),"good");
     }else if(s.stage>=2&&(s.rockets<ROCKETS||s.grenades<THROWN||s.molotov<THROWN)&&dist(foot,dealer)<24){
       if(!s.mission){if(s.cash<20)return T.toast("Fondi insufficienti · Y per una consegna","bad");s.cash-=20;}
       s.rockets=ROCKETS;s.grenades=s.molotov=THROWN;T.toast("Ricaricato · razzi, bombe e molotov"+(s.mission?"":" · −20 €"),"good");
@@ -276,7 +280,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
   function deliver(){
     if(state.mission&&(state.mission!=="pellicola"||state.over))return;
     if(!state.parcel&&dist(foot,dealer)<24){state.parcel=true;track("pellicola");T.toast("Nico: «Porta la pellicola al montatore in Piazza Matteotti.»","info");}
-    else if(state.parcel&&dist(foot,delivery)<45){state.parcel=false;state.cash+=25;done.pellicola=(done.pellicola||0)+1;T.toast("Pellicola consegnata"+(state.mission?"":" · +25 €"),"good");}
+    else if(state.parcel&&dist(foot,delivery)<45){state.parcel=false;state.cash+=25;done.pellicola=(done.pellicola||0)+1;window.GttCompiuta();T.toast("Pellicola consegnata"+(state.mission?"":" · +25 €"),"good");}
     else T.toast(state.parcel?"Consegna la pellicola in Piazza Matteotti":"Ritira la pellicola da Nico","info");
   }
   addEventListener("keydown",e=>{
@@ -431,7 +435,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     }
   }
   let pinT=0,ended=null;
-  const IDS=["film","pellicola","baracca","fuga","auto"];
+  const IDS=["film","pellicola","auto","fuga"];
   const snapshot=()=>{const s=state;return {cash:s.cash,kits:s.kits,rockets:s.rockets,grenades:s.grenades,molotov:s.molotov,parcel:!!s.parcel,film:s.stage>=2?2:0,done:{...done},track:progress.track};};
   // Missione finita durante un turno: prima si seminano i vigili, poi si torna al taxi.
   function back(){
@@ -445,7 +449,7 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(id==="film")return {title:"Il film di Nico",target:s.stage===2?club:dealer,key:s.stage===2?"":s.stage>=5?"ricarica · 20 €":["parla",s.mission?"prendi il lanciarazzi":"compra · 20 €","","","riscuoti"][s.stage],
       text:["Incontra Nico in Piazza Libertà",s.mission?"Fatti dare il lanciarazzi di scena":"Compra il lanciarazzi di scena · 20 €",s.rockets?"Colpisci DA SAVIANO, in Largo del Teatro":"Razzi finiti: ricarica da Nico","Riprese in corso","Torna da Nico a riscuotere","Da Nico ricarichi razzi, bombe e molotov"][s.stage]};
     if(id==="pellicola")return {title:"La pellicola",target:s.parcel?delivery:dealer,text:s.parcel?"Consegnala in Piazza Matteotti":"Ritirala da Nico in Piazza Libertà"};
-    if(id==="baracca")return nongio.goal()||{title:"La baracca sul lago",target:PARK,text:"Incontra Nongio in Parco Cairoli",key:"parla"};
+    if(id==="baracca")return jobs.goal("auto");
     return jobs.goal(id);
   }
   function offer(id){
@@ -453,15 +457,13 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     return {film:{title:"Il film di Nico",text:"Un’esplosione da girare in Largo del Teatro",pay:70,done:done.film,active:s.stage>0&&s.stage<5},
       pellicola:{title:"La pellicola",text:"Da Piazza Libertà a Piazza Matteotti, tutte le volte che vuoi",pay:25,done:done.pellicola,active:!!s.parcel},
       baracca:{title:"La baracca sul lago",text:"Una notte di fuoco con Nongio",pay:120,done:done.baracca,active:!!nongio.goal()},
-      fuga:{title:"Passaggio scottante",text:"Semina i vigili e porta Nongio in stazione",pay:150,done:done.fuga,active:busy==="fuga",locked:done.baracca?"":"Prima: La baracca sul lago"},
-      auto:{title:"Un’auto per Nongio",text:"Rubane una e consegnala sana",pay:170,done:done.auto,active:busy==="auto",locked:done.fuga?"":"Prima: Passaggio scottante"}}[id];
+      fuga:{title:"Passaggio scottante",text:"Semina i vigili e porta Nongio in stazione",pay:150,done:done.fuga,active:busy==="fuga",locked:done.auto?"":"Prima: Un’auto per Nongio"},
+      auto:{title:"Un’auto per Nongio",text:"Rubane una, brucia la baracca sul lago e scappa",pay:290,done:done.auto,active:busy==="auto"||nongio.busy()}}[id];
   }
   missions.connect({
     list:()=>IDS.map(id=>({id,...offer(id),at:aim(id).target,on:progress.track===id})),
     pick(id){
       track(id);pinT=0;
-      // Rifare la baracca: si ricostruisce e Nongio torna ad aspettare.
-      if(id==="baracca"&&done.baracca&&!nongio.goal()&&!jobs.active()&&nongio.stage===6)nongio.replay();
     },
     quit(){const s=state;if(!s?.mission)return;if(!s.over?.ok)s.over={ok:false,why:"abbandonata"};if(s.ride||G.onFoot)T.toast("Torna al taxi per riprendere il turno","info");},
     wipe(){missions.erase();for(const k in done)delete done[k];progress.track="film";nongio.replay();

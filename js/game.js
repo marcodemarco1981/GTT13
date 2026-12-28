@@ -299,7 +299,8 @@
   function crowdHit(kind) {
     const run = kind === "runover";
     audio.thud(1); G.camera.shake = Math.max(G.camera.shake, run ? 10 : 6);
-    if (run) { audio.crash(); audio.say("Aaaah!"); }
+    if (run) audio.crash();
+    window.GttImproperi.grida("i", G.player.x, G.player.y);
     const r = G.run;
     if (!r) return;
     // Stessa persona o stesso gruppo nello stesso istante: una multa sola, la più alta.
@@ -383,7 +384,7 @@
     }
     if(!audio.mix?.effect("hit",.28))audio.thud(.6);
     audio.mix?.effect("gasp",.14,null,"voice",.1);
-    audio.say(["Ahi!", "Ma sei matto?", "Aiuto!", "Chiamo i vigili!"][(Math.random() * 4) | 0]);
+    window.GttImproperi.grida("i", hit ? hit.x : x, hit ? hit.y : y);
     G.camera.shake = Math.max(G.camera.shake, 4);
     const run = G.run;
     if(run?.free)run.free.assault=true;
@@ -689,8 +690,8 @@
     hideFlash();
     updateGateColors(shift, G.animT);
     setState("playing");
-    if (resume) toast("↩ Turno ripreso dall'ultima corsa: " + G.run.fares + (G.run.fares === 1 ? " consegna, " : " consegne, ") + fmtEur0(G.run.income) + " incassati, " + fmtTime(G.run.timeLeft) + " rimasti.", "good", 6000);
-    else toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + " in " + fmtTime(shift.time), "info");
+    if (resume) toast("↩ Turno ripreso dall'ultima corsa: " + G.run.fares + (G.run.fares === 1 ? " consegna, " : " consegne, ") + fmtEur0(G.run.income) + " incassati.", "good", 6000);
+    else toast(shift.icon + " " + shift.full + " — obiettivo " + fmtEur0(shift.target) + ". Ogni chiamata ha il suo tempo.", "info");
     spawnTraffic(trafficNow());
     updateHUD();
     return true;
@@ -880,6 +881,12 @@
       { const vp = venueOf(pick), t = vp && window.TaxiVenueTalk && window.TaxiVenueTalk[vp.kind];
         if (t && t.mood && (!call.mood || call.mood.id !== t.mood) && Math.random() < 0.55) { const mm = MOODS.find((x) => x.id === t.mood); if (mm) { if (call.mood) call.tipMax /= call.mood.mul; call.mood = mm; call.tipMax *= mm.mul; } } }
     }
+    // Il tempo della chiamata: strada fino al cliente e poi alle destinazioni, a circa 29 km/h, più 20 s. Le storie hanno i loro tempi.
+    if (!story && !run.practice) {
+      let lunga = playerPathDist, da = pick;
+      for (const l of call.stops) { const t = M.routeTo(da.x, da.y, l.node); lunga += t ? t.dist : Math.hypot(l.x - da.x, l.y - da.y); da = l; }
+      call.scade = (lunga / 27 + 20 + 10 * (call.stops.length - 1)) * calma();
+    }
     G.previewPickup = null;
     audio.radio();
     toast("📻 Radio Taxi: cliente in " + pick.name + "! Chi arriva primo lo carica.", "info");
@@ -1031,7 +1038,7 @@
     if (hooks.onDelivered) hooks.onDelivered(call);
     if (run.income >= s.target && !run.targetHit) {
       run.targetHit = true;
-      toast("Obiettivo di incasso raggiunto! Continua per il record e i crediti extra.", "info");
+      toast("Obiettivo di incasso raggiunto! Turno completato.", "good");
     }
     updateHUD();
   }
@@ -1275,6 +1282,13 @@
     if (vera) { if (vf > maxSpeed) vf = Math.max(maxSpeed, vf - 60 * dt); }
     else if (vf > maxS) vf = Math.max(maxS, vf - 1000 * dt);
     vf=Math.max(vf,cycling?-6:-PHYS.maxReverse);
+    // Sull'erba si va al massimo sui 45 km/h, sulla ghiaia di Via dei Prati sui 65. In centro fuori strada c'è il lastricato.
+    const ghiaia = !offroad && !!nr && nr.name === "Via dei Prati", erba = offroad && !M.pointInZTL(p.x, p.y);
+    if ((ghiaia || erba) && !cycling) {
+      const tetto = erba ? 42 : 60;
+      if (Math.abs(vf) > tetto) vf = Math.sign(vf) * Math.max(tetto, Math.abs(vf) - 240 * dt);
+      if (Math.abs(vf) > 14) G.camera.shake = Math.max(G.camera.shake, erba ? 1.8 : .8);
+    }
     // Assistenza alle fermate: rallenta dolcemente soltanto rilasciando l'acceleratore.
     const call = G.call;
     const stop = call && (call.phase === "pickup" ? call.pickup : call.phase === "carrying" ? call.dest : null);
@@ -1410,7 +1424,7 @@
     }
     p.boostT = Math.max(0, (p.boostT || 0) - dt);
     const drifting = (hb && spd > 75) || Math.abs(vs) > 90 || (p.ctlDrift && Math.abs(vs) > 14);
-    p.fxDrift = drifting && spd > 50; p.fxBrake = brk && vf > 60 && (p.brakeP || 0) > 0.8; p.fxDust = offroad && spd > 28;
+    p.fxDrift = drifting && spd > 50; p.fxBrake = brk && vf > 60 && (p.brakeP || 0) > 0.8; p.fxDust = (offroad && spd > 28) || (spd > 22 && p.streetName === "Via dei Prati");
     const marking = drifting || (vera && (p.fis.ruota > .25 || p.fis.slitta > .12)) || (brk && vf > 55 && (p.brakeP || 0) > 0.9) || (Math.abs(p.steer) > 0.93 && spd > 98);
     if (marking && spd > 40) {
       const nrl = { x: p.x - nfx * 6 - nfy * 4, y: p.y - nfy * 6 + nfx * 4 };
@@ -1685,7 +1699,7 @@
           G.camera.shake = Math.max(G.camera.shake, 5.5);
           addSparks((p.x + c.x) / 2, (p.y + c.y) / 2, 9, "#ffcf6a");
           addPop(p.x, p.y - 20, run.practice ? "Incidente!" : "Incidente! " + fmtEur(multa(COLLISION_FINE)), "#ff6b5e", 10, 1.3);
-          audio.crash(); audio.horn(); audio.say(["Ma dove guardi!", "Sveglia!", "Orcocan!"][(Math.random() * 3) | 0]);
+          audio.crash(); audio.horn(); window.GttImproperi.grida("a", c.x, c.y);
           if (!run.practice) toast("Collisione con un'auto: multa di " + fmtEur(multa(COLLISION_FINE)), "bad");
           infraction(4);
         }
@@ -1811,7 +1825,7 @@
       const pd = G.peds[i];
       if(pd.calling>0)pd.calling-=dt;
       if(pd.fright>0&&(pd.fright-=dt)<=0)pd.sp=10;
-      window.GttPassanti.mind(G,pd,dt,G.state==="playing"&&!G.onFoot,t=>audio.say(t));
+      window.GttPassanti.mind(G,pd,dt,G.state==="playing"&&!G.onFoot,window.GttImproperi.grida);
       if (pd.down > 0) pd.down -= dt;
       else if ((city||pd.crossing)&&window.GttMobility.pedestrian(G,pd,dt,pointAtRoad))pd.pause=0;
       else if (pd.pause > 0) pd.pause -= dt; // si ferma a guardare una vetrina o a chiacchierare
@@ -1964,6 +1978,9 @@
     } else {
       call.elapsed += dt; call.t += dt;
     }
+    if (call.scade && call.elapsed > call.scade && (call.phase === "pickup" || call.phase === "carrying" || call.phase === "calling")) {
+      changeRep(-2); failCall("Tempo scaduto! Il cliente rinuncia alla corsa."); return;
+    }
     if (call.phase === "calling") {
       if (call.t >= 0.95) { call.phase = "pickup"; call.t = 0; }
       return;
@@ -2024,10 +2041,6 @@
         updatePeds(dt); updateBikes(dt);
         updateFx(dt);
         hooks.story?.tick(0);
-        if (run.errand && !run.practice) {
-          run.timeLeft -= dt;
-          if (run.timeLeft <= 0) { run.timeLeft = 0; setOnFoot(false); endShift(); return; }
-        }
         if (G.tipsy > 0) G.tipsy = Math.max(0, G.tipsy - dt * 0.004);
         G.camera.shake = 0;
         updateHUD();
@@ -2037,14 +2050,14 @@
       if (G.tipsy > 0) G.tipsy = Math.max(0, G.tipsy - dt / 90);
       hooks.story?.tick(dt);
       updateGateColors(s, G.animT);
-      if (!run.practice) run.timeLeft -= dt;
       run.elapsed += dt;
       updateCityEvent();
       run.collideCd = Math.max(0, run.collideCd - dt);
       run.wrongCd = Math.max(0, run.wrongCd - dt);
       G.wallCd = Math.max(0, G.wallCd - dt); G.dmgCd = Math.max(0, (G.dmgCd || 0) - dt);
       updateStations(dt);
-      if (run.timeLeft <= 0) { run.timeLeft = 0; updateHUD(); endShift(); return; }
+      // Il turno finisce, vinto, quando l'obiettivo è raggiunto e l'ultima corsa è chiusa.
+      if (!run.practice && !run.visit && !run.mission && !run.errand && run.income >= s.target && (!G.call || (G.call.phase === "delivered" && G.call.t > 4))) { updateHUD(); endShift(); return; }
       const redX = p.x, redY = p.y;
       updatePlayer(dt);
       checkRed(redX, redY);
@@ -2176,8 +2189,9 @@
     u.targetBar.classList.toggle("done", reached);
     const tgt = run.mission ? "Turno in pausa · missione in corso" : run.visit ? "Piazza Libertà · visita libera" : run.practice ? "Circuito libero · segui gli anelli verdi" : reached ? "Obiettivo raggiunto! Continua per il record" : "Obiettivo " + fmtEur0(s.target);
     if (u.targetText.textContent !== tgt) u.targetText.textContent = tgt;
-    u.timer.textContent = run.practice && !run.mission ? "LIBERO" : fmtTime(Math.max(0, run.timeLeft));
-    u.timer.classList.toggle("low", run.timeLeft <= 20);
+    const resta = G.call?.scade && G.call.phase !== "delivered" && G.call.phase !== "lost" ? Math.max(0, G.call.scade - G.call.elapsed) : null;
+    u.timer.textContent = run.practice && !run.mission ? "LIBERO" : resta === null ? "" : "corsa " + fmtTime(resta);
+    u.timer.classList.toggle("low", resta !== null && resta < 15);
     const fTxt = run.fares + (run.fares === 1 ? " consegna" : " consegne");
     if (u.faresDone.textContent !== fTxt) u.faresDone.textContent = fTxt;
     const finTxt = "- " + fmtEur(run.fines) + " multe";

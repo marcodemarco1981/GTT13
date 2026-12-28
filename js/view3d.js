@@ -14,16 +14,16 @@ import { cloudVolume,cascades,solar,probes } from "./atmosfera.js?v=4";
 import { createLiberta, createLandmarks } from "./landmarks3d.js?v=13";
 import { createWater } from "./acqua3d.js?v=2";
 import { createFacades } from "./facciate3d.js?v=3";
-import { createCrash } from "./urti3d.js?v=5";
+import { createCrash } from "./urti3d.js?v=6";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=7";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=2";
-import { freePlay } from "./libera.js?v=55";
+import { freePlay } from "./libera.js?v=59";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
 import { initRail } from "./rail3d.js?v=6";
 import { initLevels } from "./levels3d.js?v=6";
 import { initSerata } from "./serata3d.js?v=6";
-import { initBars } from "./bars3d.js?v=116";
+import { initBars } from "./bars3d.js?v=117";
 import { createStreetLife } from "./vitaUltra.js?v=47";
 import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=5";
@@ -1233,6 +1233,13 @@ function ribbon(points, width, material, y) {
   const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; mesh.userData.flat = true; city.add(mesh);
 }
 const markMat = mat("#e6dfc7", { side: THREE.DoubleSide });
+// Via dei Prati è sterrata: ghiaia senza strisce né cordoli.
+const ghiaiaMat = mat("#ffffff", { map: (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#8d7f68"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5200; i++) { const v = 70 + Math.random() * 130; g.fillStyle = `rgb(${v},${v * .93 | 0},${v * .8 | 0})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2.6, 1 + Math.random() * 1.8, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(2, 2); return t;
+})(), roughness: 1, side: THREE.DoubleSide });
 const parkingBlueMat = mat("#328bc4", { side: THREE.DoubleSide });
 const raisedMat = mat("#ffffff", { roughness: 0.95, envMapIntensity: 0.35 });
 const stationSlab=mat("#8d8f92",{roughness:.95});
@@ -1837,9 +1844,10 @@ function* citySteps(x, z) {
     if (++slice % 4 === 0) yield;
     const walking = r.cls === "pedestrian" || r.cls === "living_street";
     if (!walking) ribbon(r.pts, r.w + 15, sidewalkMat, 0.05);
-    ribbon(r.pts, r.w, walking ? porfidoRoadMat : roadMat, walking ? 0.16 : 0.2);
+    const sterrata = r.name === "Via dei Prati";
+    ribbon(r.pts, r.w, sterrata ? ghiaiaMat : walking ? porfidoRoadMat : roadMat, walking ? 0.16 : 0.2);
     // Tombini in carreggiata e caditoie lungo i cordoli, sparsi in modo deterministico.
-    if (!walking && r.w >= 12) {
+    if (!walking && !sterrata && r.w >= 12) {
       for (let i = 1; i < r.pts.length; i++) {
         const a = r.pts[i-1], b = r.pts[i], dx = b.x-a.x, dz = b.y-a.y, len = Math.hypot(dx, dz);
         if (len < 24) continue;
@@ -1855,7 +1863,7 @@ function* citySteps(x, z) {
         }
       }
     }
-    if (walking || r.w < 18) continue;
+    if (walking || sterrata || r.w < 18) continue;
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i-1], b = r.pts[i], dx=b.x-a.x, dz=b.y-a.y, len=Math.hypot(dx,dz);
       if(Math.hypot((a.x+b.x)/2-liberta.plaza.x,(a.y+b.y)/2-liberta.plaza.y)<145) continue;
@@ -2857,7 +2865,7 @@ carShadowMesh.frustumCulled = false; carShadowMesh.renderOrder = 2;
 carShadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 scene.add(carShadowMesh);
 // Tombini e caditoie: un solo draw call ciascuno, appoggiati sull'asfalto.
-const ironTex = (draw, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const ironTex = (draw, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(2, 2); return t; };
 const manholeTex = ironTex((g, w, h) => {
   g.clearRect(0, 0, w, h); g.fillStyle = "#2a2c2e"; g.beginPath(); g.arc(w/2, h/2, w/2 - 1, 0, 7); g.fill();
   g.strokeStyle = "#5a5d60"; g.lineWidth = 3; g.beginPath(); g.arc(w/2, h/2, w/2 - 5, 0, 7); g.stroke();
@@ -3403,7 +3411,7 @@ function heatParked(x,z,radius,dt){
 function blastParked(x,z,radius){
   crash.blast(x,z,radius*.9);
   parkedCars.forEach((pc,i)=>{
-    const dx=pc.x-x,dz=pc.z-z,d=Math.hypot(dx,dz);if(d>radius)return;
+    const dx=pc.x-x,dz=pc.z-z,d=Math.hypot(dx,dz);if(d>radius||pc.scudo)return;
     const f=1-d/radius,push=50+190*f,k=d||1;
     pc.vx=(pc.vx||0)+dx/k*push;pc.vz=(pc.vz||0)+dz/k*push;pc.w=(pc.w||0)+(Math.random()-.5)*9*f;
     pc.dmg=Math.min(1,(pc.dmg||0)+.25+.9*f);

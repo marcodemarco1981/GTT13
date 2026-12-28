@@ -184,7 +184,7 @@ export function createCrash({THREE:T,G,game,fx,props,lampPools,lampsChanged}){
   }
   function blast(x,z,radius){
     for(const a of around(x,z,radius)){
-      const dx=a.x-x,dz=a.z-z,d=Math.hypot(dx,dz);if(d>radius||a.state)continue;
+      const dx=a.x-x,dz=a.z-z,d=Math.hypot(dx,dz);if(d>radius||a.state||a.scudo)continue;
       const f=1-d/radius;knock(a,dx/(d||1)*150*f,dz/(d||1)*150*f,170*f,f>.45);
     }
   }

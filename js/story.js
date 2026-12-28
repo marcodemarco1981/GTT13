@@ -38,13 +38,13 @@
   // Missioni goliardiche: cliente brillo di notte, prosecco per Mattia, grigliata da Marco.
   const ENOTECA = "Eurospar Udine Est", MATTIA_AT = "Laipacco", MARCO_AT = "Casa di Marco";
   const DRUNKS = [
-    { name: "Gigi", call: "Taaassista! Ho bevuto tre spritz, due bianchi e un coso verde che non so cos'era. Mi porta a casa?", aboard: "Sono sobrio, eh! Sobrio come un bambino. Un bambino di un bar." },
+    { name: "Gigi", call: "Taaassista! Ho bevuto tre spritz, due bianchi e tre Negroni. Mi porta a casa?", aboard: "Sono sobrio, eh! Sobrio come un bambino. Un bambino di un bar." },
     { name: "Franca", call: "Ho perso una scarpa e il fidanzato, nell'ordine. Mi venga a prendere, presto!", aboard: "Lei ha una faccia onesta. Anzi due. Ne vedo due." },
     { name: "Toni", call: "Il mio amico dorme nel cassonetto ma io sono lucidissimo. Mi carica?", aboard: "Non faccia curve, che la strada gira." },
     { name: "Beppino", call: "Sono uscito per un aperitivo e sono le tre. Qualcuno mi ha fregato il tempo!", aboard: "Mi voglio bene, sa? Anche alla sua macchina." },
   ];
   const DRUNK_CHAT = [
-    "Lo sa che ho baciato un lampione? Mi ha ascoltato più della mia ex.",
+    "Lo sa che ho limonato un lampione? Mi ha ascoltato più della mia ex.",
     "Se canto lei mi accompagna, vero? Che tanto stono pure da sobrio.",
     "Il Ledra a quest'ora sembra Venezia. Mi porta in gondola?",
     "Ho fame! Hanno aperto le salsicce? Mi basta anche una cosa che muove la coda.",
@@ -59,16 +59,16 @@
     aboard: "Zitto, io non esisto. Al Tennis Città di Udine, presto, e niente varchi rossi: nessuno deve vedermi!",
     win: "Sono io, il Dott. Pittini, senza cravatta. A Elena ho detto che ero in riunione. Ora una partita: primo a 5 punti!",
     timed: true, clean: true, smooth: true };
-  const CRACKS = ["Clink! Una bottiglia di prosecco è andata. Mattia piangerà.", "Splash! Il prosecco ha deciso di fare il bagno nel sedile.", "Crack! Una bollicina in meno nel mondo."];
+  const CRACKS = ["Clink! Una bottiglia di prosecco è andata. Mattia s'incazzerà.", "Splash! Il prosecco ha deciso di fare il bagno nel sedile.", "Crack! Una bollicina in meno nel mondo."];
   // «L'ultimo, giuro!»: Mattia offre mille prosecchi e altrettanti limoncelli. Tre bar e tre bicchieri da non bere, poi a casa sua.
   const BARS = ["Piazza San Cristoforo", "Piazza XX Settembre", "Piazza Primo Maggio"];
   const RING = [
     "Dove sei?! Ho mille prosecchi e altrettanti limoncelli, e tu sei in giro a lavorare?",
     "Ancora al lavoro? Allora duemila prosecchi! E i limoncelli li ho messi in freezer!",
-    "Mi offendo, eh! Ho aperto anche la grappa di mio nonno. Vieni subito!",
+    "Mi offendo, eh! Ho aperto anche la grappa. Vieni subito!",
   ];
   const GLASS = [
-    "Eccoti! Prosecco numero uno. Alla salute del tassametro!",
+    "Eccoti! Prosecco numero uno. Alla salute dei ceroni!",
     "Limoncello! È frutta, quindi fa bene. Giù tutto d'un fiato!",
     "L'ultimo, giuro! E stavolta dico sul serio. Quasi.",
   ];
@@ -151,7 +151,7 @@
     if (!pickup || !dest) { run.sideState = 2; return null; }
     clear();
     job = { side: "grigliata", run, bottles: run.bottles || 0, seen: run.collisions, cd: 0 };
-    show("Grigliata da Marco", "Mattia: passa a prendermi a " + MATTIA_AT + ", si va da Marco: grigliata! " + (job.bottles ? "Porto il prosecco." : "Porto un cartone di bianco, vabbè."));
+    show("Grigliata da Marco", "Mattia: passa a prendermi a " + MATTIA_AT + ", si va da Marco: grigliata e DJ set! " + (job.bottles ? "Porto il prosecco." : "Porto un cartone di bianco, vabbè."));
     return { pickup, dest, model: "mattia" };
   }
   function offerProsecco(run) {
@@ -174,7 +174,7 @@
     job = { mattia: true, run, ring: 16, mood: 2, leg: -1, time: 0, chat: 9, glass: 0, passed: false };
     show("L'ultimo, giuro!", "Mattia ti aspetta in " + BARS[0] + ".");
     question("📞 Mattia · L'ultimo, giuro!", RING[n], [
-      ["Arrivo!", () => { job.ring = 0; show("L'ultimo, giuro!", "Mattia: Bravo! Ti aspetto in " + BARS[0] + ". Tu però guidi, quindi occhio ai bicchieri."); }],
+      ["Arrivo!", () => { job.ring = 0; show("L'ultimo, giuro!", "Mattia: Bravo! Ti aspetto in " + BARS[0] + ". Tu però guidi, quindi occhio agli sbirri."); }],
       ["Sto lavorando", refuse],
     ]);
     return { pickup, dest: stops[0], stops, model: "mattia" };
@@ -206,7 +206,7 @@
     dark.style.opacity = 1; setTimeout(() => { dark.style.opacity = 0; }, 1900);
     Object.assign(p, at, { vx: 0, vy: 0, vf: 0, vs: 0, speed: 0, steer: 0 }); G.tipsy = 0;
     T.failCall("Hai bevuto: guida un collega, e l'incasso è suo."); T.changeRep(2);
-    show("Sul divano di Mattia", "Mattia: Buongiorno! Hai cantato tutta la notte. Tieni una cassa di limoncello: vale 6 euro in più alla prossima consegna.");
+    show("Sul divano di Mattia", "Mattia: Buongiorno! Hai sboccato tutta la notte. Tieni una cassa di limoncello: vale 6 euro in più alla prossima consegna.");
   }
   function mattiaTick(dt, G, p, call) {
     const j = job; j.time += dt;
@@ -263,7 +263,7 @@
     if (job.side) {
       job.on = true; job.seen = G.run.collisions;
       show(job.side === "prosecco" ? "Bottiglie caricate" : "Mattia a bordo",
-        job.side === "prosecco" ? "Cassa di prosecco a bordo: sei bottiglie. Dolcezza in curva e frenate!" : "Mattia: " + (job.bottles ? "Ho il prosecco, guida piano che stasera brindo!" : "Andiamo, che il cartone si scalda."));
+        job.side === "prosecco" ? "Cassa di prosecco a bordo: sei bottiglie. Dolcezza in curva e frenate!" : "Mattia: " + (job.bottles ? "Ho il prosecco, guida piano che stasera ci spacchiamo!" : "Andiamo, che il cartone si scalda."));
       return;
     }
     if (job.drunk) {
@@ -325,7 +325,7 @@
       T.changeRep(friend ? 6 : -2);
       if (friend) window.TaxiCareer?.event("mattia", 25);
       show(friend ? "Astemio sotto copertura" : "Mattia non ti saluta",
-        friend ? "Mattia: Che serata! E tu reggi benissimo, non sembri nemmeno brillo! Tieni, mancia piena." : "Mattia: Buonanotte a tutti tranne che a te. E alla pianta.");
+        friend ? "Mattia: Che serata! E tu reggi benissimo, non sembri nemmeno in balla! Tieni, mancia piena." : "Mattia: Buonanotte a tutti tranne che a te. E alla pianta.");
       clear();
       return friend ? 18 : 0;
     }
@@ -346,7 +346,7 @@
       G.grigliata = G.run; G.run.mattiaAt = G.run.fares + 2;
       T.changeRep(5);
       window.TaxiCareer?.event("grigliata", 20);
-      show("Grigliata da Marco", "Marco: Ecco il tassista! Salsiccia? Il prosecco è " + (b ? "già in fresco" : "finito prima di cominciare") + ". Scendi, che si mangia!");
+      show("Grigliata da Marco", "Marco: Ecco il tassista! Ardelut? Il prosecco è " + (b ? "già in fresco" : "finito prima di cominciare") + ". Scendi, che si mangia!");
       clear();
       return 4 + Math.round(b * 1.5 * 10) / 10;
     }
@@ -382,7 +382,7 @@
     window.TaxiCareer?.event("chapters", 30);
     try { localStorage.setItem(KEY, String(done)); } catch (e) { /* salvataggio non disponibile */ }
     T.changeRep(5);
-    show(done >= CHAPTERS.length ? "Storia completata!" : "Capitolo superato", ch.win);
+    window.GttCompiuta(); show(done >= CHAPTERS.length ? "Storia completata!" : "Capitolo superato", ch.win);
     clear();
     return ch.reward;
   }

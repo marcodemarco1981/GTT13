@@ -2,7 +2,7 @@
 // resta in pausa in "parent" e al suo posto gira una corsa di guida libera con una sola missione (run.mission).
 // Finita la missione si torna al taxi e il turno riprende. Le missioni pagano in crediti officina, non nell'incasso.
 import {loadFree,storeDone} from "./missioni3d.js?v=3";
-const PLAN={mattina:["pellicola"],punta:["film","auto"],movida:["baracca","fuga"]};
+const PLAN={mattina:["pellicola"],punta:["film","auto"],movida:["auto","fuga"]};
 const CALLS={
   pellicola:["Nico","Sono Nico, regista. Ho una pellicola da portare in Piazza Matteotti, subito. Vieni in Piazza Libertà?"],
   film:["Nico","Sono Nico. Stanotte giro l’esplosione di Da Saviano e mi serve uno che sappia usare un lanciarazzi. Ci stai?"],
@@ -63,7 +63,7 @@ export function createShiftJobs({G,game,bars,offer}){
     run.missionAt=run.fares+(ok?3:2);run.nextCallAt=run.elapsed+2.5;
     G.run=run;G.call=null;G.route=null;G.police=null;G.pins=null;G.rivals.length=0;
     if(state.known)game.changeRep(-4);
-    game.toast((ok?"Missione compiuta · +"+cash+" crediti officina":"Missione fallita"+(why?" · "+why:""))+(state.known?" · hanno riconosciuto il taxi, reputazione −4":"")+" · il turno riprende",ok?"good":"bad",6500);
+    if(ok)window.GttCompiuta();game.toast((ok?"Missione compiuta · +"+cash+" crediti officina":"Missione fallita"+(why?" · "+why:""))+(state.known?" · hanno riconosciuto il taxi, reputazione −4":"")+" · il turno riprende",ok?"good":"bad",6500);
     if(ok)game.audio.cash?.();
   }
   // La guida libera può aver segnato altre missioni: si rilegge il salvataggio.

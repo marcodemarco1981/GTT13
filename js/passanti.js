@@ -38,7 +38,6 @@
     pd.road = o.r; pd.s = s; pd.dir = dir; pd.lat = best.lat; pd.ox = pd.x - best.q.x; pd.oy = pd.y - best.q.y; pd.glide = 1;
   }
   const calm = pd => !(pd.down > 0) && !(pd.fright > 0) && !pd.crossing && !(pd.calling > 0) && !(pd.film > 0) && pd.sp < 15;
-  const LINES = ["Mandi!", "Attento!", "Ma guarda dove vai!", "Oh, piano!", "Orcocan!"];
   function mind(G, pd, dt, driving, say) {
     const p = G.player, free = calm(pd);
     pd.go = (pd.go ?? 1) + ((pd.pause > 0 || pd.down > 0 ? 0 : 1) - (pd.go ?? 1)) * Math.min(1, dt * 5);
@@ -60,7 +59,7 @@
       if (danger) pd.dodgeT = 1.5;
       if (danger && pd.dodge && !(pd.leap > 0)) {
         pd.leap = 0.55; pd.leapX = -s * (l >= 0 ? 1 : -1) * 34; pd.leapY = c * (l >= 0 ? 1 : -1) * 34; pd.react = 1.4; pd.pause = 0; pd.chat = null;
-        if (Math.random() < 0.35) say(LINES[Math.random() * LINES.length | 0]);
+        say("s", pd.x, pd.y);
       }
     }
     if (pd.dodge !== undefined && (pd.dodgeT -= dt) <= 0) pd.dodge = undefined;

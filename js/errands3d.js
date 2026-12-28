@@ -82,7 +82,7 @@ export function initErrands({ THREE, scene, M, G, T, createPersonFigure, animate
     const title = document.createElement("b"); title.textContent = person.name;
     const text = document.createElement("p"); text.textContent = (hello ? hello + " " : "") + (job ? "Vedo che hai già un impegno: torna dopo." : person.ask);
     const pay = document.createElement("small");
-    pay.textContent = run && !run.practice ? "Compenso € " + REWARD[person.kind] + " · reputazione +" + REP[person.kind] + " · il tempo del turno scorre" : "Modalità libera: nessun compenso.";
+    pay.textContent = run && !run.practice ? "Compenso € " + REWARD[person.kind] + " · reputazione +" + REP[person.kind] + "" : "Modalità libera: nessun compenso.";
     dialog.append(title, text, pay);
     if (job) choice("Va bene", close);
     else {
