@@ -1086,3 +1086,6 @@ kbd { border-radius: 6px; }
 .taxi-card .sc-state { position: absolute; left: 10px; top: 10px; }
 #screen-taxi .overlay-card { width: min(1180px, 95vw); }
 @media (min-width: 820px) { #taxi-list { grid-template-columns: repeat(5, 1fr); } }
+
+.allarme{width:max-content;margin:4px auto;padding:6px 12px;border-radius:10px;background:#08121fdf;color:#fff;font:700 13px system-ui;white-space:pre;pointer-events:none}
+.allarme[hidden]{display:none}

@@ -18,10 +18,11 @@ import { createCrash } from "./urti3d.js?v=6";
 import { createSuburbs, SMALL } from "./periferia3d.js?v=7";
 import { createLoggiato } from "./loggiato3d.js?v=1";
 import { createCyclists } from "./ciclisti3d.js?v=2";
-import { freePlay } from "./libera.js?v=59";
+import { vomito } from "./vomito3d.js?v=1";
+import { freePlay } from "./libera.js?v=60";
 import { buildRoundTaxi } from "./taxi3d.js?v=3";
-import { initRail } from "./rail3d.js?v=6";
-import { initLevels } from "./levels3d.js?v=6";
+import { initRail } from "./rail3d.js?v=10";
+import { initLevels } from "./levels3d.js?v=12";
 import { initSerata } from "./serata3d.js?v=6";
 import { initBars } from "./bars3d.js?v=117";
 import { createStreetLife } from "./vitaUltra.js?v=47";
@@ -29,6 +30,7 @@ import { createDirector } from "./regiaUltra.js?v=12";
 import { createFittings } from "./infissi3d.js?v=5";
 import { pieceMat as arredoMat } from "./pezzi3d.js?v=3";
 import { ARREDO, ALBERI, FOGLIE } from "./verde3d.js?v=4";
+import { createLOD } from "./lod3d.js?v=2";
 import { createExtreme } from "./extreme.js?v=52";
 import {drawRoom} from "./interni.js?v=39";
 import {drawOutdoor,outdoorFailed} from "./esterni.js?v=4";
@@ -195,6 +197,7 @@ if (uBlastLight.w > 0.0) {
   };
   const patchTerrain = (material, shader) => {
     patchBlast(material, shader);
+    if (material.userData.noHill) return; // modelli già alle quote vere (viadotto di D'Annunzio)
     baked.patch(material, shader);
     const wetHere = wetGround.patch(material, shader);
     const v = shader.vertexShader;
@@ -300,7 +303,13 @@ function buildingLevel(b){
   return r?Math.max(lo,Math.min(hi,Terrain.heightAt(r.x,r.y))):(lo+hi)/2;
 }
 // Divide i triangoli lunghi vicino al colle, perché seguano la curva del terreno.
-function tessellate(geo, maxEdge, near) {
+// Sopra la trincea del sottopasso servono triangoli piccoli (le geometrie a terra hanno x e z nel mondo).
+const COLLINETTA = (({ x, y, rOut: r }) => [x - r, y - r, x + r, y + r])(Terrain.HILLS[1]);
+const finezza = (a, b, c) => {
+  const tocca = (B) => Math.max(a[0], b[0], c[0]) >= B[0] && Math.min(a[0], b[0], c[0]) <= B[2] && Math.max(a[2], b[2], c[2]) >= B[1] && Math.min(a[2], b[2], c[2]) <= B[3];
+  return tocca(COLLINETTA) ? 2.5 : [...Terrain.TRINCEE.map((t) => t.box), Terrain.RILEVATO.box].some(tocca) ? 4 : Infinity;
+};
+function tessellate(geo, maxEdge, near, pianta = (v) => v) { // pianta: il vertice come [x, quota, z] del mondo
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
   const names = ["position", "normal", "uv"].filter((n) => g.getAttribute(n));
   const vert = (i) => { const v = []; for (const n of names) { const a = g.getAttribute(n); for (let c = 0; c < a.itemSize; c++) v.push(a.array[i * a.itemSize + c]); } return v; };
@@ -309,7 +318,8 @@ function tessellate(geo, maxEdge, near) {
   const out = [];
   const split = (a, b, c, d) => {
     const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a), m = Math.max(ab, bc, ca);
-    if (d > 12 || m <= maxEdge || !near(a, b, c)) { out.push(a, b, c); return; }
+    const fine = Math.min(maxEdge, finezza(pianta(a), pianta(b), pianta(c)));
+    if (d > 14 || m <= fine || !near(a, b, c)) { out.push(a, b, c); return; }
     if (m === ab) { const n = mid(a, b); split(a, n, c, d + 1); split(n, b, c, d + 1); }
     else if (m === bc) { const n = mid(b, c); split(a, b, n, d + 1); split(a, n, c, d + 1); }
     else { const n = mid(c, a); split(a, b, n, d + 1); split(n, b, c, d + 1); }
@@ -913,31 +923,51 @@ for(const m of [leafMat,leafMat2,leafMat3,leafMat4,leafMat5,leafMat6,cypressMat,
   m.customProgramCacheKey=()=>"sway1";
 }
 const groundGeometry = (() => {
-  // Griglia fitta (24 px) intorno al colle e larga altrove.
-  const axis = (size, c, r) => {
-    const lo = Math.max(0, c - r - 24), hi = Math.min(size, c + r + 24), a = [];
-    for (let v = 0; v < lo; v += 240) a.push(v);
-    for (let v = lo; v < hi; v += 24) a.push(v);
-    for (let v = hi; v < size; v += 240) a.push(v);
-    a.push(size); return a;
+  // Riquadri da 240 px, infittiti solo dove il terreno ha forma (colle, pianoro di D'Annunzio, trincee, terrapieni).
+  const C = 240, hill = Terrain.HILLS[0], colle = Terrain.HILLS[1], P = Terrain.PIANORO;
+  const zone = [[hill.x - hill.rOut - 24, hill.y - hill.rOut - 24, hill.x + hill.rOut + 24, hill.y + hill.rOut + 24, 10],
+    [P.x - P.r1, P.y - P.r1, P.x + P.r1, P.y + P.r1, 20], [colle.x - colle.rOut, colle.y - colle.rOut, colle.x + colle.rOut, colle.y + colle.rOut, 60],
+    ...[...Terrain.TRINCEE, Terrain.RILEVATO].map((t) => [...t.box, 60])]; // ultimo numero: divisioni del riquadro (tutte divisori di 60)
+  const nx = Math.ceil(M.W / C), ny = Math.ceil(M.H / C), div = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x0 = M.X0 + i * C, y0 = M.Y0 + j * C;
+    div.push(zone.reduce((n, z) => z[0] < x0 + C && z[2] > x0 && z[1] < y0 + C && z[3] > y0 ? Math.max(n, z[4]) : n, 1));
+  }
+  const n3 = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 1 : div[j * nx + i];
+  const P3 = [], UV = [], NR = [], idx = [], visti = new Map(), coperto = [];
+  const punto = (x, y) => {
+    x = Math.min(M.W, x); y = Math.min(M.H, y);
+    const k = Math.round(x * 16) + "," + Math.round(y * 16);
+    let v = visti.get(k);
+    if (v === undefined) {
+      v = P3.length / 3; visti.set(k, v);
+      P3.push(x - M.W / 2, M.H / 2 - y, 0); NR.push(0, 0, 1); UV.push(x / M.W, 1 - y / M.H);
+      // Sul colle il porfido del centro copre già il terreno: qui il terreno di base si toglie.
+      coperto.push(Terrain.heightAt(x + M.X0, y + M.Y0) > 0 && M.pointInZTL(x + M.X0, y + M.Y0));
+    }
+    return v;
   };
-  const hill = Terrain.HILLS[0], xs = axis(M.W, hill.x - M.X0, hill.rOut), ys = axis(M.H, hill.y - M.Y0, hill.rOut);
-  const geo = new THREE.PlaneGeometry(M.W, M.H, xs.length - 1, ys.length - 1);
-  const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
-  for (let iy = 0, i = 0; iy < ys.length; iy++) for (let ix = 0; ix < xs.length; ix++, i++) {
-    pos.setXYZ(i, xs[ix] - M.W / 2, M.H / 2 - ys[iy], 0);
-    uv.setXY(i, xs[ix] / M.W, 1 - ys[iy] / M.H);
+  const tri = (a, b, c) => { if (a !== b && b !== c && a !== c && !(coperto[a] && coperto[b] && coperto[c])) idx.push(a, b, c); };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const n = div[j * nx + i], d = C / n;
+    // Sul lato condiviso con un riquadro più fitto si aggiungono i suoi stessi punti, così non restano fessure.
+    const su = Math.max(n, n3(i, j - 1)), giu = Math.max(n, n3(i, j + 1)), sx = Math.max(n, n3(i - 1, j)), dx = Math.max(n, n3(i + 1, j));
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+      const x = i * C + u * d, y = j * C + v * d;
+      if (x >= M.W || y >= M.H) continue;
+      const giro = [];
+      const lato = (ax, ay, bx, by, fitto) => { const m = Math.max(1, Math.round(fitto / n)); for (let q = 0; q < m; q++) giro.push(punto(ax + (bx - ax) * q / m, ay + (by - ay) * q / m)); };
+      lato(x, y, x, y + d, u === 0 ? sx : n); lato(x, y + d, x + d, y + d, v === n - 1 ? giu : n);
+      lato(x + d, y + d, x + d, y, u === n - 1 ? dx : n); lato(x + d, y, x, y, v === 0 ? su : n);
+      if (giro.length === 4) { tri(giro[0], giro[1], giro[3]); tri(giro[1], giro[2], giro[3]); }
+      else { const m = punto(x + d / 2, y + d / 2); giro.forEach((a, q) => tri(m, a, giro[(q + 1) % giro.length])); }
+    }
   }
-  // Sul colle il porfido del centro copre già il terreno: due superfici quasi alla stessa quota,
-  // suddivise in modo diverso, si compenetravano a chiazze. Qui il terreno di base si toglie.
-  const cols = xs.length, src = geo.index.array, keep = [];
-  const buried = xs.map((x, ix) => ys.map((y, iy) => Terrain.heightAt(x + M.X0, y + M.Y0) > 0 && M.pointInZTL(x + M.X0, y + M.Y0)));
-  for (let t = 0; t < src.length; t += 6) {
-    let inside = true;
-    for (let k = 0; k < 6 && inside; k++) { const v = src[t + k]; inside = buried[v % cols][Math.floor(v / cols)]; }
-    if (!inside) for (let k = 0; k < 6; k++) keep.push(src[t + k]);
-  }
-  geo.setIndex(keep);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(P3, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(NR, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2));
+  geo.setIndex(idx);
   return geo;
 })();
 const ground = new THREE.Mesh(groundGeometry, groundMat);
@@ -972,8 +1002,8 @@ const gradeOverlay=document.createElement("div");gradeOverlay.className="grade-o
 {
   const sh = new THREE.Shape(M.ztl.map(([x, y]) => new THREE.Vector2(x, -y)));
   // Il porfido del centro è un'unica forma: va suddiviso dove sale il colle (x locale = x, z = -y locale).
-  const centre = new THREE.Mesh(tessellate(new THREE.ShapeGeometry(sh), 16, (a, b, c) => Terrain.overlaps(Math.min(a[0], b[0], c[0]), -Math.max(a[1], b[1], c[1]), Math.max(a[0], b[0], c[0]), -Math.min(a[1], b[1], c[1]))), porfidoMat);
-  centre.rotation.x = -Math.PI / 2; centre.position.y = -0.06; centre.receiveShadow = true; scene.add(centre);
+  const centre = new THREE.Mesh(tessellate(new THREE.ShapeGeometry(sh), 16, (a, b, c) => Terrain.overlaps(Math.min(a[0], b[0], c[0]), -Math.max(a[1], b[1], c[1]), Math.max(a[0], b[0], c[0]), -Math.min(a[1], b[1], c[1])), (v) => [v[0], 0, -v[1]]), porfidoMat);
+  centre.rotation.x = -Math.PI / 2; centre.position.y = -0.12; centre.receiveShadow = true; scene.add(centre);
 }
 let city = new THREE.Group(); scene.add(city); // "let": durante la costruzione a fette punta al gruppo in preparazione
 // Platani del parco di Piazza Primo Maggio: filari lungo il perimetro, rientrati dalla strada.
@@ -1074,7 +1104,7 @@ for (const t of TRIESTE) if ((Math.round(t.x) + Math.round(t.y)) % 1 === 0) PLAT
 PLATANI.push(...(window.VIALI?.platani || []).filter(([x, z]) => !inPiazzetta(x, z))); // viale Palmanova e piazzale D'Annunzio (js/viali.js)
 const levels = initLevels({ THREE, scene });
 const rail = initRail({ THREE, scene, M });
-const SHARED_GEOMETRIES = () => [casing,sharedBox,facadeBox, ...Object.values(ARREDO), ...Object.values(ALBERI), archGeometry, trunkGeometry, ...suburbs.panels];
+const SHARED_GEOMETRIES = () => [...(lod?.shared || []), casing,sharedBox,facadeBox, ...Object.values(ARREDO), ...Object.values(ALBERI), archGeometry, trunkGeometry, ...suburbs.panels];
 // Dati degli elementi di densità urbana ricostruiti insieme alla città.
 const lampPools = [], parkedCars = [];
 // Chiazze di luce colorata delle insegne neon sui marciapiedi: [x, z, colore].
@@ -1768,6 +1798,7 @@ function suburbHouse(b,seed,area){
 }
 const MARCO_CAR={id:"marco",x:13832,z:13796,yaw:.651,model:PARKED_COMMON,color:10};
 const I10_CAR={id:"i10marco",x:13833.5,z:13746.6,yaw:.346,model:PARKED_MODELS.indexOf("i10#ffffff"),color:0}; // grigia metallizzata, sulla strada davanti a casa di Marco
+let lod = null;
 const ZONE = 520; // lato delle zone in cui si dividono i gruppi pesanti
 function* citySteps(x, z) {
   const shared=new Set(SHARED_GEOMETRIES());
@@ -1939,6 +1970,7 @@ function* citySteps(x, z) {
             const stripe=box(city,paint,a.x+dx*(s+end)/len+nx*mid*side,.24,a.y+dz*(s+end)/len+nz*mid*side,.55,.06,PARK_W);
             stripe.rotation.y=yaw;stripe.castShadow=false;
           }
+          {const [u,v]=at(mid);if([-8,0,8].some(k=>Terrain.trinceaAt(u+k,v)>1||Terrain.trinceaAt(u,v+k)>1))continue;} // niente soste sui muri del sottopasso
           flat(paint,r.w/2+.1,.45,.24,25.4);
           if(busy||h%100>=52||G.run?.free?.taken.has(h))continue;
           const [X,Z]=at(mid-.2);
@@ -2236,6 +2268,9 @@ function* citySteps(x, z) {
   }
   // Finestre e segnaletica condividono geometria/materiali: un draw call per gruppo.
   const batches=new Map(), rest=[];
+  // Alberi: da lontano diventano impostori (js/lod3d.js).
+  const alberi=new Map();
+  for(const [nome,g] of Object.entries(ALBERI)){const m=/^(.*)_(tronco|chioma)_b$/.exec(nome);if(m)alberi.set(g,{tipo:m[2],tronco:ALBERI[m[1]+"_tronco_b"]});}
   for(const mesh of [...city.children,...cityBoxes]) {
     if(!shared.has(mesh.geometry)) { rest.push(mesh); continue; }
     const key=mesh.material.uuid+mesh.geometry.uuid+mesh.castShadow;
@@ -2250,7 +2285,8 @@ function* citySteps(x, z) {
   const heavy=[];
   for(const meshes of batches.values()){
     const g=meshes[0].geometry,tris=(g.index?g.index.count:g.attributes.position.count)/3*meshes.length;
-    if(tris<(MOBILE?14000:24000)||meshes[0].material===curbMat){heavy.push(meshes);continue;}
+    const perLod=alberi.has(g);
+    if(!perLod&&(tris<(MOBILE?14000:24000)||meshes[0].material===curbMat)){heavy.push(meshes);continue;}
     const cells=new Map();
     for(const m of meshes){const k=Math.floor((m.position.x-x)/ZONE+.5)*64+Math.floor((m.position.z-z)/ZONE+.5);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(m);}
     heavy.push(...cells.values());
@@ -2269,6 +2305,13 @@ function* citySteps(x, z) {
       if(part)part.p.parts.push({batch,index:i,local:part.local});
     });
     batch.computeBoundingSphere(); city.add(batch);
+    const albero=alberi.get(first.geometry);
+    if(albero){
+      const cx=x+Math.floor((first.position.x-x)/ZONE+.5)*ZONE,cz=z+Math.floor((first.position.z-z)/ZONE+.5)*ZONE;
+      // Solo i gruppi divisi per zona: quelli sparsi per la città restano sempre visibili.
+      if(meshes.every(m=>Math.abs(m.position.x-cx)<=ZONE/2+1&&Math.abs(m.position.z-cz)<=ZONE/2+1))
+        batch.userData.lod={tipo:albero.tipo,base:first.geometry,tronco:albero.tronco,x:cx,z:cz};
+    }
     if(first.geometry===casing)noReflectMeshes.push(batch); // nelle pozzanghere le cornici non si distinguono
     yield;
   }
@@ -2587,7 +2630,7 @@ function updateTrafficCars() {
       const roll=Math.random();
       const wide=c.road.w>=21;
       const service=c.routeBus;
-      const type=c.kind?c.kind:service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.9&&wide?"bus":roll<0.92?"ambulance":roll<0.93?"fire":"city";
+      const type=c.kind?c.kind:service?"bus":c.localCar?(c.bay?"city":"sedan"):roll<0.22?"sedan":roll<0.36?"city":roll<0.46?"suv":roll<0.55?"hatch":roll<0.59?"pickup":roll<0.66?"sports":roll<0.74?"van":roll<0.83&&wide?"truck":roll<0.845&&wide?"bus":roll<0.9?"city":roll<0.92?"ambulance":roll<0.93?"fire":"city";
       const color=type==="van"&&roll<0.7?"#e4e1d8":TRAFFIC_COLORS[c.color%TRAFFIC_COLORS.length];
       const patrol=!c.kind&&!service&&!c.localCar&&type==="sedan"&&Math.random()<.16?[...CHASERS,"gdf_defender"][Math.random()*5|0]:null; // qualche pattuglia in giro
       const key=patrol||type+color;
@@ -3367,6 +3410,7 @@ const bars3d = initBars({
 shopfronts.onBuilt = (venue, group, W) => { const old=[...group.children]; bars3d.addVenue(venue, group, W); edifici.front(venue.name, group, W, old); };
 for (const venue of shopfronts.venues) if (venue.group) bars3d.addVenue(venue, venue.group, venue.W);
 serata = initSerata({ THREE, scene, M, G, T, foot: bars3d.foot });
+const nausea=vomito({T:THREE,scene,G,spawnPedFigure});
 const free=freePlay({THREE,scene,G,T,bars:bars3d,taxi,fx,parkedCars,cyclists,rigid,takeTraffic,giveTraffic,dropTraffic,spawnPedFigure,vehicle:car,
   fallbackCar:a=>{
     const root=new THREE.Group(),body=car(PARKED_COLORS[a.color],false,"sedan",true);
@@ -4340,7 +4384,7 @@ function renderReflection(inside) {
   const prevShadow = renderer.shadowMap.autoUpdate;
   const volume=skyUniforms.uExtreme.value;
   if(extreme&&!director?.photo)skyUniforms.uExtreme.value=0;
-  for (const m of noReflectMeshes) m.visible = false;
+  for (const m of noReflectMeshes) { m.userData.visto = m.visible; m.visible = false; }
   renderer.shadowMap.autoUpdate = false;
   let renderErr = null;
   // Nessun materiale può leggere l'immagine riflessa mentre la si disegna: la scheda grafica scarterebbe l'oggetto.
@@ -4357,7 +4401,7 @@ function renderReflection(inside) {
   renderer.shadowMap.autoUpdate = prevShadow;
   skyUniforms.uExtreme.value=volume;
   gw.uGwTex.value = refl.rt.texture; gw.uGwWet.value = dry;
-  for (const m of noReflectMeshes) if (m.parent) m.visible = true;
+  for (const m of noReflectMeshes) if (m.parent) m.visible = m.userData.visto !== false;
   if (renderErr) disableReflection(renderErr);
 }
 
@@ -4981,6 +5025,7 @@ renderer.setAnimationLoop(stamp=>{
   });
   const taxiBody=taxi.userData.body;
   free.frame(dt);
+  nausea(dt);
   // Sospensioni morbide: la scocca è su molle poco smorzate. Il muso affonda in frenata, si alza in
   // accelerazione, e in curva si inclina verso l'esterno; dopo ogni spinta oscilla una volta e si assesta.
   if(dt>0 && G.state==="playing" && !onFoot) {
@@ -5152,6 +5197,8 @@ renderer.setAnimationLoop(stamp=>{
   updatePigeons(dt,performance.now()*0.001);
   cyclists.update(G.bikes||[],dt,quality==="ultra");
   updateParkedLOD();
+  lod ??= createLOD({ renderer, lato: ZONE });
+  lod.update(city, camera, quality !== "ultra" && !extreme);
   updateSignals(dt);works.frame(dt);bars3d.events.frame(G.state==="playing"?dt:0);
   renderFleet(scene,camera,dt,parkedModels.values());
   shops.update();

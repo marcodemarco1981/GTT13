@@ -1,7 +1,7 @@
 import {driveCar,PARKED_MODELS,modelOf,SERVICE,serviceMaterial,flashPhase} from "./cars3d.js?v=36";
 import {backpack} from "./zaino.js?v=4";
 import {filmSet} from "./set3d.js?v=5";
-import {interventi} from "./interventi.js?v=27";
+import {interventi} from "./interventi.js?v=28";
 import {createItems} from "./oggetti3d.js?v=1";
 import {createNongio,PARK} from "./nongio3d.js?v=13";
 import {createJobs} from "./lavori3d.js?v=7";
@@ -341,7 +341,11 @@ export function freePlay({THREE,scene,G,T,bars,taxi,fx,parkedCars,cyclists,rigid
     if(!enabled()){
       document.documentElement.classList.remove("filming");
       hud.hidden=true;
-      status.hidden=true;response.frame(0,null);
+      status.hidden=true;
+      // Nei turni niente guida libera, ma l'inseguimento per gli incidenti vale lo stesso.
+      const run=G.run;
+      if(active()&&run&&!run.practice&&!run.visit&&!run.visitLabel&&G.state==="playing")response.frame(dt,run.turno??={shift:true},G.onFoot?foot:G.player);
+      else response.frame(0,null);
       set?.frame(0,null,0);
       if(bike)for(const m of [bike,npc,ring,car,...(state?.bikes||[]).map(b=>b.mesh)])if(m)m.visible=false;
       runAway(0);

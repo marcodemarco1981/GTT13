@@ -1,5 +1,6 @@
 import {PATROLS,SERVICE} from "./cars3d.js?v=36";
-import {pursuit} from "./inseguimento3d.js?v=18";
+import {pursuit} from "./inseguimento3d.js?v=20";
+import {carri} from "./carri3d.js?v=1";
 // Stato della sola guida libera. Le coordinate della simulazione sono x,y.
 export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,site,confiscate,save}){
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -143,11 +144,22 @@ export function interventi({THREE:T,scene,G,T:game,bars,vehicle,spawnPedFigure,s
       });
     };
   }
+  // Il contatore di incidenti ha passato una soglia: le volanti arrivano anche senza testimoni.
+  function allarme(p){
+    const run=G.run;if(!run?.chiama)return;
+    run.chiama=false;
+    const q=G.police?.free?G.police:hunt.start(p,{x:p.x,y:p.y,angle:p.angle||0,grace:2});
+    G.police=q;q.stars=Math.max(q.stars,run.allarme);q.still=0;q.unseen=0;
+  }
+  const tanks=carri({T,root,G,game,solids,down:s=>hunt.abbattuto(s)});
   function frame(dt,s,p){
     root.visible=!!s;
-    if(!s)return;
-    calling(dt);
+    if(!s){if(!G.police?.free){hunt.clear();tanks.clear();}return;}
+    allarme(p);
+    if(!s.shift)calling(dt);
     hunt.chase(dt,s,p);
+    tanks.frame(dt,s,p);
+    if(s.shift)return;
     if(s.stage<4){rescue?.(0,false);return;}
     const old=s.fireAge;s.fireAge+=dt;
     const near=distance(p,site)<460;

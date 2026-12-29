@@ -277,6 +277,28 @@
       toast("🔧 Taxi riparato: spesa " + fmtEur(cost) + ".", "info", 4200);
     }
   }
+  // Incidenti e investimenti: il contatore, e il peso accumulato da quando li si è persi o si è stati presi, che chiama
+  // le volanti (da 1 a 5 stelle) e poi i carri armati (js/interventi.js). Stesse soglie in Unreal, Vigili.cpp.
+  const SOGLIE = [4, 8, 13, 19, 26], PESO_CARRI = 34;
+  function segnala(investito) {
+    const run = G.run; if (!run || run.visit || run.visitLabel || run.practice && !run.free) return;
+    const k = investito ? "investiti" : "incidenti", fino = (run.segnato ??= {});
+    if (G.animT < (fino[k] || 0)) return;
+    fino[k] = G.animT + (investito ? .6 : 2);
+    run[k] = (run[k] || 0) + 1; run.peso = (run.peso || 0) + (investito ? 3 : 1);
+    let livello = SOGLIE.filter(s => run.peso >= s).length;
+    if (run.peso >= PESO_CARRI) {
+      if (!run.carri) toast("Troppi danni: arrivano i carri armati!", "bad", 5200);
+      run.carri = true; livello = 5;
+    } else if (livello > (run.allarme || 0)) toast(livello === 1 ? "Troppi incidenti: ora le volanti ti cercano." : "Si aggiungono altre volanti.", "bad");
+    if (livello) { run.allarme = livello; run.chiama = true; }
+  }
+  // Presi durante un turno: niente arresto, il turno prosegue con un richiamo pesante.
+  function fermato(carri) {
+    changeRep(-10); Object.assign(G.player, { vx: 0, vy: 0, speed: 0, vf: 0, vs: 0 }); audio.fineBuzz(); flash("red", 420);
+    toast((carri ? "I carri armati ti hanno fermato" : "Fermato dalla pattuglia") + " · il turno continua, reputazione in calo.", "bad", 5200);
+    updateHUD();
+  }
   // Ogni urto vero conta per i bonus "senza urti", qualunque cosa si colpisca; più contatti nello stesso istante valgono uno.
   function countHit() {
     const run = G.run; if (!run || run.practice || run.elapsed < (run.hitAt || 0)) return;
@@ -303,6 +325,7 @@
     window.GttImproperi.grida("i", G.player.x, G.player.y);
     const r = G.run;
     if (!r) return;
+    segnala(true);
     // Stessa persona o stesso gruppo nello stesso istante: una multa sola, la più alta.
     const last = r.crowdAt !== undefined && G.animT - r.crowdAt < 2 ? r.crowdFine : 0, fine = multa(run ? 40 : 15) - last;
     r.crowdAt = G.animT;
@@ -341,6 +364,7 @@
     G.camera.shake = Math.max(G.camera.shake, Math.min(11, 4 + impact / 16));
     if (!info.what) { flash("white", 90); setTimeout(() => flash("red", 500), 110); }
     addSparks(info.x, info.y, 10, "#ffd27a");
+    segnala(false);
     const r = G.run, cost = multa(Math.round((2 + impact * 0.05) * 10) / 10);
     addPop(p.x, p.y - 26, r && !r.practice ? "CRASH! -" + fmtEur(cost) : "CRASH!", "#ff6b5e", 14, 1.6);
     if (r && !r.practice) {
@@ -1368,7 +1392,7 @@
       if (vn < 0) {
         const impact = -vn, kn = hit.k == null ? 1 : hit.k;
         if (impact > 75 && (G.dmgCd || 0) <= 0) {
-          G.dmgCd = 0.4; damageCar(impact / 13); if (hit.k == null) countHit();
+          G.dmgCd = 0.4; damageCar(impact / 13); if (hit.k == null) { countHit(); segnala(false); }
           if(off!==undefined)taxiImpact(p.x+nfx*off-hit.nx*bodyRadius,p.y+nfy*off-hit.ny*bodyRadius,impact);
         }
         p.vx -= vn * hit.nx * kn; p.vy -= vn * hit.ny * kn;
@@ -1693,7 +1717,7 @@
             const a=Math.atan2(ny,nx)-c.angle;
             c.dent={forward:Math.cos(a),side:Math.sin(a),depth:Math.min(1.55,(c.dent?.depth||0)+rel/135)};
           }
-          run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
+          run.collideCd = 1.4; countHit(); segnala(false); damageCar(7 + rel / 14);
           if (!run.practice) addFine(multa(COLLISION_FINE));
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
@@ -1767,7 +1791,7 @@
         r.stun = Math.max(r.stun || 0, 0.35);
         if (rel > 70 && run.collideCd <= 0) {
           taxiImpact((p.x+r.x)/2,(p.y+r.y)/2,rel);
-          run.collideCd = 1.4; countHit(); damageCar(7 + rel / 14);
+          run.collideCd = 1.4; countHit(); segnala(false); damageCar(7 + rel / 14);
           if (!run.practice) addFine(multa(COLLISION_FINE));
           audio.thud(Math.min(1.2, rel / 130));
           G.camera.shake = Math.max(G.camera.shake, 5.5);
@@ -1867,7 +1891,7 @@
         // Più il taxi è veloce, più il passante viene sbalzato lontano; poi si rialza.
         const throwK = Math.min(0.75, 0.35 + p.speed / 500);
         pd.down = 3 + Math.min(3, p.speed / 60); pd.kx = p.vx * throwK; pd.ky = p.vy * throwK; pd.chat = null; pd.pause = 0;
-        audio.mix?.effect("ouch", .22, pd, "voice");
+        audio.mix?.effect("ouch", .22, pd, "voice"); segnala(true);
         if (G.run.practice) { audio.thud(1); G.camera.shake = Math.max(G.camera.shake, 6); p.vx *= 0.6; p.vy *= 0.6; if (G.run.free) G.run.free.assault = true; }
         else {
         countHit(); addFine(multa(6)); audio.thud(1); audio.say("Attento!"); G.camera.shake = Math.max(G.camera.shake, 6);
@@ -1942,7 +1966,7 @@
             b.down = 4; audio.thud(0.8); G.camera.shake = Math.max(G.camera.shake, 5);
             b.kx = p.vx * 0.5; b.ky = p.vy * 0.5; // sbalzato in avanti, non teletrasportato
             p.vx *= 0.6; p.vy *= 0.6;
-            audio.say("Ehi! Attento!");
+            audio.say("Ehi! Attento!"); segnala(true);
             if (run && !run.practice) {
               countHit(); addFine(multa(12)); infraction(8);
               addPop(p.x, p.y - 22, "Ciclista! -" + fmtEur(multa(12)), "#ff6b5e", 11, 1.5);
@@ -2175,6 +2199,11 @@
     const condEl = $("car-cond"); if (condEl) { const c = Math.round(carCond()); condEl.textContent = "🔧 " + c + "%"; condEl.style.color = c < 35 ? "#ff6b5e" : c < 65 ? "#ffd447" : ""; }
     const alarm = $("police-alert");
     if (alarm) {
+      // Contatore, e nei turni anche le stelle (in guida libera le stelle stanno già sotto, con la salute).
+      let conta = $("allarme");
+      if (!conta) { conta = document.createElement("div"); conta.id = "allarme"; conta.className = "allarme"; alarm.before(conta); }
+      const stelle = !run.free && G.police?.stars || 0, testo = (run.incidenti || run.investiti ? "💥 " + (run.incidenti || 0) + " incidenti · 🚶 " + (run.investiti || 0) + " investiti" : "") + (stelle ? "  " + "★".repeat(stelle) + "☆".repeat(5 - stelle) : "");
+      conta.hidden = !testo; if (conta.textContent !== testo) conta.textContent = testo;
       alarm.classList.toggle("hidden", !G.police||!!G.police.free);
       if (G.police) alarm.textContent = "🚨 VIGILI · accosta e fermati (" + Math.ceil(Math.max(0, G.police.t)) + " s)";
     }
@@ -2445,7 +2474,7 @@
   }
 
   window.TaxiGame = {
-    hooks, init, punch, crowdHit, carCrash, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
+    hooks, init, punch, crowdHit, carCrash, segnala, fermato, failCall, completeCall: deliver, say: (text, force) => audio.say(text, force), startShift, pauseGame, resumeGame, openMap, closeMap, quitToMenu, toggleMute, buyUpgrade, upgradeCost, ensureAudio,
     setOnFoot, fillMapPanel, spendCredits, payFoot, earn, changeRep, toast, splash, writeSave, SHIFTS, UPGRADES, LIVERIES, selectLivery, taxiColor, audio,
     get state() { return G.state; },
     get run() { return G.run; },

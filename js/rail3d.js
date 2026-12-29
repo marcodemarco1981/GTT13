@@ -15,7 +15,8 @@ export function initRail({ THREE, scene, M }) {
   const xy = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push({ x: p[i], y: p[i + 1] }); return o; };
   const rails = lines.map((l) => ({ pts: xy(l.p), main: l.m }));
   // Sottopassi stradali sopra cui passa la ferrovia: lì i binari salgono sulla soletta.
-  const sources = L.tunnels.map((t) => ({ pts: xy(t.p), w: t.w })).filter((s) => rails.some((r) => {
+  // Per le strade in trincea (terrain.js) il rilevato è quello vero: nessuno a viale Palmanova, 3 m a via Marsala.
+  const sources = L.tunnels.map((t) => { const x = T.TRINCEE.find((v) => v.nome === t.n); return { pts: xy(t.p), w: t.w, top: x ? x.rilevato || 0 : TOP }; }).filter((s) => s.top).filter((s) => rails.some((r) => {
     for (const p of s.pts) if (polyDist(p.x, p.y, r.pts) < 60) return true;
     return false;
   }));
@@ -24,8 +25,8 @@ export function initRail({ THREE, scene, M }) {
     let h = 0, onRoof = false;
     for (const s of sources) {
       const flat = s.w / 2 + 5, d = polyDist(x, y, s.pts);
-      if (d <= flat) { h = TOP; onRoof = true; }
-      else if (d < flat + 200) { const u = 1 - (d - flat) / 200; h = Math.max(h, TOP * u * u * (3 - 2 * u)); }
+      if (d <= flat) { h = Math.max(h, s.top); onRoof = true; }
+      else if (d < flat + 200) { const u = 1 - (d - flat) / 200; h = Math.max(h, s.top * u * u * (3 - 2 * u)); }
     }
     return { h, onRoof };
   }
@@ -239,6 +240,8 @@ export function initRail({ THREE, scene, M }) {
     return false;
   }
   window.RailState = { blocked };
+  // I binari restano in piano anche dove passano sopra la trincea del sottopasso.
+  group.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) { m.userData.noHill = true; m.customProgramCacheKey = () => "noHill"; } });
   return { group, update, solid, railState, count: rails.length, crossings: crossings.length,
     debug: { crossings, cars, state, SPEED, setClock: (v) => { clock = v; }, trackLen: () => trackLen } };
 }

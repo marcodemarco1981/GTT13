@@ -5,7 +5,7 @@ import {FINE as SHIFT_FINE} from "./turni3d.js?v=3";
 // sfondare, e la possibilità di seminarli restando fuori vista. Le coordinate della simulazione sono x,y.
 export function pursuit({T,root,G,game,unit,part,confiscate,save}){
   const M=window.GameMap,distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mobile=!!window.TAXI_TOUCH;
-  const FINE=[0,10,40,90,180,350],UNITS=[0,1,1,2,3,4],patrols=[],barriers=[];
+  const FINE=[0,10,40,90,180,350],UNITS=[0,1,2,3,4,6],patrols=[],barriers=[];
   let hint=false,corps=Math.random()*4|0;
   // Vista libera fra pattuglia e giocatore: un campione ogni 14 unità, i muri la interrompono.
   function sees(a,p){
@@ -42,7 +42,8 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     return barriers[i]={g,fence,cars:[unit("gdf_defender"),unit(i%2?"ps_giulia":"cc_giulia")],vy:0,spin:0};
   }
   function clear(){for(const u of patrols)u?.(null);for(const b of barriers){b.g.visible=false;for(const c of b.cars)c(null);}}
-  function lose(q,text){G.police=null;clear();game.toast(text,"good",4200);}
+  const calma=()=>{if(G.run)Object.assign(G.run,{peso:0,carri:false,allarme:0,chiama:false});};
+  function lose(q,text){G.police=null;clear();calma();game.toast(text,"good",4200);}
   // Nascosto in un locale: il tempo per far perdere le tracce corre lo stesso, se non ti hanno visto entrare.
   function hidden(dt){
     const q=G.police;if(!q?.free)return;
@@ -135,13 +136,15 @@ export function pursuit({T,root,G,game,unit,part,confiscate,save}){
     q.still=!moving&&close&&q.seen?q.still+dt:Math.max(0,q.still-dt*2);
     if(q.still>=2)caught(q,s);
   }
-  function caught(q,s){
+  function caught(q,s,carri=false){
+    calma();
+    if(s.shift){G.police=null;clear();game.fermato(carri);return;}
     const stars=q.stars,fine=s.mission?window.GttScelte.multa(SHIFT_FINE[stars]):Math.min(s.cash,window.GttScelte.multa(FINE[stars])),arrest=stars>=3,seized=arrest&&s.ride;
     if(!s.mission)s.cash-=fine;G.police=null;clear();
     let more="";
     if(arrest){confiscate();if(s.rockets||s.grenades||s.molotov){s.rockets=s.grenades=s.molotov=0;if(s.equipped>4)s.equipped=0;more=" · armi sequestrate";}}
     save?.(arrest,fine);
-    game.toast(`${arrest?"Arresto"+(seized?" · mezzo confiscato":"")+more:"Verbale"} · −${fine} €`,"bad",5200);
+    game.toast(`${carri?"I carri armati ti hanno fermato · ":""}${arrest?"Arresto"+(seized?" · mezzo confiscato":"")+more:"Verbale"} · −${fine} €`,"bad",5200);
   }
-  return {start,chase,hidden,clear};
+  return {start,chase,hidden,clear,abbattuto(s){if(G.police?.free)caught(G.police,s,true);}};
 }

@@ -67,6 +67,8 @@ import {
 } from 'three';
 import { toTrianglesDrawMode } from '../utils/BufferGeometryUtils.js';
 import { clone } from '../utils/SkeletonUtils.js';
+// GTT: i modelli pubblicati sono compressi (tools/comprimi_modelli.mjs).
+import { MeshoptDecoder } from '../../../meshopt_decoder.module.js';
 
 /**
  * A loader for the glTF 2.0 format.
@@ -140,7 +142,7 @@ class GLTFLoader extends Loader {
 
 		this.dracoLoader = null;
 		this.ktx2Loader = null;
-		this.meshoptDecoder = null;
+		this.meshoptDecoder = MeshoptDecoder;
 
 		this.pluginCallbacks = [];
 

@@ -119,7 +119,7 @@
     const i = ["Digit1", "Digit2", "Digit3"].indexOf(e.code.replace("Numpad", "Digit"));
     if (i >= 0 && answers[i]) { e.preventDefault(); answers[i](); }
   });
-  function clear() { hush(); job = null; lastText = ""; T._debug.G.fugitive = null; chip.classList.add("hidden"); }
+  function clear() { if (job?.sick > 0) T._debug.G.vomito = null; hush(); job = null; lastText = ""; T._debug.G.fugitive = null; chip.classList.add("hidden"); }
 
   function nonna(run) {
     if (run.fares < (run.nonnaAt ?? 2)) return null;
@@ -193,10 +193,28 @@
     const mood = (d, title, text) => { job.glass = 0; job.mood += d; show(title, "Mattia: " + text); };
     const options = [
       ["Bevi (e non guidi più)", drink],
+      ["Solo un sorso", sip],
       ["Versa nella pianta", () => watching() ? mood(-2, "Beccato!", "Ti ho visto! Quella pianta beve più di te. Mi hai offeso.") : mood(0, "La pianta ringrazia", "Già finito? Così mi piaci! Si riparte!")],
     ];
     if (!job.passed) options.push(["Passalo al vicino", () => { job.passed = true; mood(0, "Cin cin!", "Hai fatto felice il vicino. Però la prossima volta tocca a te!"); }]);
     question("Mattia · bicchiere " + n + " di 3", GLASS[n - 1], options);
+  }
+  // Il sorso: si continua a guidare, ma la sbornia si sente e lo stomaco va trattato bene fino all'ultimo bar.
+  function sip() {
+    const G = T._debug.G;
+    job.sips = (job.sips || 0) + 1; job.nausea = (job.nausea || 0) + 30; job.glass = 0;
+    G.tipsy = Math.min(1, (G.tipsy || 0) + .22);
+    show("Un sorsino", "Mattia: Un sorso è già qualcosa! Adesso però guida come se portassi le uova.");
+  }
+  // Il tassista non ce la fa: scende, si piega accanto al taxi e il taxi resta fermo finché non ha finito.
+  function heave(G, p) {
+    const left = 9;
+    G.vomito = { x: p.x + Math.sin(p.angle) * left, y: p.y - Math.cos(p.angle) * left, angle: p.angle - Math.PI / 2 };
+    job.sick = 4.2; job.nausea = 40; job.vomited = true; job.mood--;
+    G.tipsy = Math.max(0, (G.tipsy || 0) - .12);
+    T.changeRep(-2); T.audio.thud(.5); T.audio.mix?.effect("splash", .3, null, "world");
+    T.audio.say("Blaaargh!", true);
+    show("🤮 Blaaargh!", "Mattia: Ahahah! Tassista, hai dipinto il marciapiede! E dicevi di reggere!");
   }
   // Chi beve non guida: arriva un collega, che si tiene l'incasso, e ci si sveglia sul divano.
   function drink() {
@@ -210,6 +228,12 @@
   }
   function mattiaTick(dt, G, p, call) {
     const j = job; j.time += dt;
+    if (j.sick > 0) {
+      G.run.stopT = 0; G.run.wrongCd = 6; p.vx = p.vy = p.speed = 0;
+      if ((j.sick -= dt) <= 0) G.vomito = null;
+      chip.textContent = "L'ultimo, giuro! · stai vomitando 🤮";
+      return;
+    }
     if (!j.on) { if (j.ring > 0 && (j.ring -= dt) <= 0) refuse(); return; }
     if (call.leg !== j.leg) { j.leg = call.leg; if (j.leg < 3) glass(j.leg + 1); }
     if (j.glass > 0) {
@@ -218,7 +242,15 @@
       ask.children[2].textContent = (watching() ? "👀 Mattia ti guarda" : "🎤 Mattia canta a occhi chiusi") + " · " + Math.ceil(j.glass) + " s";
       if ((j.glass -= dt) <= 0) { j.glass = 0; hush(); j.mood--; show("Bicchiere scaldato", "Mattia: Lo lasci lì a scaldarsi? Che tristezza!"); }
     } else if ((j.chat -= dt) <= 0) { j.chat = 13 + Math.random() * 6; show("Mattia", "Mattia: " + SING[(Math.random() * SING.length) | 0]); }
-    chip.textContent = "L'ultimo, giuro! · Mattia è " + (j.mood >= 2 ? "felice" : j.mood === 1 ? "un po' deluso" : "offeso") + (j.leg < 2 ? " · bar " + (j.leg + 1) + "/3" : " · a casa!");
+    // Dopo un sorso: urti, derapate, frenate secche e velocità rivoltano lo stomaco.
+    if (j.sips && j.glass <= 0) {
+      const harsh = p.drifting || (p.brakeP > 0.9 && p.speed > 55);
+      if (j.seen !== undefined && G.run.collisions > j.seen) j.nausea += 45;
+      j.nausea = harsh ? j.nausea + dt * 34 : p.speed > 75 ? j.nausea + dt * 8 : Math.max(0, j.nausea - dt * 3);
+      if (j.nausea >= 100) heave(G, p);
+    }
+    j.seen = G.run.collisions;
+    chip.textContent = "L'ultimo, giuro! · Mattia è " + (j.mood >= 2 ? "felice" : j.mood === 1 ? "un po' deluso" : "offeso") + (j.leg < 2 ? " · bar " + (j.leg + 1) + "/3" : " · a casa!") + (j.sips ? " · stomaco " + (j.nausea > 66 ? "verde 🤢" : j.nausea > 33 ? "ballerino" : "tranquillo") : "");
     chip.classList.toggle("hidden", G.state !== "playing" || G.onFoot);
   }
   function offerDrunk(run) {
@@ -324,10 +356,13 @@
       job.run.mattiaDone = true;
       T.changeRep(friend ? 6 : -2);
       if (friend) window.TaxiCareer?.event("mattia", 25);
-      show(friend ? "Astemio sotto copertura" : "Mattia non ti saluta",
-        friend ? "Mattia: Che serata! E tu reggi benissimo, non sembri nemmeno in balla! Tieni, mancia piena." : "Mattia: Buonanotte a tutti tranne che a te. E alla pianta.");
+      // Sorsi bevuti e stomaco intatto fino a casa: c'è un premio in più.
+      const escaped = job.sips && !job.vomited;
+      show(escaped ? "L'hai scampata!" : friend ? "Astemio sotto copertura" : "Mattia non ti saluta",
+        escaped ? "Mattia: " + (job.sips > 1 ? "Tutti quei sorsi" : "Un sorso") + " e nemmeno un rigurgito. Stomaco d'acciaio: tieni, te li sei guadagnati."
+          : friend ? "Mattia: Che serata! E tu reggi benissimo, non sembri nemmeno in balla! Tieni, mancia piena." : "Mattia: Buonanotte a tutti tranne che a te. E alla pianta.");
       clear();
-      return friend ? 18 : 0;
+      return (friend ? 18 : 0) + (escaped ? 8 : 0);
     }
     if (job.side === "prosecco") {
       const b = job.bottles, G = T._debug.G;
