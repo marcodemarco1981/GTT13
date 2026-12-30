@@ -13,6 +13,31 @@
   // ---------------- strade ----------------
   // Traversa privata di via Adria: manca in OpenStreetMap. Senza traffico (living_street), l'asfalto è nel modello (js/edifici3d.js).
   D.roads.push(["Via Adria", "living_street", 18, 0, [12518, 18099, 12506, 18068, 12493, 18030, 12479, 17990, 12465, 17950, 12452, 17911, 12443, 17884, 12437, 17858], 0]);
+  // Curve morbide, solo nel disegno (traffico e urti restano sui punti di OpenStreetMap): l'angolo diventa un arco.
+  // Restano fermi i capi e i punti in comune fra più strade, così gli incroci non si staccano.
+  const SCOSTA = 3.6; // 1,2 m: quanto l'arco può scostarsi dall'angolo
+  const usi = new Map();
+  for (const r of D.roads) for (let i = 0; i < r[4].length; i += 2) { const k = r[4][i] + "," + r[4][i + 1]; usi.set(k, (usi.get(k) || 0) + 1); }
+  const raccorda = (pts) => {
+    const liscia = [pts[0]], taglio = pts.map(() => 0), archi = [];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const { x, y } = pts[i];
+      const ax = pts[i - 1].x - x, ay = pts[i - 1].y - y, bx = pts[i + 1].x - x, by = pts[i + 1].y - y;
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      const gira = la && lb ? Math.PI - Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0;
+      if (usi.get(x + "," + y) > 1 || gira < 0.14 || gira > 2.4) { liscia.push(pts[i]); continue; }
+      const ux = ax / la, uy = ay / la, vx = bx / lb, vy = by / lb;
+      const t = Math.min(la * 0.45, lb * 0.45, 36, SCOSTA * 4 / (Math.hypot(ux + vx, uy + vy) || 1e-9));
+      const passi = Math.min(8, Math.max(3, Math.ceil(gira / 0.12))), arco = [];
+      for (let k = 0; k <= passi; k++) {
+        const q = k / passi, p = (1 - q) * (1 - q), m = 2 * q * (1 - q), n = q * q;
+        arco.push({ x: p * (x + ux * t) + m * x + n * (x + vx * t), y: p * (y + uy * t) + m * y + n * (y + vy * t) });
+      }
+      taglio[i] = t; liscia.push(...arco); archi.push(arco);
+    }
+    if (pts.length > 1) liscia.push(pts[pts.length - 1]);
+    return { liscia, taglio, archi };
+  };
   const roads = D.roads.map(([name, cls, w, oneway, flat, lvl], ri) => {
     const pts = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, len = 0;
@@ -23,7 +48,7 @@
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       if (i >= 2) len += Math.hypot(x - flat[i - 2], y - flat[i - 1]);
     }
-    return { ri, name, cls, w, oneway: !!oneway, lvl: lvl || 0, pts, minX, minY, maxX, maxY, len };
+    return { ri, name, cls, w, oneway: !!oneway, lvl: lvl || 0, pts, minX, minY, maxX, maxY, len, ...(lvl ? {} : raccorda(pts)) };
   });
 
   // griglia dei segmenti stradali

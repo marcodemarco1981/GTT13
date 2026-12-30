@@ -1493,6 +1493,27 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - Scritta «Missione compiuta» a ogni lavoro finito (`js/compiuta.js`).
 - Improperi con voce e scritta (`js/improperi.js`).
 
+## Per OpenCode · stato al 29 dicembre 2026
+
+Tutto quello che segue è **solo nella versione Unreal** (cartella `GTT-Prova-Unreal`, da non pubblicare). Dettagli nel suo `LEGGIMI.md`. Il web non è cambiato; non portarci queste novità senza richiesta del proprietario.
+
+**Rally del Natisone** (si parte dal Bar Gluteo, da piazza Chiodi a Manzano):
+
+- Texture fotografiche per asfalto, sterrato con sassi, muretti dei ponti e porfido (Poly Haven, CC0); bordo strada sfumato verso l'erba. Materiali in `strumenti/rally_ue.py`, geometria in `strumenti/rally_mesh.py`.
+- Piazza Chiodi rifatta per essere riconoscibile; vigne ridotte, che si sfondano; niente foglie in volo durante la gara.
+- Guida: più sterzo ad alta velocità, derapata col freno a mano, ghiaia che schizza dalle ruote (`GuidaRally` in `TurnoRally.cpp`). Solo misurata, il proprietario deve ancora giudicarla.
+- Scelta dell'auto fra quattro, come quella del taxi: Peugeot 205, Integra, Lancia Delta Integrale, Subaru Impreza. Il modello dell'Impreza è **CC BY-NC**: solo uso non commerciale.
+
+**Casa di Marco, interno**: nuovo modello del proprietario (soggiorno, cucina, scala, vetrata sul giardino), al posto della stanza generica. `strumenti/casa_blender.py` e `casa_ue.py`; uscita, posto di Marco, TV e luci in `Interni.cpp/.h`. Prova `prove.sh resto_casa`.
+
+Attenzione:
+
+- Un `rally_ue.py` completo dura circa 40 minuti e ricrea i materiali del rally: per i soli modelli usare `RALLY_SOLO`.
+- I test del rally scrivono `PiazzaUdine/Saved/rally_record.txt`: cancellarlo dopo.
+- I nomi delle prove contano: lo stato registrato dipende dall'inizio del nome (`rally`, `gluteo`, `golpe`).
+
+Da controllare: in `prove.sh resto` falliscono due verifiche, «spinta contro gli arredi» (nessun danno registrato) e «a bordo» dell'autobus. I passi delle stanze passano; la causa non è stata cercata e non si sa da quando succede.
+
 ## Crediti dei modelli
 
 «Bazooka Rocket Launcher» di Kamal Kashyap, CC BY 4.0: https://sketchfab.com/3d-models/bazooka-rocket-launcher-bb63e345604e4b83b213f7451f8903b7

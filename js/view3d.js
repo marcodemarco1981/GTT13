@@ -1237,6 +1237,48 @@ function polygon(flat, height, material) {
   mesh.castShadow = !!height; mesh.receiveShadow = true; mesh.userData.flat = !height;
   city.add(mesh); return mesh;
 }
+// Angoli degli incroci: dove due strade si incontrano, il vivo fra i due cigli si riempie d'asfalto con un raggio.
+function raccordaIncroci(strade, material, y) {
+  const nodi = new Map(), vertici = [], R = 9; // 3 m
+  for (const r of strade) r.pts.forEach((p, i) => {
+    const k = p.x + "," + p.y; let n = nodi.get(k); if (!n) nodi.set(k, n = { p, bracci: [] });
+    for (const q of [r.pts[i - 1], r.pts[i + 1]]) {
+      if (!q) continue;
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      if (len > 0.5) n.bracci.push({ x: (q.x - p.x) / len, y: (q.y - p.y) / len, len, mezza: r.w / 2, ang: Math.atan2(q.y - p.y, q.x - p.x) });
+    }
+  });
+  for (const { p, bracci } of nodi.values()) {
+    if (bracci.length < 3) continue;
+    bracci.sort((a, b) => a.ang - b.ang);
+    bracci.forEach((u, i) => {
+      const w = bracci[(i + 1) % bracci.length], apre = (w.ang - u.ang + Math.PI * 2) % (Math.PI * 2);
+      if (apre < 0.6 || apre > 2.6) return;
+      // Il punto in cui si incontrano i due cigli: s lungo il primo braccio, t lungo il secondo.
+      const ax = -u.y * u.mezza, ay = u.x * u.mezza, bx = w.y * w.mezza, by = -w.x * w.mezza, det = u.x * -w.y - u.y * -w.x;
+      const s = ((bx - ax) * -w.y - (by - ay) * -w.x) / det, t = (u.x * (by - ay) - u.y * (bx - ax)) / det;
+      const d = Math.min(R / Math.tan(apre / 2), u.len - s, w.len - t);
+      if (!(s > 0 && t > 0 && d > 1)) return;
+      const cx = p.x + ax + u.x * s, cy = p.y + ay + u.y * s;
+      let prima = [cx + u.x * d, cy + u.y * d];
+      for (let k = 1; k <= 6; k++) {
+        const q = k / 6, m = (1 - q) * (1 - q), n = q * q;
+        const dopo = [cx + u.x * d * m + w.x * d * n, cy + u.y * d * m + w.y * d * n];
+        const su = (prima[0] - cx) * (dopo[1] - cy) - (prima[1] - cy) * (dopo[0] - cx) < 0;
+        const [e, f] = su ? [prima, dopo] : [dopo, prima];
+        vertici.push(cx, y, cy, e[0], y, e[1], f[0], y, f[1]);
+        prima = dopo;
+      }
+    });
+  }
+  if (!vertici.length) return;
+  const geo = new THREE.BufferGeometry(), uv = [];
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertici, 3)); geo.computeVertexNormals();
+  for (let i = 0; i < vertici.length; i += 3) uv.push(vertici[i] / 24, vertici[i + 2] / 24);
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(geo, material); mesh.receiveShadow = true; mesh.userData.flat = true; city.add(mesh);
+}
+
 function ribbon(points, width, material, y) {
   const vertices = [];
   const edges=points.map((p,i)=>{
@@ -1867,6 +1909,8 @@ function* citySteps(x, z) {
       }
     }
   }
+  raccordaIncroci(M.roads.filter(r => !roundabouts.ringWays.has(r) && !(r.lvl > 0) && r.cls !== "pedestrian" && r.cls !== "living_street" && r.name !== "Via dei Prati" &&
+    !(r.maxX < x - localRadius || r.minX > x + localRadius || r.maxY < z - localRadius || r.minY > z + localRadius)), roadMat, 0.2);
   let slice = 0;
   for (let ri = 0; ri < M.roads.length; ri++) {
     const r = M.roads[ri];
@@ -1874,9 +1918,10 @@ function* citySteps(x, z) {
     if (r.maxX < x-localRadius || r.minX > x+localRadius || r.maxY < z-localRadius || r.minY > z+localRadius) continue;
     if (++slice % 4 === 0) yield;
     const walking = r.cls === "pedestrian" || r.cls === "living_street";
-    if (!walking) ribbon(r.pts, r.w + 15, sidewalkMat, 0.05);
+    const linea = r.liscia || r.pts;
+    if (!walking) ribbon(linea.map(p => new THREE.Vector2(p.x, p.y)), r.w + 15, sidewalkMat, 0.05);
     const sterrata = r.name === "Via dei Prati";
-    ribbon(r.pts, r.w, sterrata ? ghiaiaMat : walking ? porfidoRoadMat : roadMat, walking ? 0.16 : 0.2);
+    ribbon(linea.map(p => new THREE.Vector2(p.x, p.y)), r.w, sterrata ? ghiaiaMat : walking ? porfidoRoadMat : roadMat, walking ? 0.16 : 0.2);
     // Tombini in carreggiata e caditoie lungo i cordoli, sparsi in modo deterministico.
     if (!walking && !sterrata && r.w >= 12) {
       for (let i = 1; i < r.pts.length; i++) {
@@ -1895,10 +1940,22 @@ function* citySteps(x, z) {
       }
     }
     if (walking || sterrata || r.w < 18) continue;
+    // I cordoli proseguono lungo gli archi delle curve.
+    for (const arco of r.archi || []) for (let k = 1; k < arco.length; k++) {
+      const a = arco[k - 1], b = arco[k], dx = b.x - a.x, dz = b.y - a.y, len = Math.hypot(dx, dz);
+      if (len < 0.3) continue;
+      for (const side of [-1, 1]) {
+        const off = (r.w / 2 + 1.4) * side, x = (a.x + b.x) / 2 - dz / len * off, z = (a.y + b.y) / 2 + dx / len * off;
+        if (covered(x, z, r, 2.6) || varcoPiazzetta(x, z)) continue;
+        const curb = box(city, curbMat, x, 0.36, z, len * (1 + 0.08 * side), 0.72, 1.35);
+        curb.userData.side = side; curb.rotation.y = -Math.atan2(dz, dx); curb.castShadow = false;
+      }
+    }
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i-1], b = r.pts[i], dx=b.x-a.x, dz=b.y-a.y, len=Math.hypot(dx,dz);
       if(Math.hypot((a.x+b.x)/2-liberta.plaza.x,(a.y+b.y)/2-liberta.plaza.y)<145) continue;
       for (let s=4; s<len-8; s+=25) {
+        if(s<(r.taglio?.[i-1]||0)||s+9>len-(r.taglio?.[i]||0)) continue;
         if(covered(a.x+dx*s/len,a.y+dz*s/len,r,-1)) continue;
         const mesh=box(city,markMat,a.x+dx*s/len,0.3,a.y+dz*s/len,9,0.1,0.65);
         mesh.rotation.y=-Math.atan2(dz,dx); mesh.castShadow=false;
@@ -1915,7 +1972,7 @@ function* citySteps(x, z) {
             const ramp=(i===1&&r.w>=22&&Math.abs(s-14)<6)||
               window.GttMobility.stops.get(r)?.some(a=>a.side===side&&Math.abs(r._cum[i-1]+s-a.s)<8)||
               slots.some(a=>a.side===side&&Math.abs(a.s-s)<14);
-            const free=k<pieces && !ramp && !varcoPiazzetta(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off) && !gateway(a.x+dx*s/len+nx*(off+3.2*side),a.y+dz*s/len+nz*(off+3.2*side)) && !covered(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off,r,2.6);
+            const free=k<pieces && !ramp && s>=(r.taglio?.[i-1]||0) && s<=len-(r.taglio?.[i]||0) && !varcoPiazzetta(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off) && !gateway(a.x+dx*s/len+nx*(off+3.2*side),a.y+dz*s/len+nz*(off+3.2*side)) && !covered(a.x+dx*s/len+nx*off,a.y+dz*s/len+nz*off,r,2.6);
             if(free) { if(from<0) from=k; continue; }
             if(from<0) continue;
             const mid=2+(from+k)*size/2;
