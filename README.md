@@ -1493,6 +1493,12 @@ Solo computer, solo profilo Extreme. Provata in Piazza Libertà e via Mercatovec
 - Scritta «Missione compiuta» a ogni lavoro finito (`js/compiuta.js`).
 - Improperi con voce e scritta (`js/improperi.js`).
 
+## Modifiche del 30 dicembre
+
+- **Piazzale D'Annunzio**: tre cartelli stavano sull'asfalto (uno nella corsia che sale sul cavalcavia); ora sono sulle aiuole (`dannunzio.glb`, `dannunzio_l.glb`, `ostacoli` in `js/piazzetta3d.js`).
+- **Piazzale Cella**: la roggia passa sotto le rotonde, ma `waterAt` la dava per scoperta e il taxi affondava. `INTERRATE` in `js/map.js` elenca i tratti coperti (292 in tutta la città).
+- **Alberi in strada**: `IN_STRADA` in `js/map.js` toglie 29 alberi della mappa finiti in carreggiata (via Manzini, via Flagogna, via Forgaria, viale Tullio, via dei Torriani).
+
 ## Per OpenCode · stato al 29 dicembre 2026
 
 Tutto quello che segue è **solo nella versione Unreal** (cartella `GTT-Prova-Unreal`, da non pubblicare). Dettagli nel suo `LEGGIMI.md`. Il web non è cambiato; non portarci queste novità senza richiesta del proprietario.
