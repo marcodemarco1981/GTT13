@@ -1993,7 +1993,9 @@
     let call = G.call;
     if (!call || call.phase === "delivered" || call.phase === "lost") {
       if (call) call.t += dt;
-      if (run.elapsed >= run.nextCallAt) {
+      // A obiettivo raggiunto non partono altre chiamate: il turno si chiude 4 secondi dopo l'ultima corsa.
+      const chiuso = !run.practice && !run.visit && !run.mission && !run.errand && run.income >= run.shift.target;
+      if (!chiuso && run.elapsed >= run.nextCallAt) {
         startCall();
         call = G.call;
       }
