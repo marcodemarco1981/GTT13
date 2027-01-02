@@ -4948,6 +4948,32 @@ function perfFrame(now) {
     perf.bad = perf.good = 0;
   }
 }
+// Al cambio di qualità gli shader vanno ricompilati: si fa in sottofondo, con il gioco fermo
+// e un avviso a schermo, invece di bloccare la pagina al primo fotogramma.
+var preparing=false,prepareTurn=0,prepareVeil=null;
+function prepareShaders(){
+  if(!renderer.extensions.has("KHR_parallel_shader_compile")||renderer.getContext().isContextLost())return;
+  const turn=++prepareTurn;preparing=true;
+  if(!prepareVeil){
+    prepareVeil=document.createElement("div");
+    prepareVeil.setAttribute("role","status");
+    prepareVeil.textContent="Preparo la grafica…";
+    prepareVeil.style.cssText="position:fixed;inset:0;z-index:1900;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,.92);color:#ffd447;font:700 18px system-ui,sans-serif";
+    document.body.append(prepareVeil);
+  }
+  const done=()=>{
+    if(turn!==prepareTurn||!preparing)return;
+    preparing=false;prepareVeil?.remove();prepareVeil=null;perfReset();
+  };
+  setTimeout(done,20000);
+  const target=renderer.getRenderTarget();
+  try{
+    // Le varianti dipendono da dove si disegna: con gli effetti la scena va in un buffer HDR.
+    renderer.setRenderTarget(composer?composer.readBuffer:null);
+    renderer.compileAsync(scene,camera).then(done,done);
+  }catch{done();}
+  finally{renderer.setRenderTarget(target);}
+}
 function applyQuality(name) {
   if (!Object.hasOwn(QUALITY_SETTINGS,name) || name === profile) return false;
   profile=name;extreme=name==="extreme";quality=extreme?"ultra":name;
@@ -4983,6 +5009,7 @@ function applyQuality(name) {
   applyWeatherQuality();
   applyLook();
   updateQualityUI();
+  prepareShaders();
   return true;
 }
 function fallbackAuto(limit,reason,start=autoQuality){
@@ -5037,6 +5064,7 @@ function chaseTo(value,goal,before,k,dt){
 const placeAll=takeOver(scene);
 const focusBefore=new THREE.Vector3(),goalBefore=new THREE.Vector3();
 renderer.setAnimationLoop(stamp=>{
+  if(preparing)return;
   renderer.info.reset();
   perfFrame(performance.now());
   timer.update(stamp); // stesso orologio della simulazione (js/game.js): due tempi diversi facevano vibrare l'auto
@@ -5348,7 +5376,7 @@ renderer.setAnimationLoop(stamp=>{
 });
 document.documentElement.classList.add("view3d");
 G.render3d=true;
-window.taxi3d={report:free.report,works,edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
+window.taxi3d={get preparing(){return preparing;},report:free.report,works,edifici,arcades,baked,crash,props,weapon:free.weapon,mezzo:free.mezzo,renderer,scene,camera,taxi,parkedCars,trieste:TRIESTE,pigeons,shops,places,extras,toggleCamera,startPractice,roundabouts:roundabouts.list,landmarks,
   props,
   trafficType:obj=>trafficMeshes.get(obj)?.type,
   modelsReady, rail, levels, get serata(){return serata;}, bars:bars3d, errands:bars3d.errands, barScene:bars3d.barScene, foot:bars3d.foot, startOnFoot:bars3d.startOnFoot, enterTaxi:bars3d.enterTaxi,

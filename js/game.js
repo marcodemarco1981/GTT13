@@ -2441,7 +2441,7 @@
     if (!(dt > 0)) dt = 0.016;
     if (dt > 0.05) dt = 0.05;
     if(G.packOpen)dt*=.18;
-    update(dt);
+    if(!window.taxi3d?.preparing)update(dt);
     if(audio.mix&&G.state==="playing"){
       if(!audio.mix.playing)audio.mix.state(true);
       audio.mix.update(G,G.render3d?window.taxi3d:null,dt);
