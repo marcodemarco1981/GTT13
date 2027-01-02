@@ -66,7 +66,7 @@ const QUALITY_SETTINGS = {
 };
 // Sul telefono: profilo leggero e raggio visivo ridotto.
 const MOBILE = !!window.TAXI_TOUCH;
-if (MOBILE) Object.assign(QUALITY_SETTINGS.low, { pixelRatio: Math.min(devicePixelRatio, 2), maxPixels: 1.3e6, shadowRange: 430 });
+if (MOBILE) Object.assign(QUALITY_SETTINGS.low, { pixelRatio: Math.min(devicePixelRatio, 2), maxPixels: 1.0e6, shadowRange: 430 });
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
 const ultraAvailable = renderer.capabilities.maxTextureSize >= 4096 &&
   renderer.extensions.has("EXT_color_buffer_float");
@@ -161,6 +161,8 @@ sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 Object.assign(sun.shadow.camera, { left: -Q.shadowRange, right: Q.shadowRange, top: Q.shadowRange, bottom: -Q.shadowRange, near: 1, far: 1600 });
 function tuneShadows() {
   const ultra = quality === "ultra";
+  // Sul telefono in Bassa le ombre proiettate costano più di un terzo del disegno: si tolgono.
+  sun.castShadow = !(MOBILE && quality === "low");
   sun.shadow.bias = ultra ? -0.00013 : -0.0004;
   sun.shadow.normalBias = ultra ? 0.24 : 0.6;
   sun.shadow.radius = ultra ? 2.6 : 1;
@@ -934,7 +936,8 @@ const groundGeometry = (() => {
     div.push(zone.reduce((n, z) => z[0] < x0 + C && z[2] > x0 && z[1] < y0 + C && z[3] > y0 ? Math.max(n, z[4]) : n, 1));
   }
   const n3 = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 1 : div[j * nx + i];
-  const P3 = [], UV = [], NR = [], idx = [], visti = new Map(), coperto = [];
+  const P3 = [], UV = [], NR = [], blocchi = new Map(), visti = new Map(), coperto = [];
+  let idx;
   const punto = (x, y) => {
     x = Math.min(M.W, x); y = Math.min(M.H, y);
     const k = Math.round(x * 16) + "," + Math.round(y * 16);
@@ -950,6 +953,9 @@ const groundGeometry = (() => {
   const tri = (a, b, c) => { if (a !== b && b !== c && a !== c && !(coperto[a] && coperto[b] && coperto[c])) idx.push(a, b, c); };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const n = div[j * nx + i], d = C / n;
+    const blocco = Math.floor(i / 10) + "," + Math.floor(j / 10);
+    if (!blocchi.has(blocco)) blocchi.set(blocco, []);
+    idx = blocchi.get(blocco);
     // Sul lato condiviso con un riquadro più fitto si aggiungono i suoi stessi punti, così non restano fessure.
     const su = Math.max(n, n3(i, j - 1)), giu = Math.max(n, n3(i, j + 1)), sx = Math.max(n, n3(i - 1, j)), dx = Math.max(n, n3(i + 1, j));
     for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
@@ -963,14 +969,19 @@ const groundGeometry = (() => {
       else { const m = punto(x + d / 2, y + d / 2); giro.forEach((a, q) => tri(m, a, giro[(q + 1) % giro.length])); }
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(P3, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(NR, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2));
-  geo.setIndex(idx);
-  return geo;
+  // I blocchi condividono i vertici; ognuno ha i suoi triangoli e la sua sfera per il controllo di visibilità.
+  const attributi = [["position", new THREE.Float32BufferAttribute(P3, 3)], ["normal", new THREE.Float32BufferAttribute(NR, 3)], ["uv", new THREE.Float32BufferAttribute(UV, 2)]];
+  return [...blocchi.values()].filter((b) => b.length).map((b) => {
+    const geo = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const [n, a] of attributi) geo.setAttribute(n, a);
+    geo.setIndex(b);
+    for (const i of b) box.expandByPoint(v.fromArray(P3, i * 3));
+    geo.boundingBox = box; geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    return geo;
+  });
 })();
-const ground = new THREE.Mesh(groundGeometry, groundMat);
+const ground = new THREE.Mesh(groundGeometry[0], groundMat);
+for (const geo of groundGeometry.slice(1)) { const m = new THREE.Mesh(geo, groundMat); m.receiveShadow = true; ground.add(m); }
 // Maschera locale del letto del Ledra, indipendente dalle UV ripetute della pavimentazione.
 let canalMask;
 function cutLedra(x,z){

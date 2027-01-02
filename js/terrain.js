@@ -100,10 +100,11 @@
   }
   // Quota massima possibile in un cerchio: serve a non scartare per errore gli oggetti in vista.
   function maxNear(x, y, r) {
-    let h = 0;
-    for (const k of HILLS) if (Math.hypot(x - k.x, y - k.y) - r < k.rOut) h += k.h;
-    if (Math.hypot(x - PIANORO.x, y - PIANORO.y) - r < PIANORO.r1) h += PIANORO.h;
-    if (Math.hypot(x - 6615, y - 3150) - r < 220) h += RILEVATO.h;
+    // Chiamata migliaia di volte a fotogramma: distanze al quadrato, niente Math.hypot.
+    let h = 0, dx, dy, d;
+    for (let i = 0; i < HILLS.length; i++) { const k = HILLS[i]; dx = x - k.x; dy = y - k.y; d = k.rOut + r; if (dx * dx + dy * dy < d * d) h += k.h; }
+    dx = x - PIANORO.x; dy = y - PIANORO.y; d = PIANORO.r1 + r; if (dx * dx + dy * dy < d * d) h += PIANORO.h;
+    dx = x - 6615; dy = y - 3150; d = 220 + r; if (dx * dx + dy * dy < d * d) h += RILEVATO.h;
     return h;
   }
   function overlaps(minX, minY, maxX, maxY) {
